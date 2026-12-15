@@ -283,7 +283,10 @@ window.updateCar = function(d){
   else if (d.turnLight === 1) steer = -0.4;
   else if (d.turnLight === 2) steer = 0.4;
   document.documentElement.style.setProperty('--steer', steer.toFixed(2));
-  if (has3d){ window.Car3D.setSteer(steer); window.Car3D.setSpeed(sp); }
+  if (has3d){
+    window.Car3D.setSteer(steer); window.Car3D.setSpeed(sp);
+    window.Car3D.setSignal(d.turnLight === 1 ? -1 : (d.turnLight === 2 ? 1 : 0));
+  }
   if (window.mapSetSpeed) window.mapSetSpeed(sp);
 
   // chuva na tela: limpador ligado ou tempo chuvoso

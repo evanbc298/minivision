@@ -9,6 +9,7 @@ window.Car3D = (function(){
   var roadMesh = null, roadTex = null, roadSpeed = 0, driveMode = false;
   var hemi = null, keyLight = null, skyDay = null, skyNight = null, lightPool = null;
   var lightsOn = false;
+  var sigLeft = null, sigRight = null, signalDir = 0, sigBlink = 0;
   // posições da câmera: parado (3/4 de cima) e andando (atrás, olhando a via)
   var camPos = null, camLook = null, camPosTarget = null, camLookTarget = null;
   var CAM_PARK = { p: [2.8, 6.0, -7.0], l: [0, 0.5, 0] };
@@ -173,6 +174,14 @@ window.Car3D = (function(){
     lightPool.rotation.x = -Math.PI / 2; lightPool.position.set(0, 0.02, 7); lightPool.visible = false;
     scene.add(lightPool);
 
+    // faixa que acende ao sinalizar (ponto cego / troca de faixa)
+    var sigMat = function(){ return new THREE.MeshBasicMaterial({ color: 0xff9f0a, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false }); };
+    // câmera atrás espelha o X: a faixa da esquerda fica em +X e a da direita em -X
+    sigLeft = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 60), sigMat());
+    sigLeft.rotation.x = -Math.PI / 2; sigLeft.position.set(3.6, 0.03, 18); scene.add(sigLeft);
+    sigRight = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 60), sigMat());
+    sigRight.rotation.x = -Math.PI / 2; sigRight.position.set(-3.6, 0.03, 18); scene.add(sigRight);
+
     // sombra suave (textura radial que some nas bordas, sem retângulo)
     var sc = document.createElement('canvas'); sc.width = sc.height = 128;
     var sctx = sc.getContext('2d');
@@ -296,6 +305,11 @@ window.Car3D = (function(){
     if (roadMesh && roadMesh.visible && roadTex){
       roadTex.offset.y -= (0.0016 * roadSpeed + 0.004);
     }
+    // faixa da seta piscando
+    sigBlink += 0.12;
+    var sigOp = driveMode ? (0.18 + 0.14 * Math.abs(Math.sin(sigBlink))) : 0;
+    if (sigLeft) sigLeft.material.opacity += (((signalDir < 0) ? sigOp : 0) - sigLeft.material.opacity) * 0.3;
+    if (sigRight) sigRight.material.opacity += (((signalDir > 0) ? sigOp : 0) - sigRight.material.opacity) * 0.3;
     renderer.render(scene, camera);
   }
 
@@ -312,6 +326,7 @@ window.Car3D = (function(){
     ready: function(){ return ok; },
     setSteer: function(x){ steer = Math.max(-1, Math.min(1, x || 0)); },
     setSpeed: function(kmh){ roadSpeed = Math.max(0, kmh || 0); },
+    setSignal: function(dir){ signalDir = dir || 0; },
     _night: function(v){ nightOverride = v; applyTimeOfDay(); },
     setMode: function(mode){
       driveMode = mode === 'drive';
