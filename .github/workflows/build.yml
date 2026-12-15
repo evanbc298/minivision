@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,8 +29,22 @@ jobs:
       - name: Renomear o APK
         run: cp app/build/outputs/apk/debug/app-debug.apk minivision.apk
 
+      - name: Ler a versão
+        id: ver
+        run: |
+          echo "code=$(grep -m1 versionCode app/build.gradle | grep -o '[0-9]\+')" >> $GITHUB_OUTPUT
+          echo "name=$(grep -m1 versionName app/build.gradle | sed "s/.*'\(.*\)'.*/\1/")" >> $GITHUB_OUTPUT
+
       - uses: actions/upload-artifact@v4
         with:
           name: minivision-app
           path: minivision.apk
           retention-days: 30
+
+      - name: Publicar release (para atualização online)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.code }}
+          name: MINI VISION ${{ steps.ver.outputs.name }}
+          files: minivision.apk
+          make_latest: true

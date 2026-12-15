@@ -20,6 +20,17 @@ import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.util.Base64;
 
+import android.app.AlertDialog;
+import android.net.Uri;
+import androidx.core.content.FileProvider;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 
 import java.io.ByteArrayOutputStream;
@@ -114,6 +125,7 @@ public class PanelActivity extends Activity {
         bg = new Handler(bgThread.getLooper());
 
         web.loadUrl("https://appassets.androidplatform.net/assets/panel/index.html");
+        ui.postDelayed(() -> checkForUpdate(false), 6000);   // checa atualização sozinho ao abrir
         bg.post(() -> {
             reader.init();
             ui.post(this::startLoop);
@@ -359,6 +371,114 @@ public class PanelActivity extends Activity {
     }
 
     /** Ponte chamada pela interface web. */
+    // ------------------------------------------------------------------ atualização pela internet
+    private static final String RELEASE_API =
+            "https://api.github.com/repos/evanbc298/minivision/releases/latest";
+
+    private void toastUi(String s) {
+        ui.post(() -> android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show());
+    }
+
+    void checkForUpdate(boolean userAsked) {
+        new Thread(() -> {
+            try {
+                int cur = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+                HttpURLConnection c = (HttpURLConnection) new URL(RELEASE_API).openConnection();
+                c.setRequestProperty("Accept", "application/vnd.github+json");
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                if (c.getResponseCode() != 200) {
+                    if (userAsked) toastUi("Não consegui checar agora.");
+                    return;
+                }
+                StringBuilder sb = new StringBuilder();
+                InputStream in = c.getInputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = in.read(buf)) > 0) sb.append(new String(buf, 0, n, java.nio.charset.StandardCharsets.UTF_8));
+                in.close();
+                JSONObject o = new JSONObject(sb.toString());
+                String tag = o.optString("tag_name", "");
+                int latest = 0;
+                try { latest = Integer.parseInt(tag.replaceAll("[^0-9]", "")); } catch (Throwable ignored) { }
+                String url = null;
+                String vname = o.optString("name", tag);
+                JSONArray assets = o.optJSONArray("assets");
+                if (assets != null) {
+                    for (int i = 0; i < assets.length(); i++) {
+                        JSONObject a = assets.getJSONObject(i);
+                        if (a.optString("name", "").toLowerCase(Locale.ROOT).endsWith(".apk")) {
+                            url = a.optString("browser_download_url", null);
+                            break;
+                        }
+                    }
+                }
+                final String furl = url;
+                final String fv = vname;
+                if (latest > cur && furl != null) {
+                    ui.post(() -> promptUpdate(fv, furl));
+                } else if (userAsked) {
+                    toastUi("Você já está na versão mais recente.");
+                }
+            } catch (Throwable t) {
+                if (userAsked) toastUi("Não consegui checar atualização.");
+            }
+        }).start();
+    }
+
+    private void promptUpdate(String vname, String url) {
+        try {
+            new AlertDialog.Builder(this)
+                    .setTitle("Atualização disponível")
+                    .setMessage("Nova versão: " + vname + "\n\nBaixar e instalar agora?")
+                    .setPositiveButton("Atualizar", (d, w) -> downloadAndInstall(url))
+                    .setNegativeButton("Agora não", null)
+                    .show();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void downloadAndInstall(String url) {
+        toastUi("Baixando atualização…");
+        new Thread(() -> {
+            try {
+                File apk = new File(getExternalFilesDir(null), "update.apk");
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setInstanceFollowRedirects(true);
+                c.setConnectTimeout(12000);
+                c.setReadTimeout(30000);
+                InputStream in = c.getInputStream();
+                OutputStream out = new FileOutputStream(apk);
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                out.close();
+                in.close();
+                ui.post(() -> installApk(apk));
+            } catch (Throwable t) {
+                toastUi("Falha no download. Tente de novo.");
+            }
+        }).start();
+    }
+
+    private void installApk(File apk) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                toastUi("Permita instalar apps desta fonte e toque Atualizar de novo.");
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return;
+            }
+            Uri uri = FileProvider.getUriForFile(this, "br.evan.minivision.fileprovider", apk);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Throwable t) {
+            toastUi("Não consegui abrir o instalador.");
+        }
+    }
+
     private final class Bridge {
         @android.webkit.JavascriptInterface
         public void openDiagnostic() {
@@ -432,6 +552,9 @@ public class PanelActivity extends Activity {
                 }
             }
         }
+
+        @android.webkit.JavascriptInterface
+        public void checkUpdate() { checkForUpdate(true); }
 
         @android.webkit.JavascriptInterface
         public void startVoice() { ui.post(PanelActivity.this::startVoice); }

@@ -11,6 +11,14 @@ function tick(){
 }
 tick(); setInterval(tick, 10000);
 
+// tocar no logo busca atualização
+(function(){
+  var brand = document.querySelector('.brand');
+  if (brand) brand.addEventListener('click', function(){
+    if (window.MiniVision && MiniVision.checkUpdate){ MiniVision.checkUpdate(); window.alertBanner && window.alertBanner('Procurando atualização…', 'info'); }
+  });
+})();
+
 // ---- modo descanso (tela calma quando fica parado, estilo Tesla) ----
 var lastActivity = Date.now();
 var resting = false;
