@@ -157,13 +157,17 @@ public class DiagnosticActivity extends Activity {
         left.addView(brand);
         left.addView(text("Diagnóstico do Dolphin Mini", 26, TEXT, false));
 
+        HorizontalScrollView actionsScroll = new HorizontalScrollView(this);
+        actionsScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setPadding(0, dp(8), 0, dp(8));
-        left.addView(actions);
+        actionsScroll.addView(actions);
+        left.addView(actionsScroll);
         actions.addView(button("1. Liberar dados do carro", false, v -> requestBydPermissions()));
         actions.addView(button("2. Rodar diagnóstico", true, v -> runAll()));
         actions.addView(button("Comandos de ar", false, v -> runCommandsOnly()));
+        actions.addView(button("Sensores ao vivo", false, v -> toggleSensors()));
         actions.addView(button("Salvar relatório", false, v -> askWhereToSave()));
 
         statusView = text("Toque em 1 e permita tudo. Depois toque em 2. Este app só lê informações.", 14, ACCENT, false);
@@ -775,7 +779,93 @@ public class DiagnosticActivity extends Activity {
         }
     }
 
+    // ------------------------------------------------------------------ sensores ao vivo (radar/colisão/ADAS)
+    private static final String[] SENSOR_CLASS =
+            {"radar", "collision", "adas", "ultrason", "sensor", "panorama", "rearview", "distance", "avm"};
+    private static final String[] SENSOR_GETTER =
+            {"distance", "radar", "obstacle", "collision", "warn", "blind", "side", "rear", "front",
+             "ultrason", "detect", "object", "bsd", "rct", "dow", "proximity", "prompt", "alarm", "level"};
+
+    private android.os.Handler sensorHandler;
+    private Runnable sensorLoop;
+    private boolean sensorRunning = false;
+    private final java.util.LinkedHashMap<String, Object> sensorInstances = new java.util.LinkedHashMap<>();
+
+    private void toggleSensors() {
+        if (sensorRunning) {
+            stopSensors();
+            statusView.setText("Sensores parados.");
+            return;
+        }
+        sensorRunning = true;
+        statusView.setText("Lendo sensores ao vivo… pare perto de uma parede ou passe a mão perto do carro.");
+        report.setLength(0);
+        reportView.setText("Abrindo sensores…");
+        sensorInstances.clear();
+        new Thread(() -> {
+            discoverDeviceClasses();
+            Context devCtx = new BydPermissionContext(getApplicationContext());
+            for (String cls : deviceClasses) {
+                String low = cls.toLowerCase(Locale.ROOT);
+                boolean rel = false;
+                for (String k : SENSOR_CLASS) if (low.contains(k)) { rel = true; break; }
+                if (!rel) continue;
+                try {
+                    Class<?> c = Class.forName(cls);
+                    Object inst = c.getMethod("getInstance", Context.class).invoke(null, devCtx);
+                    if (inst != null) sensorInstances.put(cls, inst);
+                } catch (Throwable ignored) {
+                }
+            }
+            runOnUiThread(this::startSensorLoop);
+        }).start();
+    }
+
+    private void startSensorLoop() {
+        if (!sensorRunning) return;
+        if (sensorHandler == null) sensorHandler = new Handler(Looper.getMainLooper());
+        sensorLoop = new Runnable() {
+            @Override
+            public void run() {
+                if (!sensorRunning) return;
+                StringBuilder sb = new StringBuilder();
+                sb.append("SENSORES AO VIVO — veja quais valores MUDAM com um obstáculo perto.\n");
+                sb.append("Tire fotos: longe, e depois perto da parede/mão.\n\n");
+                for (java.util.Map.Entry<String, Object> e : sensorInstances.entrySet()) {
+                    Object inst = e.getValue();
+                    String simple = e.getKey().substring(e.getKey().lastIndexOf('.') + 1);
+                    boolean header = false;
+                    for (Method m : inst.getClass().getDeclaredMethods()) {
+                        if (!Modifier.isPublic(m.getModifiers())) continue;
+                        if (m.getParameterTypes().length != 0) continue;
+                        String mn = m.getName();
+                        if (!mn.startsWith("get") && !mn.startsWith("is")) continue;
+                        String ml = mn.toLowerCase(Locale.ROOT);
+                        boolean rel = false;
+                        for (String k : SENSOR_GETTER) if (ml.contains(k)) { rel = true; break; }
+                        if (!rel) continue;
+                        try {
+                            Object v = m.invoke(inst);
+                            if (!header) { sb.append("--- ").append(simple).append('\n'); header = true; }
+                            sb.append("  ").append(mn).append(" = ").append(valueToString(v)).append('\n');
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+                reportView.setText(sb.toString());
+                sensorHandler.postDelayed(this, 1000);
+            }
+        };
+        sensorHandler.post(sensorLoop);
+    }
+
+    private void stopSensors() {
+        sensorRunning = false;
+        if (sensorHandler != null && sensorLoop != null) sensorHandler.removeCallbacks(sensorLoop);
+    }
+
     private String valueToString(Object v) {
+        if (v instanceof byte[]) return Arrays.toString((byte[]) v);
         if (v instanceof int[]) return Arrays.toString((int[]) v);
         if (v instanceof double[]) return Arrays.toString((double[]) v);
         if (v instanceof float[]) return Arrays.toString((float[]) v);
@@ -969,6 +1059,7 @@ public class DiagnosticActivity extends Activity {
     protected void onPause() {
         // Sai da tela: fecha a câmera para não prender a imagem do carro.
         closeCamera();
+        stopSensors();
         super.onPause();
     }
 
