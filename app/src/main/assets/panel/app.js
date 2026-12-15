@@ -9,61 +9,94 @@ function tick(){
   else if (h >= 12 && h < 18) g = 'Boa tarde';
   document.getElementById('greet').textContent = g + ', Evan';
 }
-tick();
-setInterval(tick, 10000);
+tick(); setInterval(tick, 10000);
 
 document.getElementById('btnDiag').addEventListener('click', function(){
   if (window.MiniVision && window.MiniVision.openDiagnostic) window.MiniVision.openDiagnostic();
 });
 
-var GEAR_MAP = { 1:'P', 2:'R', 3:'N', 4:'D' };  // calibrar na viagem; P confirmado no carregamento
-var ARC = 477.5;                                 // 2*pi*76
+var GEAR_MAP = { 1:'P', 2:'R', 3:'N', 4:'D' };
+var ARC = 477.5;
 var last = {};
+var driveSince = 0;
 
-// animação de número (suave)
 function animNum(id, to){
-  var el = document.getElementById(id);
+  var el = document.getElementById(id); if (!el) return;
   var from = parseInt(el.textContent, 10); if (isNaN(from)) from = 0;
   if (from === to){ el.textContent = to; return; }
-  var steps = 10, i = 0, step = (to - from) / steps;
+  var steps = 8, i = 0, step = (to - from) / steps;
   clearInterval(el._t);
   el._t = setInterval(function(){
     i++; var v = Math.round(from + step * i);
     if (i >= steps){ v = to; clearInterval(el._t); }
     el.textContent = v;
-  }, 28);
+  }, 26);
 }
 
 var blinkOn = false;
-setInterval(function(){ blinkOn = !blinkOn; applyBlink(); }, 450);
+setInterval(function(){ blinkOn = !blinkOn; applyBlink(); }, 430);
 function applyBlink(){
   var t = last.turnLight || 0;
-  document.getElementById('turnL').classList.toggle('blink', blinkOn && (t === 1 || t === 3));
-  document.getElementById('turnR').classList.toggle('blink', blinkOn && (t === 2 || t === 3));
+  var l = blinkOn && (t === 1 || t === 3), r = blinkOn && (t === 2 || t === 3);
+  document.getElementById('turnL').classList.toggle('blink', l);
+  document.getElementById('turnR').classList.toggle('blink', r);
+  document.getElementById('arrowL').classList.toggle('on', l);
+  document.getElementById('arrowR').classList.toggle('on', r);
+}
+
+function gearLetter(d){
+  if (d.reverse) return 'R';
+  if (d.plugged && (d.speed || 0) === 0) return 'P';
+  if (d.gearRaw != null && GEAR_MAP[d.gearRaw]) return GEAR_MAP[d.gearRaw];
+  return (d.speed || 0) > 0 ? 'D' : 'P';
+}
+
+// decide o modo: andando quando em D/R ou com velocidade; com histerese ao parar
+function decideMode(d){
+  var g = gearLetter(d);
+  var moving = (d.speed || 0) > 0 || g === 'D' || g === 'R';
+  var now = Date.now();
+  if (moving){ driveSince = now; return 'drive'; }
+  if (d.plugged) return 'park';
+  // só volta pra parado após 4s sem movimento
+  if (now - driveSince < 4000 && driveSince > 0) return 'drive';
+  return 'park';
 }
 
 window.updateCar = function(d){
   if (!d || d.ok === false) return;
   last = d;
 
-  if (d.speed != null) animNum('speed', d.speed);
+  var mode = decideMode(d);
+  document.body.setAttribute('data-mode', mode);
+
+  var g = gearLetter(d);
+
+  // velocidade (os dois displays)
+  if (d.speed != null){ animNum('speedP', d.speed); animNum('speedD', d.speed); }
+
+  // estrada mais rápida conforme a velocidade
+  var sp = d.speed || 0;
+  var dur = sp <= 0 ? 2.4 : Math.max(0.22, 9 / (sp + 3));
+  document.documentElement.style.setProperty('--road-dur', dur.toFixed(2) + 's');
 
   // marcha
-  var g = null;
-  if (d.reverse) g = 'R';
-  else if (d.plugged && (d.speed || 0) === 0) g = 'P';
-  else if (d.gearRaw != null && GEAR_MAP[d.gearRaw]) g = GEAR_MAP[d.gearRaw];
-  var gd = document.getElementById('gears').children;
+  var gd = document.getElementById('gearsP').children;
   for (var i = 0; i < gd.length; i++) gd[i].classList.toggle('on', gd[i].getAttribute('data-g') === g);
+  document.getElementById('dgear').textContent = g;
 
   // bateria
   if (d.soc != null){
     animNum('soc', d.soc);
+    document.getElementById('socD').textContent = d.soc + '%';
     var arc = document.getElementById('battarc');
     arc.style.strokeDashoffset = ARC * (1 - d.soc / 100);
     arc.style.stroke = d.soc <= 15 ? '#FF453A' : (d.soc <= 30 ? '#FF9F0A' : '#30D158');
   }
-  if (d.rangeKm != null) document.getElementById('range').textContent = d.rangeKm + ' km';
+  if (d.rangeKm != null){
+    document.getElementById('range').textContent = d.rangeKm + ' km';
+    document.getElementById('rangeD').textContent = d.rangeKm + ' km';
+  }
   document.getElementById('outtemp').textContent = (d.outTemp != null ? d.outTemp : '--') + '°';
 
   // carga
@@ -79,9 +112,7 @@ window.updateCar = function(d){
       parts.push('faltam ' + (hh > 0 ? hh + 'h ' : '') + mm + ' min');
     }
     document.getElementById('cdetail').textContent = parts.length ? parts.join(' · ') : 'tomada conectada';
-  } else {
-    card.classList.remove('on');
-  }
+  } else { card.classList.remove('on'); }
 
   // portas
   setDoor('dFL', d.lockFL); setDoor('dFR', d.lockFR);
@@ -91,7 +122,7 @@ window.updateCar = function(d){
   chipDoors.textContent = open > 0 ? open + (open > 1 ? ' portas abertas' : ' porta aberta') : 'Portas ok';
   chipDoors.className = 'chip' + (open > 0 ? ' warn' : ' good');
 
-  // faróis / lanternas
+  // luzes
   var beamOn = d.dayLight === 1 || d.dayLight === 2;
   document.getElementById('beamL').classList.toggle('on', beamOn);
   document.getElementById('beamR').classList.toggle('on', beamOn);
@@ -113,12 +144,5 @@ window.updateCar = function(d){
   applyBlink();
 };
 
-function setDoor(id, lock){
-  var el = document.getElementById(id); if (!el) return;
-  el.classList.toggle('open', lock === 0);
-}
-function countOpen(d){
-  var n = 0;
-  ['lockFL','lockFR','lockRL','lockRR'].forEach(function(k){ if (d[k] === 0) n++; });
-  return n;
-}
+function setDoor(id, lock){ var el = document.getElementById(id); if (el) el.classList.toggle('open', lock === 0); }
+function countOpen(d){ var n = 0; ['lockFL','lockFR','lockRL','lockRR'].forEach(function(k){ if (d[k] === 0) n++; }); return n; }
