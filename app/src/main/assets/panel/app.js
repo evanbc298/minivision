@@ -18,6 +18,47 @@ document.getElementById('btnSettings').addEventListener('click', function(){
   if (window.MiniVision && window.MiniVision.openSettings) window.MiniVision.openSettings();
 });
 
+// comando de voz
+document.getElementById('btnVoice').addEventListener('click', function(){
+  document.getElementById('voicetxt').textContent = 'Ouvindo…';
+  document.getElementById('voice').classList.add('on');
+  if (MV().startVoice) MV().startVoice();
+});
+function voiceDone(){ document.getElementById('voice').classList.remove('on'); }
+function vspeak(t){ if (MV().speak) MV().speak(t); }
+
+window.onVoiceResult = function(text){
+  voiceDone();
+  var t = (text || '').toLowerCase().trim();
+  if (t === '__perm__'){ window.alertBanner('Permita o microfone e tente de novo', 'warn'); return; }
+  if (t === '__unavailable__'){ window.alertBanner('Comando de voz indisponível nesta central', 'warn'); return; }
+  if (t === '__none__' || t === ''){ window.alertBanner('Não entendi', 'warn'); return; }
+  var has = function(){ for (var i=0;i<arguments.length;i++){ if (t.indexOf(arguments[i])>=0) return true; } return false; };
+
+  if (has('próxima','proxima','pular','avança','avanca')){ if (MV().mediaNext) MV().mediaNext(); return; }
+  if (has('anterior','volta a música','voltar música')){ if (MV().mediaPrev) MV().mediaPrev(); return; }
+  if (has('pausar','pausa','parar música','para a música')){ if (MV().mediaToggle) MV().mediaToggle(); return; }
+  if (has('mapa','maps','navegar')){ if (MV().openApp) MV().openApp('com.google.android.apps.maps'); vspeak('Abrindo o mapa'); return; }
+  if (has('música','musica','spotify','tocar')){ if (MV().openApp) MV().openApp('com.spotify.music'); vspeak('Abrindo o Spotify'); return; }
+  if (has('whatsapp','zap')){ if (MV().openApp) MV().openApp('com.whatsapp'); return; }
+  if (has('youtube')){ if (MV().openApp) MV().openApp('com.google.android.youtube'); return; }
+  if (has('ligar','telefone','liga para','chamar')){ if (MV().dial) MV().dial(); return; }
+  if (has('diagnóstico','diagnostico')){ if (MV().openDiagnostic) MV().openDiagnostic(); return; }
+  if (has('bateria','carga')){
+    var soc = last.soc != null ? last.soc : null;
+    vspeak(soc != null ? ('Bateria em ' + soc + ' por cento' + (last.rangeKm?(', ' + last.rangeKm + ' quilômetros de autonomia'):'')) : 'Sem leitura da bateria');
+    window.alertBanner((soc!=null?('Bateria ' + soc + '%'):'Bateria —'), 'info'); return;
+  }
+  if (has('autonomia','quantos km','quilômetros')){
+    vspeak(last.rangeKm != null ? ('Autonomia de ' + last.rangeKm + ' quilômetros') : 'Sem leitura de autonomia'); return;
+  }
+  if (has('pneu')){
+    var ok = !(last.tyre && last.tyre !== 0);
+    vspeak(ok ? 'Pneus ok' : 'Atenção nos pneus'); return;
+  }
+  window.alertBanner('Não entendi: ' + t, 'warn');
+};
+
 // lançador de apps
 document.getElementById('btnApps').addEventListener('click', function(){
   document.getElementById('launcher').classList.add('on');

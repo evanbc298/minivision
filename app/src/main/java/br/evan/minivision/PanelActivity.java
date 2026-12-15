@@ -15,7 +15,12 @@ import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.util.Base64;
+
+import java.util.ArrayList;
 
 import java.io.ByteArrayOutputStream;
 import android.os.Handler;
@@ -58,6 +63,7 @@ public class PanelActivity extends Activity {
     private boolean welcomed = false;
     private MediaSessionManager msm;
     private String lastTrack = "";
+    private SpeechRecognizer speech;
 
     @Override
     @SuppressWarnings("SetJavaScriptEnabled")
@@ -189,6 +195,52 @@ public class PanelActivity extends Activity {
                 if (running) ui.postDelayed(PanelActivity.this::tick, 700);
             });
         });
+    }
+
+    // ---------- Comandos de voz ----------
+
+    private void startVoice() {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 40);
+            voiceResult("__perm__");
+            return;
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            voiceResult("__unavailable__");
+            return;
+        }
+        try {
+            if (speech == null) {
+                speech = SpeechRecognizer.createSpeechRecognizer(this);
+                speech.setRecognitionListener(new RecognitionListener() {
+                    @Override public void onReadyForSpeech(Bundle p) { }
+                    @Override public void onBeginningOfSpeech() { }
+                    @Override public void onRmsChanged(float v) { }
+                    @Override public void onBufferReceived(byte[] b) { }
+                    @Override public void onEndOfSpeech() { }
+                    @Override public void onPartialResults(Bundle p) { }
+                    @Override public void onEvent(int t, Bundle p) { }
+                    @Override public void onError(int e) { voiceResult("__none__"); }
+                    @Override public void onResults(Bundle results) {
+                        ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        voiceResult(list != null && !list.isEmpty() ? list.get(0) : "__none__");
+                    }
+                });
+            }
+            Intent it = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            it.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            it.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
+            it.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            speech.startListening(it);
+        } catch (Throwable t) {
+            voiceResult("__unavailable__");
+        }
+    }
+
+    private void voiceResult(String text) {
+        if (!pageReady) return;
+        web.evaluateJavascript("window.onVoiceResult && window.onVoiceResult('" + esc(text) + "');", null);
     }
 
     // ---------- Música (Spotify e outros) ----------
@@ -362,6 +414,16 @@ public class PanelActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
+        public void startVoice() { ui.post(PanelActivity.this::startVoice); }
+
+        @android.webkit.JavascriptInterface
+        public void speak(String text) {
+            if (ttsReady && prefs.getBoolean("voice", true) && text != null) {
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "cmd");
+            }
+        }
+
+        @android.webkit.JavascriptInterface
         public void dial() {
             try {
                 startActivity(new Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -385,6 +447,9 @@ public class PanelActivity extends Activity {
         if (bgThread != null) bgThread.quitSafely();
         if (tts != null) {
             tts.shutdown();
+        }
+        if (speech != null) {
+            speech.destroy();
         }
         if (web != null) {
             web.loadUrl("about:blank");
