@@ -114,6 +114,19 @@ window.updateCar = function(d){
   }
   document.getElementById('outtemp').textContent = (d.outTemp != null ? d.outTemp : '--') + '°';
 
+  // widgets
+  document.getElementById('wExt').textContent = (d.outTemp != null ? d.outTemp : '--') + '°';
+  var ac = document.getElementById('wAc');
+  if (d.acOn === 0) ac.textContent = 'off';
+  else if (d.acSet != null) ac.textContent = d.acSet + '°';
+  else if (d.acOn === 1) ac.textContent = 'on';
+  else ac.textContent = '--';
+  var wt = document.getElementById('wTyre').parentNode;
+  if (d.tyre != null){
+    document.getElementById('wTyre').textContent = d.tyre === 0 ? 'ok' : '!';
+    wt.className = 'wtile' + (d.tyre === 0 ? '' : ' warn');
+  } else { document.getElementById('wTyre').textContent = '--'; wt.className = 'wtile'; }
+
   // carga
   var card = document.getElementById('chargecard');
   document.getElementById('batt').classList.toggle('charging', !!d.plugged);

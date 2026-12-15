@@ -199,7 +199,39 @@ public final class CarReader {
         // --- Limpador (para o aviso de pista molhada) ---
         put(m, "wiper", intOrNull("getWiperState", "getFrontWiperState", "getWiperSpeed", "getWiperLevel"));
 
+        // --- Ar-condicionado ---
+        put(m, "acOn", intOrNull("getAcStartState", "getAcOnlineState"));
+        put(m, "fan", intOrNull("getAcWindLevel"));
+        // Temperatura ajustada do motorista: getTemprature(1). (A da cabine a BYD não abre.)
+        Integer acSet = tempZone(1);
+        put(m, "acSet", acSet);
+        // Temperatura externa: reforço pela zona 4 se o getter direto não veio.
+        if (!m.containsKey("outTemp")) put(m, "outTemp", tempZone(4));
+
+        // --- Pneus (0 = sistema ok) ---
+        put(m, "tyre", intOrNull("getTyreSystemState"));
+
         return m;
+    }
+
+    /** Chama getTemprature(zona) no aparelho que tiver esse método de 1 parâmetro int. */
+    private Integer tempZone(int zone) {
+        for (Object dev : devices) {
+            try {
+                Method m = dev.getClass().getMethod("getTemprature", int.class);
+                Object v = m.invoke(dev, zone);
+                if (v instanceof Number) {
+                    long t = ((Number) v).longValue();
+                    if (!bad(t) && t > -60 && t < 90) return (int) t;
+                }
+                return null;
+            } catch (NoSuchMethodException e) {
+                // tenta o próximo aparelho
+            } catch (Throwable t) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private static void put(Map<String, Object> m, String k, Integer v) {
