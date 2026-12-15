@@ -25,17 +25,31 @@ function initMap(){
     boxZoom: false, keyboard: false, touchZoom: false, tap: false
   });
   mvMap.attributionControl.setPrefix('');
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    subdomains: 'abcd', maxZoom: 19,
-    attribution: '© OpenStreetMap · © CARTO'
+  var carto = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    subdomains: 'abcd', maxZoom: 19, attribution: '© OpenStreetMap · © CARTO'
   }).addTo(mvMap);
+  // se o CARTO falhar na rede do carro, cai pro OpenStreetMap padrão
+  var cartoFails = 0;
+  carto.on('tileerror', function(){
+    cartoFails++;
+    if (cartoFails === 4 && !window._mapFallback){
+      window._mapFallback = true;
+      mvMap.removeLayer(carto);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19, attribution: '© OpenStreetMap'
+      }).addTo(mvMap);
+    }
+  });
   mvMarker = L.marker(HOME, { icon: carIcon(0) }).addTo(mvMap);
 }
 
 // chamado quando entra no modo andando
 window.mapShow = function(){
   initMap();
-  if (mvMap) setTimeout(function(){ mvMap.invalidateSize(); }, 60);
+  // redimensiona algumas vezes: o mapa só sabe o tamanho depois que a faixa aparece
+  if (mvMap){
+    [60, 350, 800].forEach(function(t){ setTimeout(function(){ mvMap.invalidateSize(); }, t); });
+  }
 };
 
 // carregadores por perto (OpenStreetMap / Overpass), estilo Tesla
