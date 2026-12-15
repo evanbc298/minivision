@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'br.evan.minivision'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'br.evan.minivision'
+        // A central do Mini roda Android 10 (API 29).
+        minSdk 28
+        targetSdk 29
+        versionCode 1
+        versionName '0.1-diagnostico'
+    }
+
+    // Chave fixa: assim cada versão nova instala por cima da anterior, sem precisar desinstalar.
+    // É uma chave só para uso pessoal, não para publicar em loja.
+    signingConfigs {
+        minivision {
+            storeFile rootProject.file('keystore/minivision-debug.jks')
+            storePassword 'minivision'
+            keyAlias 'minivision'
+            keyPassword 'minivision'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.minivision
+        }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.minivision
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+    }
+}

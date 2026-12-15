@@ -1,0 +1,710 @@
+package br.evan.minivision;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.PermissionInfo;
+import android.content.pm.ProviderInfo;
+import android.graphics.Color;
+import android.graphics.SurfaceTexture;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraDevice;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.params.StreamConfigurationMap;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Looper;
+import android.util.Size;
+import android.view.Gravity;
+import android.view.Surface;
+import android.view.TextureView;
+import android.view.View;
+import android.widget.Button;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileWriter;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Date;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * MINI VISION · Etapa 1: diagnóstico.
+ *
+ * Descobre o que a central do Dolphin Mini deixa um app comum ver: versão do sistema,
+ * serviços e bibliotecas da BYD, permissões, apps, provedores de dados e câmeras.
+ *
+ * Este app só LÊ. Ele não muda nenhuma configuração do carro e não envia comandos.
+ * A câmera só abre se o motorista tocar no botão de uma delas, e fecha ao sair.
+ */
+public class DiagnosticActivity extends Activity {
+
+    // Paleta do MINI VISION
+    private static final int BG = Color.rgb(21, 24, 29);        // #15181D
+    private static final int CARD = Color.rgb(27, 31, 37);      // #1B1F25
+    private static final int TEXT = Color.rgb(242, 244, 247);   // #F2F4F7
+    private static final int MUTED = Color.rgb(154, 163, 173);  // #9AA3AD
+    private static final int ACCENT = Color.rgb(62, 139, 255);  // #3E8BFF
+
+    private static final int REQ_PERMS = 10;
+    private static final int REQ_SAVE = 20;
+    private static final int MAX_METHODS = 40;
+
+    private final StringBuilder report = new StringBuilder();
+    private TextView reportView;
+    private TextView statusView;
+    private TextureView preview;
+    private LinearLayout cameraButtons;
+    private TextView gpsView;
+
+    private CameraManager cameraManager;
+    private CameraDevice openCamera;
+    private CameraCaptureSession session;
+    private HandlerThread camThread;
+    private Handler camHandler;
+    private LocationManager locationManager;
+
+    // ------------------------------------------------------------------ tela
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.HORIZONTAL);
+        root.setBackgroundColor(BG);
+        root.setPadding(dp(20), dp(16), dp(20), dp(16));
+
+        // Esquerda: relatório
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        root.addView(left, new LinearLayout.LayoutParams(0, -1, 1.15f));
+
+        TextView brand = text("MINI VISION", 13, MUTED, false);
+        brand.setLetterSpacing(0.25f);
+        left.addView(brand);
+        left.addView(text("Diagnóstico do Dolphin Mini", 26, TEXT, false));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setPadding(0, dp(8), 0, dp(8));
+        left.addView(actions);
+        actions.addView(button("Rodar diagnóstico", true, v -> runAll()));
+        actions.addView(button("Salvar relatório", false, v -> askWhereToSave()));
+
+        statusView = text("Toque em \"Rodar diagnóstico\". Este app só lê informações.", 14, ACCENT, false);
+        left.addView(statusView);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackground(card());
+        scroll.setPadding(dp(14), dp(12), dp(14), dp(12));
+        reportView = text("", 13, TEXT, false);
+        reportView.setTypeface(Typeface.MONOSPACE);
+        reportView.setTextIsSelectable(true);
+        scroll.addView(reportView);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        sp.topMargin = dp(8);
+        left.addView(scroll, sp);
+
+        // Direita: câmeras e GPS
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.setPadding(dp(20), 0, 0, 0);
+        root.addView(right, new LinearLayout.LayoutParams(0, -1, 1f));
+
+        right.addView(text("Câmeras", 18, TEXT, false));
+        right.addView(text("Toque em uma câmera para ver se a imagem abre.", 13, MUTED, false));
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        cameraButtons = new LinearLayout(this);
+        cameraButtons.setOrientation(LinearLayout.HORIZONTAL);
+        hs.addView(cameraButtons);
+        right.addView(hs);
+
+        preview = new TextureView(this);
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        pp.topMargin = dp(8);
+        right.addView(preview, pp);
+
+        gpsView = text("Velocidade pelo GPS: aguardando…", 20, TEXT, false);
+        gpsView.setGravity(Gravity.CENTER);
+        right.addView(gpsView);
+
+        setContentView(root);
+
+        cameraManager = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
+        locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        askPermissions();
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private GradientDrawable card() {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(CARD);
+        g.setCornerRadius(dp(20));
+        return g;
+    }
+
+    private TextView text(String s, int sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        t.setPadding(0, dp(3), 0, dp(3));
+        t.setTypeface(Typeface.create("sans-serif-light", bold ? Typeface.BOLD : Typeface.NORMAL));
+        return t;
+    }
+
+    private Button button(String label, boolean primary, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextColor(primary ? Color.WHITE : TEXT);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(primary ? ACCENT : CARD);
+        g.setCornerRadius(dp(16));
+        b.setBackground(g);
+        b.setPadding(dp(18), dp(10), dp(18), dp(10));
+        b.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(48));
+        lp.rightMargin = dp(10);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private void askPermissions() {
+        List<String> need = new ArrayList<>();
+        for (String p : new String[]{Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION}) {
+            if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) need.add(p);
+        }
+        if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), REQ_PERMS);
+        else startGps();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        startGps();
+    }
+
+    // ------------------------------------------------------------------ diagnóstico
+
+    private void runAll() {
+        statusView.setText("Rodando… pode levar alguns segundos.");
+        cameraButtons.removeAllViews();
+        report.setLength(0);
+        new Thread(() -> {
+            line("MINI VISION · Diagnóstico do Dolphin Mini");
+            line("Data: " + new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(new Date()));
+            safe(this::testSystem);
+            safe(this::testProperties);
+            safe(this::testCameras);
+            safe(this::testServices);
+            safe(this::testBydPermissions);
+            safe(this::testPackagesAndProviders);
+            safe(this::testFrameworkClasses);
+            line("");
+            line("Fim do diagnóstico. Velocidade pelo GPS: veja à direita.");
+            runOnUiThread(() -> {
+                reportView.setText(report.toString());
+                statusView.setText("Pronto. Toque em \"Salvar relatório\" ou tire fotos desta tela.");
+            });
+        }).start();
+    }
+
+    private void safe(Runnable r) {
+        try {
+            r.run();
+        } catch (Throwable t) {
+            line("Erro nesta parte: " + shortError(t));
+        }
+    }
+
+    private synchronized void line(String s) {
+        report.append(s).append('\n');
+    }
+
+    private void section(String s) {
+        line("");
+        line("=== " + s + " ===");
+    }
+
+    private String granted(String p) {
+        return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED ? "concedida" : "NÃO concedida";
+    }
+
+    private void testSystem() {
+        section("1. Central");
+        line("Fabricante: " + Build.MANUFACTURER + " · Modelo: " + Build.MODEL + " · Produto: " + Build.PRODUCT);
+        line("Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
+        line("Versão do sistema: " + Build.DISPLAY);
+        line("Compilação: " + Build.FINGERPRINT);
+        line("Placa: " + Build.BOARD + " · Hardware: " + Build.HARDWARE);
+        line("Processadores: " + Runtime.getRuntime().availableProcessors()
+                + " · Memória máx. do app: " + (Runtime.getRuntime().maxMemory() / (1024 * 1024)) + " MB");
+        line("Tela: " + getResources().getDisplayMetrics().widthPixels + " x "
+                + getResources().getDisplayMetrics().heightPixels + " px");
+        line("Permissão de câmera: " + granted(Manifest.permission.CAMERA));
+        line("Permissão de localização: " + granted(Manifest.permission.ACCESS_FINE_LOCATION));
+    }
+
+    /** Propriedades do sistema que costumam trazer a versão do DiLink e do carro. */
+    private void testProperties() {
+        section("2. Versões (propriedades do sistema)");
+        int n = 0;
+        try {
+            Process p = Runtime.getRuntime().exec(new String[]{"getprop"});
+            BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
+            String l;
+            while ((l = r.readLine()) != null) {
+                String low = l.toLowerCase(Locale.ROOT);
+                if (low.contains("byd") || low.contains("dilink") || low.contains("ro.build.display")
+                        || low.contains("ro.build.version.incremental") || low.contains("ro.product.model")
+                        || low.contains("ro.product.name") || low.contains("car") && low.contains("model")
+                        || low.contains("vehicle") || low.contains("ro.board.platform")) {
+                    if (n++ < 80) line(l);
+                }
+            }
+            r.close();
+        } catch (Throwable t) {
+            line("Não foi possível ler as propriedades: " + shortError(t));
+        }
+        if (n == 0) line("Nenhuma propriedade com BYD/DiLink visível.");
+        if (n > 80) line("… e mais " + (n - 80));
+    }
+
+    private void testCameras() {
+        section("3. Câmeras");
+        try {
+            String[] ids = cameraManager.getCameraIdList();
+            line("Câmeras que um app comum enxerga: " + ids.length + " " + Arrays.toString(ids));
+            if (ids.length == 0) line("Nenhuma câmera liberada para apps comuns.");
+            for (String id : ids) {
+                CameraCharacteristics c = cameraManager.getCameraCharacteristics(id);
+                Integer facing = c.get(CameraCharacteristics.LENS_FACING);
+                String f = facing == null ? "?" : facing == CameraCharacteristics.LENS_FACING_BACK ? "traseira/externa"
+                        : facing == CameraCharacteristics.LENS_FACING_FRONT ? "frontal/interna" : "externa (outra)";
+                StreamConfigurationMap map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+                String sizes = "?";
+                if (map != null) {
+                    Size[] s = map.getOutputSizes(SurfaceTexture.class);
+                    if (s != null && s.length > 0) sizes = s[0] + " … " + s[s.length - 1] + " (" + s.length + " tamanhos)";
+                }
+                line("· Câmera " + id + ": " + f + " · imagens " + sizes);
+                final String cid = id;
+                runOnUiThread(() -> cameraButtons.addView(button("Câmera " + cid, false, v -> showCamera(cid))));
+            }
+        } catch (Throwable t) {
+            line("Erro ao listar câmeras: " + shortError(t));
+        }
+    }
+
+    private void testServices() {
+        section("4. Serviços do sistema ligados ao carro");
+        try {
+            Class<?> sm = Class.forName("android.os.ServiceManager");
+            String[] all = (String[]) sm.getMethod("listServices").invoke(null);
+            line("Total de serviços: " + (all == null ? 0 : all.length));
+            int n = 0;
+            if (all != null) {
+                for (String s : all) {
+                    String low = s.toLowerCase(Locale.ROOT);
+                    if (low.contains("byd") || low.contains("auto") || low.contains("vehicle") || low.contains("car")
+                            || low.contains("avm") || low.contains("can") || low.contains("mcu")) {
+                        line("· " + s);
+                        n++;
+                    }
+                }
+            }
+            if (n == 0) line("Nenhum serviço com nome de BYD/carro visível.");
+        } catch (Throwable t) {
+            line("Não foi possível listar os serviços: " + shortError(t));
+        }
+    }
+
+    /** Permissões próprias da BYD (BYDAUTO_*) e se este app as tem. */
+    private void testBydPermissions() {
+        section("5. Permissões da BYD");
+        PackageManager pm = getPackageManager();
+        List<String> found = new ArrayList<>();
+        try {
+            for (PackageInfo pi : pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)) {
+                if (pi.permissions == null) continue;
+                for (PermissionInfo p : pi.permissions) {
+                    if (p.name.toUpperCase(Locale.ROOT).contains("BYD")) {
+                        String level;
+                        int base = p.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE;
+                        level = base == PermissionInfo.PROTECTION_NORMAL ? "normal"
+                                : base == PermissionInfo.PROTECTION_DANGEROUS ? "perigosa (pede ao usuário)"
+                                : base == PermissionInfo.PROTECTION_SIGNATURE ? "só sistema" : "outra";
+                        found.add(p.name + " · " + level + " · " + granted(p.name) + " · de " + pi.packageName);
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            line("Erro ao listar permissões: " + shortError(t));
+        }
+        Collections.sort(found);
+        line("Permissões da BYD encontradas: " + found.size());
+        int shown = 0;
+        for (String f : found) if (shown++ < 120) line("· " + f);
+        if (found.size() > 120) line("… e mais " + (found.size() - 120));
+    }
+
+    /** Apps da BYD e os provedores de dados que eles expõem. */
+    private void testPackagesAndProviders() {
+        section("6. Apps e provedores de dados da BYD");
+        PackageManager pm = getPackageManager();
+        List<String> apps = new ArrayList<>();
+        List<String> providers = new ArrayList<>();
+        try {
+            for (PackageInfo pi : pm.getInstalledPackages(PackageManager.GET_PROVIDERS)) {
+                String p = pi.packageName.toLowerCase(Locale.ROOT);
+                boolean relevant = p.contains("byd") || p.contains("avm") || p.contains("camera") || p.contains("dasharc")
+                        || p.contains("vehicle") || p.contains("dilink") || p.contains("car");
+                if (!relevant) continue;
+                boolean system = pi.applicationInfo != null
+                        && (pi.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+                apps.add(pi.packageName + (system ? " (sistema)" : "") + " · v" + pi.versionName);
+                if (pi.providers != null) {
+                    for (ProviderInfo pr : pi.providers) {
+                        providers.add(pr.authority + " · exportado: " + (pr.exported ? "sim" : "não")
+                                + (pr.readPermission != null ? " · leitura exige " + pr.readPermission : "")
+                                + " · de " + pi.packageName);
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            line("Erro ao listar apps: " + shortError(t));
+        }
+        Collections.sort(apps);
+        Collections.sort(providers);
+        line("Apps encontrados: " + apps.size());
+        for (String a : apps) line("· " + a);
+        line("");
+        line("Provedores de dados: " + providers.size());
+        int shown = 0;
+        for (String p : providers) if (shown++ < 80) line("· " + p);
+        if (providers.size() > 80) line("… e mais " + (providers.size() - 80));
+    }
+
+    /** Procura as classes "bydauto" do sistema e lê (só leitura) os valores dos aparelhos do carro. */
+    private void testFrameworkClasses() {
+        section("7. Bibliotecas da BYD (bydauto)");
+        List<String> found = new ArrayList<>();
+        String[] dirs = {"/system/framework", "/system_ext/framework", "/vendor/framework", "/product/framework"};
+        for (String d : dirs) {
+            File[] files = new File(d).listFiles();
+            if (files == null) continue;
+            for (File f : files) {
+                String name = f.getName().toLowerCase(Locale.ROOT);
+                if (name.contains("byd") || name.contains("auto") || name.contains("vehicle")) {
+                    line("Arquivo: " + f.getAbsolutePath());
+                }
+                if (!name.endsWith(".jar")) continue;
+                try {
+                    @SuppressWarnings("deprecation")
+                    dalvik.system.DexFile dex = new dalvik.system.DexFile(f.getAbsolutePath());
+                    Enumeration<String> en = dex.entries();
+                    while (en.hasMoreElements()) {
+                        String cls = en.nextElement();
+                        if (cls.toLowerCase(Locale.ROOT).contains("bydauto") && !cls.contains("$")) found.add(cls);
+                    }
+                    dex.close();
+                } catch (Throwable ignored) {
+                    // Arquivo sem classes legíveis: normal em vários jars do sistema.
+                }
+            }
+        }
+        Collections.sort(found);
+        line("Classes \"bydauto\" encontradas: " + found.size());
+        int shown = 0;
+        for (String cls : found) if (shown++ < 150) line("· " + cls);
+        if (found.size() > 150) line("… e mais " + (found.size() - 150));
+
+        // Para cada "aparelho" do carro, lista os métodos e lê os valores (só métodos get/is, sem parâmetros).
+        for (String cls : found) {
+            if (cls.endsWith("Device")) inspectClass(cls);
+        }
+    }
+
+    private void inspectClass(String cls) {
+        line("");
+        line("--- " + cls);
+        try {
+            Class<?> c = Class.forName(cls);
+            Object instance = null;
+            try {
+                Method gi = c.getMethod("getInstance", Context.class);
+                instance = gi.invoke(null, getApplicationContext());
+                line("getInstance(Context): ok");
+            } catch (Throwable t) {
+                line("getInstance(Context): " + shortError(t));
+            }
+            int listed = 0;
+            Method[] methods = c.getDeclaredMethods();
+            Arrays.sort(methods, (a, b) -> a.getName().compareTo(b.getName()));
+            for (Method m : methods) {
+                if (!Modifier.isPublic(m.getModifiers())) continue;
+                if (listed++ >= MAX_METHODS) {
+                    line("  … mais métodos não listados");
+                    break;
+                }
+                String sig = m.getName() + Arrays.toString(m.getParameterTypes()).replace("class ", "")
+                        + " → " + m.getReturnType().getSimpleName();
+                String value = "";
+                // Só lê: getters sem parâmetros. Nenhum método "set", "open", "start" etc. é chamado.
+                boolean isGetter = m.getParameterTypes().length == 0
+                        && (m.getName().startsWith("get") || m.getName().startsWith("is"))
+                        && !m.getReturnType().equals(Void.TYPE)
+                        && !m.getName().equals("getInstance");
+                if (isGetter && (instance != null || Modifier.isStatic(m.getModifiers()))) {
+                    try {
+                        Object v = m.invoke(Modifier.isStatic(m.getModifiers()) ? null : instance);
+                        value = " = " + valueToString(v);
+                    } catch (Throwable t) {
+                        value = " (erro: " + shortError(t) + ")";
+                    }
+                }
+                line("  " + sig + value);
+            }
+        } catch (Throwable t) {
+            line("Não abriu: " + shortError(t));
+        }
+    }
+
+    private String valueToString(Object v) {
+        if (v instanceof int[]) return Arrays.toString((int[]) v);
+        if (v instanceof double[]) return Arrays.toString((double[]) v);
+        if (v instanceof float[]) return Arrays.toString((float[]) v);
+        if (v instanceof Object[]) return Arrays.toString((Object[]) v);
+        String s = String.valueOf(v);
+        return s.length() > 120 ? s.substring(0, 120) + "…" : s;
+    }
+
+    private String shortError(Throwable t) {
+        Throwable c = t.getCause() != null ? t.getCause() : t;
+        String s = c.getClass().getSimpleName() + (c.getMessage() != null ? ": " + c.getMessage() : "");
+        return s.length() > 160 ? s.substring(0, 160) + "…" : s;
+    }
+
+    // ------------------------------------------------------------------ câmera ao vivo
+
+    private void showCamera(String id) {
+        closeCamera();
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            statusView.setText("Sem permissão de câmera.");
+            return;
+        }
+        if (camThread == null) {
+            camThread = new HandlerThread("cam");
+            camThread.start();
+            camHandler = new Handler(camThread.getLooper());
+        }
+        statusView.setText("Abrindo a câmera " + id + "…");
+        if (!preview.isAvailable()) {
+            preview.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+                public void onSurfaceTextureAvailable(SurfaceTexture s, int w, int h) { openCamera(id); }
+                public void onSurfaceTextureSizeChanged(SurfaceTexture s, int w, int h) { }
+                public boolean onSurfaceTextureDestroyed(SurfaceTexture s) { return true; }
+                public void onSurfaceTextureUpdated(SurfaceTexture s) { }
+            });
+        } else {
+            openCamera(id);
+        }
+    }
+
+    @SuppressWarnings("MissingPermission")
+    private void openCamera(String id) {
+        try {
+            cameraManager.openCamera(id, new CameraDevice.StateCallback() {
+                @Override
+                public void onOpened(CameraDevice camera) {
+                    openCamera = camera;
+                    startPreview(camera, id);
+                }
+
+                @Override
+                public void onDisconnected(CameraDevice camera) {
+                    camera.close();
+                    ui("Câmera " + id + " desconectada (outro app pode estar usando).");
+                }
+
+                @Override
+                public void onError(CameraDevice camera, int error) {
+                    camera.close();
+                    ui("Câmera " + id + " deu erro " + error + " ao abrir.");
+                    appendReport("Câmera " + id + ": ERRO " + error + " ao abrir");
+                }
+            }, camHandler);
+        } catch (Throwable t) {
+            ui("Câmera " + id + ": " + shortError(t));
+            appendReport("Câmera " + id + ": " + shortError(t));
+        }
+    }
+
+    private void startPreview(CameraDevice camera, String id) {
+        try {
+            SurfaceTexture st = preview.getSurfaceTexture();
+            st.setDefaultBufferSize(1280, 720);
+            Surface surface = new Surface(st);
+            final CaptureRequest.Builder req = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            req.addTarget(surface);
+            camera.createCaptureSession(Collections.singletonList(surface), new CameraCaptureSession.StateCallback() {
+                @Override
+                public void onConfigured(CameraCaptureSession s) {
+                    session = s;
+                    try {
+                        s.setRepeatingRequest(req.build(), null, camHandler);
+                        ui("Câmera " + id + " aberta. Se a imagem aparecer, este acesso funciona.");
+                        appendReport("Câmera " + id + ": abriu e mostrou imagem");
+                    } catch (Throwable t) {
+                        ui("Câmera " + id + ": " + shortError(t));
+                    }
+                }
+
+                @Override
+                public void onConfigureFailed(CameraCaptureSession s) {
+                    ui("Câmera " + id + ": falhou ao configurar a imagem.");
+                    appendReport("Câmera " + id + ": falhou ao configurar");
+                }
+            }, camHandler);
+        } catch (Throwable t) {
+            ui("Câmera " + id + ": " + shortError(t));
+        }
+    }
+
+    private void closeCamera() {
+        try { if (session != null) session.close(); } catch (Throwable ignored) { }
+        try { if (openCamera != null) openCamera.close(); } catch (Throwable ignored) { }
+        session = null;
+        openCamera = null;
+    }
+
+    private void ui(String s) {
+        new Handler(Looper.getMainLooper()).post(() -> statusView.setText(s));
+    }
+
+    private void appendReport(String s) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            line(s);
+            reportView.setText(report.toString());
+        });
+    }
+
+    // ------------------------------------------------------------------ GPS
+
+    private final LocationListener gpsListener = new LocationListener() {
+        @Override
+        public void onLocationChanged(Location loc) {
+            String v = loc.hasSpeed() ? String.format(Locale.getDefault(), "%.0f km/h", loc.getSpeed() * 3.6f) : "sem dado";
+            gpsView.setText("Velocidade pelo GPS: " + v);
+        }
+
+        @Override public void onStatusChanged(String p, int s, Bundle b) { }
+        @Override public void onProviderEnabled(String p) { }
+        @Override public void onProviderDisabled(String p) { }
+    };
+
+    @SuppressWarnings("MissingPermission")
+    private void startGps() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            gpsView.setText("Velocidade pelo GPS: sem permissão");
+            return;
+        }
+        try {
+            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500, 0f, gpsListener);
+        } catch (Throwable t) {
+            gpsView.setText("GPS: " + shortError(t));
+        }
+    }
+
+    // ------------------------------------------------------------------ relatório
+
+    /** Deixa o motorista escolher onde salvar (por exemplo, num pendrive). */
+    private void askWhereToSave() {
+        if (report.length() == 0) {
+            statusView.setText("Rode o diagnóstico antes de salvar.");
+            return;
+        }
+        saveCopyInAppFolder();
+        try {
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("text/plain");
+            i.putExtra(Intent.EXTRA_TITLE, "minivision-diagnostico.txt");
+            startActivityForResult(i, REQ_SAVE);
+        } catch (Throwable t) {
+            statusView.setText("Sem seletor de arquivos. Cópia salva na pasta do app.");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_SAVE || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+            out.write(report.toString().getBytes(StandardCharsets.UTF_8));
+            statusView.setText("Relatório salvo. Pode me mandar o arquivo.");
+        } catch (Throwable t) {
+            statusView.setText("Não salvou: " + shortError(t));
+        }
+    }
+
+    private void saveCopyInAppFolder() {
+        try {
+            File f = new File(getExternalFilesDir(null), "minivision-diagnostico.txt");
+            try (FileWriter w = new FileWriter(f)) {
+                w.write(report.toString());
+            }
+        } catch (Throwable ignored) {
+            // A cópia de segurança é opcional.
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        // Sai da tela: fecha a câmera para não prender a imagem do carro.
+        closeCamera();
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        closeCamera();
+        try { locationManager.removeUpdates(gpsListener); } catch (Throwable ignored) { }
+        if (camThread != null) camThread.quitSafely();
+        super.onDestroy();
+    }
+}
