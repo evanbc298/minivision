@@ -185,7 +185,7 @@ body[data-mode="drive"] .driveHUD{opacity:1}
 .mctrl button:active{background:#232a33}
 #mPlay{font-size:24px;color:var(--good)}
 .mediaEnable{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:6;display:none;
-  background:#1DB954;color:#04210f;border:none;font-weight:600;font-size:14px;padding:11px 20px;border-radius:20px}
+  background:var(--accent);color:#fff;border:none;font-weight:600;font-size:14px;padding:11px 20px;border-radius:20px}
 .mediaEnable.show{display:block}
 body[data-mode="drive"] .media{bottom:12px;transform:translateX(-50%) scale(.92)}
 
@@ -196,7 +196,7 @@ body[data-mode="drive"] .dock .chips{opacity:0}
 .chip{font-size:13px;color:var(--muted);background:#141821;border:1px solid var(--line);
   padding:7px 15px;border-radius:20px;transition:.25s}
 .chip.warn{color:#241700;background:var(--warn);border-color:var(--warn);font-weight:600}
-.chip.good{color:#052b12;background:var(--good);border-color:var(--good);font-weight:600}
+.chip.good{color:#eaf2ff;background:rgba(62,139,255,.18);border-color:rgba(62,139,255,.55);font-weight:600}
 .dockbtns{display:flex;gap:10px}
 .diag{font-size:13px;color:var(--muted);background:transparent;border:1px solid var(--line);
   padding:8px 16px;border-radius:20px}
