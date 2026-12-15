@@ -4,7 +4,9 @@
   --good:#30D158; --warn:#FF9F0A; --bad:#FF453A;
   --road-dur:2.2s;
 }
-*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button,.diag,.lapp,.chip{cursor:pointer}
+button:active,.diag:active,.lapp:active,.chip:active{transform:scale(.97)}
 html,body{height:100%}
 body{background:var(--bg);color:var(--txt);font-family:'Inter','Roboto','Segoe UI',system-ui,sans-serif;overflow:hidden}
 #app{position:relative;height:100vh;display:flex;flex-direction:column;padding:18px 30px;z-index:1}

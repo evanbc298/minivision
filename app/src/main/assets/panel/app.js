@@ -31,9 +31,10 @@ document.getElementById('tReset').addEventListener('click', tripReset);
 document.getElementById('btnVoice').addEventListener('click', function(){
   document.getElementById('voicetxt').textContent = 'Ouvindo…';
   document.getElementById('voice').classList.add('on');
+  refresh3dPaused();
   if (MV().startVoice) MV().startVoice();
 });
-function voiceDone(){ document.getElementById('voice').classList.remove('on'); }
+function voiceDone(){ document.getElementById('voice').classList.remove('on'); refresh3dPaused(); }
 function vspeak(t){ if (MV().speak) MV().speak(t); }
 
 window.onVoiceResult = function(text){
@@ -71,12 +72,21 @@ window.onVoiceResult = function(text){
   window.alertBanner('Não entendi: ' + t, 'warn');
 };
 
+// pausa o 3D enquanto um overlay cobre a tela -> processador livre pro toque
+function refresh3dPaused(){
+  var over = document.getElementById('launcher').classList.contains('on')
+          || document.getElementById('voice').classList.contains('on');
+  if (window.Car3D && Car3D.setPaused) Car3D.setPaused(over);
+}
+
 // lançador de apps
 document.getElementById('btnApps').addEventListener('click', function(){
   document.getElementById('launcher').classList.add('on');
+  refresh3dPaused();
 });
 document.getElementById('lclose').addEventListener('click', function(){
   document.getElementById('launcher').classList.remove('on');
+  refresh3dPaused();
 });
 Array.prototype.forEach.call(document.querySelectorAll('.lapp'), function(btn){
   btn.addEventListener('click', function(){
@@ -86,6 +96,7 @@ Array.prototype.forEach.call(document.querySelectorAll('.lapp'), function(btn){
       vspeak('Isso só com o carro parado'); return;
     }
     document.getElementById('launcher').classList.remove('on');
+    refresh3dPaused();
     if (!window.MiniVision) return;
     if (btn.getAttribute('data-dial')){ if (MV().dial) MV().dial(); return; }
     var pkg = btn.getAttribute('data-pkg');

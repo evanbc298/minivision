@@ -8,6 +8,7 @@ window.Car3D = (function(){
   var steer = 0, steerCur = 0, idle = 0, charging = false;
   var roadMesh = null, roadTex = null, roadSpeed = 0, driveMode = false, roadGroup = null, skyline = null;
   var roadCurveExtra = 0;
+  var paused = false, lastFrame = 0;
   var hemi = null, keyLight = null, skyDay = null, skyNight = null, lightPool = null;
   var lightsOn = false;
   var sigLeft = null, sigRight = null, signalDir = 0, sigBlink = 0;
@@ -307,9 +308,14 @@ window.Car3D = (function(){
     if (camera){ camera.aspect = w / h; camera.updateProjectionMatrix(); }
   }
 
-  function animate(){
-    if (!ok) return;
+  function animate(ts){
+    if (!ok || paused) return;
     requestAnimationFrame(animate);
+    ts = ts || performance.now();
+    // limita o FPS pra não sobrecarregar o processador do carro (mais folga pro toque)
+    var interval = driveMode ? 33.3 : 50; // ~30fps andando, ~20fps parado
+    if (ts - lastFrame < interval) return;
+    lastFrame = ts;
     idle += 0.004;
     steerCur += (steer - steerCur) * 0.08;
     baseYaw += (baseYawTarget - baseYaw) * 0.06;
@@ -360,6 +366,12 @@ window.Car3D = (function(){
     setSpeed: function(kmh){ roadSpeed = Math.max(0, kmh || 0); },
     setSignal: function(dir){ signalDir = dir || 0; },
     setRoadCurve: function(x){ roadCurveExtra = Math.max(-1, Math.min(1, x || 0)); },
+    setPaused: function(p){
+      p = !!p;
+      if (p === paused) return;
+      paused = p;
+      if (!paused && ok){ lastFrame = 0; requestAnimationFrame(animate); }
+    },
     _night: function(v){ nightOverride = v; applyTimeOfDay(); },
     setNight: function(v){ nightOverride = v; applyTimeOfDay(); },
     setMode: function(mode){
