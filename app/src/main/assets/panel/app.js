@@ -454,8 +454,14 @@ function planRun(){
   planGeocode(q).then(function(res){
     if (!res || !res.length){ document.getElementById('pFoot').textContent = 'Não achei esse destino. Tente cidade + estado.'; return; }
     var dest = { lat: parseFloat(res[0].lat), lon: parseFloat(res[0].lon), name: res[0].display_name };
-    document.getElementById('pName').textContent = dest.name.split(',').slice(0, 2).join(',');
+    dest.label = dest.name.split(',').slice(0, 2).join(',');
+    document.getElementById('pName').textContent = dest.label;
     planRoadKm(g, dest).then(function(km){
+      // guarda o destino p/ o banner ao vivo, com fator rota/reta p/ estimar sem rede a cada tick
+      var straight = hav(g.lat, g.lon, dest.lat, dest.lon);
+      dest.factor = (straight > 0.2 && km > 0) ? Math.max(1, km / straight) : 1.3;
+      window._dest = dest;
+      updateDestBanner();
       var whPerKm = energyAvgWhKm() || 150; // usa seu consumo real; senão estima estrada
       var usedPct = (km * whPerKm / 1000) / battKwh * 100;
       var arrive = (last.soc != null) ? Math.round(last.soc - usedPct) : null;
@@ -477,6 +483,33 @@ function planRun(){
     });
   }).catch(function(){ document.getElementById('pFoot').textContent = 'Falha ao buscar o destino. Verifique a internet do carro.'; });
 }
+function updateDestBanner(){
+  var b = document.getElementById('destBanner');
+  var dest = window._dest, g = window._gps;
+  if (!dest || !g){ b.classList.remove('on'); return; }
+  var km = hav(g.lat, g.lon, dest.lat, dest.lon) * (dest.factor || 1.3);
+  if (km < 0.4){ // chegou
+    document.getElementById('dbName').textContent = 'Chegou';
+    document.getElementById('dbDist').textContent = dest.label || '';
+    document.getElementById('dbArr').textContent = '';
+    b.classList.add('on');
+    return;
+  }
+  document.getElementById('dbName').textContent = dest.label || 'Destino';
+  document.getElementById('dbDist').textContent = Math.round(km) + ' km';
+  var arrEl = document.getElementById('dbArr');
+  var whPerKm = energyAvgWhKm() || 150;
+  if (last && last.soc != null){
+    var arrive = Math.round(last.soc - (km * whPerKm / 1000) / battKwh * 100);
+    arrEl.textContent = 'chega ' + arrive + '%';
+    arrEl.className = 'dbArr ' + (arrive >= 20 ? '' : (arrive >= 10 ? 'warn' : 'bad'));
+  } else arrEl.textContent = '';
+  b.classList.add('on');
+}
+document.getElementById('dbClose').addEventListener('click', function(){
+  window._dest = null;
+  document.getElementById('destBanner').classList.remove('on');
+});
 document.getElementById('btnPlan').addEventListener('click', function(){
   document.getElementById('plan').classList.add('on');
   refresh3dPaused();
@@ -629,6 +662,7 @@ window.updateCar = function(d){
   energyUpdate(d);
   if (document.getElementById('tripcard').classList.contains('on')) tripRender();
   if (document.getElementById('energy').classList.contains('on')) energyRender();
+  if (window._dest) updateDestBanner();
 
   // direção inteligente: carregadores aparecem na bateria baixa + aviso do mais próximo
   var lowNeed = d.soc != null && d.soc <= chargerLowSoc && !d.plugged;
