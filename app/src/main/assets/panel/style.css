@@ -244,6 +244,19 @@ body[data-mode="drive"] .destbanner.on{display:flex;opacity:1;transform:translat
 .destbanner .dbArr{font-size:19px;font-weight:700;color:var(--good)}
 .destbanner .dbArr.warn{color:var(--warn)} .destbanner .dbArr.bad{color:var(--bad)}
 .destbanner .dbClose{background:#222833;border:none;color:#8aa0b4;border-radius:50%;width:26px;height:26px;font-size:13px}
+.autolist{flex:1;display:flex;flex-direction:column;gap:12px;overflow:auto}
+.autorow{display:flex;align-items:center;gap:16px;background:#141821;border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.autorow .autoinfo{flex:1}
+.autorow .autoname{font-size:20px;color:#eef2f7;display:flex;align-items:center;gap:10px}
+.autorow .autodesc{font-size:15px;color:var(--muted);margin-top:4px}
+.autotag{font-size:12px;padding:3px 10px;border-radius:12px;letter-spacing:.4px}
+.autotag.ready{background:rgba(48,209,88,.15);color:var(--good)}
+.autotag.soon{background:rgba(255,159,10,.15);color:var(--warn)}
+.autosw{width:58px;height:32px;border-radius:16px;background:#2a3038;position:relative;flex:none;transition:.25s}
+.autosw.on{background:var(--accent)}
+.autosw::after{content:'';position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:.25s}
+.autosw.on::after{left:29px}
+.autosw.locked{opacity:.4}
 .statusgrid{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-content:start}
 .stcard{background:#141821;border:1px solid var(--line);border-radius:14px;padding:16px 18px}
 .stcard h4{font-size:14px;color:var(--muted);font-weight:600;margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px}

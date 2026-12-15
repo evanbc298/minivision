@@ -26,7 +26,8 @@ function anyOverlayOpen(){
       || document.getElementById('voice').classList.contains('on')
       || document.getElementById('energy').classList.contains('on')
       || document.getElementById('plan').classList.contains('on')
-      || document.getElementById('status').classList.contains('on');
+      || document.getElementById('status').classList.contains('on')
+      || document.getElementById('autos').classList.contains('on');
 }
 function updateRestInfo(){
   var d = new Date();
@@ -132,7 +133,8 @@ function refresh3dPaused(){
           || document.getElementById('voice').classList.contains('on')
           || document.getElementById('energy').classList.contains('on')
           || document.getElementById('plan').classList.contains('on')
-          || document.getElementById('status').classList.contains('on');
+          || document.getElementById('status').classList.contains('on')
+          || document.getElementById('autos').classList.contains('on');
   if (window.Car3D && Car3D.setPaused) Car3D.setPaused(over);
 }
 
@@ -518,6 +520,10 @@ function statusRender(){
     '<div class="strow"><span>' + dot(d.soc != null ? 'ok' : '') + 'Bateria</span><span class="stval">' + (d.soc != null ? d.soc + '%' : '--') + '</span></div>' +
     '<div class="strow"><span>Autonomia</span><span class="stval">' + (d.rangeKm != null ? d.rangeKm + ' km' : '--') + '</span></div>' +
     '<div class="strow"><span>' + dot(d.plugged ? 'on' : '') + 'Tomada</span><span class="stval">' + (d.plugged ? 'conectada' : 'desconectada') + '</span></div></div>';
+  html += '<div class="stcard"><h4>Climatização</h4>' +
+    '<div class="strow"><span>' + dot(d.acOn ? 'on' : '') + 'Ar-condicionado</span><span class="stval">' + (d.acOn == null ? '--' : (d.acOn ? 'ligado' : 'desligado')) + '</span></div>' +
+    '<div class="strow"><span>Temp. ajustada</span><span class="stval">' + (d.acSet != null ? d.acSet + '°' : '--') + '</span></div>' +
+    '<div class="strow"><span>Ventilação</span><span class="stval">' + (d.fan != null ? ('nível ' + d.fan) : '--') + '</span></div></div>';
   html += '<div class="stcard"><h4>Ambiente</h4>' +
     '<div class="strow"><span>Temp. externa</span><span class="stval">' + (d.outTemp != null ? d.outTemp + '°' : '--') + '</span></div>' +
     '<div class="strow"><span>Marcha</span><span class="stval">' + (last ? gearLetter(d) : '--') + '</span></div></div>';
@@ -534,6 +540,71 @@ function openStatus(){
 });
 document.getElementById('stClose').addEventListener('click', function(){
   document.getElementById('status').classList.remove('on');
+  refresh3dPaused();
+});
+
+// ---- Automações (esqueleto): motor orientado a dados ----
+// ready=true: funciona hoje (só leitura/cenas). ready=false: aguarda liberar comandos de ar.
+var AUTOS = [
+  { id: 'autoTripReset', name: 'Zerar viagem ao sair', ready: true, def: false,
+    desc: 'Ao começar a rodar, zera a viagem pra média e consumo saírem limpos.',
+    run: function(d, ctx){
+      if (ctx.justStartedDriving && trip.km < 0.2){ tripReset(); }
+    } },
+  { id: 'autoAcEntry', name: 'Ar ao entrar', ready: false, def: false,
+    desc: 'Ao ligar o carro, ligar o ar numa temperatura sua (precisa dos comandos de ar).' },
+  { id: 'autoAcByTemp', name: 'Ar automático pela temperatura', ready: false, def: false,
+    desc: 'Liga/ajusta o ar conforme a temperatura externa (precisa dos comandos de ar).' },
+  { id: 'autoSceneTravel', name: 'Cena Viagem', ready: false, def: false,
+    desc: 'Ao definir um destino longo: ventilação + mapa + energia prontos (parte precisa dos comandos de ar).' }
+];
+function autoEnabled(a){
+  if (!a.ready) return false;
+  try { if (window.MiniVision && MV().getBool) return MV().getBool('auto_' + a.id, a.def); } catch(e){}
+  return a.def;
+}
+function autoRender(){
+  var html = '';
+  AUTOS.forEach(function(a){
+    var on = autoEnabled(a);
+    var tag = a.ready ? '<span class="autotag ready">Ativa</span>' : '<span class="autotag soon">Em breve</span>';
+    html += '<div class="autorow">' +
+      '<div class="autoinfo"><div class="autoname">' + a.name + ' ' + tag + '</div>' +
+      '<div class="autodesc">' + a.desc + '</div></div>' +
+      '<div class="autosw ' + (on ? 'on ' : '') + (a.ready ? '' : 'locked') + '" data-auto="' + a.id + '"></div></div>';
+  });
+  var box = document.getElementById('autoList');
+  box.innerHTML = html;
+  Array.prototype.forEach.call(box.querySelectorAll('.autosw'), function(sw){
+    sw.addEventListener('click', function(){
+      var id = sw.getAttribute('data-auto');
+      var a = AUTOS.filter(function(x){ return x.id === id; })[0];
+      if (!a || !a.ready) return; // travadas não ligam até liberar comandos
+      var v = !sw.classList.contains('on');
+      sw.classList.toggle('on', v);
+      try { if (window.MiniVision && MV().setBool) MV().setBool('auto_' + id, v); } catch(e){}
+    });
+  });
+}
+// motor avaliado a cada leitura do carro
+var _autoWasDriving = false;
+function runAutomations(d){
+  var driving = document.body.getAttribute('data-mode') === 'drive';
+  var ctx = { justStartedDriving: driving && !_autoWasDriving };
+  _autoWasDriving = driving;
+  AUTOS.forEach(function(a){
+    if (a.run && autoEnabled(a)){
+      try { a.run(d, ctx); } catch(e){}
+    }
+  });
+}
+document.getElementById('btnAutos').addEventListener('click', function(){
+  autoRender();
+  document.getElementById('autos').classList.add('on');
+  refresh3dPaused();
+});
+document.getElementById('auClose').addEventListener('click', function(){
+  document.getElementById('autos').classList.remove('on');
   refresh3dPaused();
 });
 
@@ -714,6 +785,7 @@ window.updateCar = function(d){
   // viagem + energia
   tripUpdate(d);
   energyUpdate(d);
+  runAutomations(d);
   if (document.getElementById('tripcard').classList.contains('on')) tripRender();
   if (document.getElementById('energy').classList.contains('on')) energyRender();
   if (window._dest) updateDestBanner();
