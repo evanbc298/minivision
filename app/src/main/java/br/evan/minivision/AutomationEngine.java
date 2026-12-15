@@ -35,6 +35,9 @@ public final class AutomationEngine {
     private int lastBatteryStep = 100;   // último degrau de bateria avisado
     private boolean wasHome = false;     // estava dentro do raio de casa
     private boolean homeDone = false;    // já tratou esta chegada em casa
+    private boolean armedTyre, armedHeadlights;
+    private boolean wasDriving = false, rearOpenedThisDrive = false, fatigueFired = false;
+    private long driveAccumMs = 0, lastTickMs = 0, parkedSinceMs = 0;
 
     public AutomationEngine(SharedPreferences prefs) {
         this.prefs = prefs;
@@ -133,10 +136,98 @@ public final class AutomationEngine {
             }
         }
 
+        // --- Pressão de pneu baixa ---
+        if (on("warnLowTyre", true)) {
+            int lowKpa = intPref("tyreLowKpa", 200);   // ~2.0 bar
+            int worst = 999;
+            String[] pk = {"pFL", "pFR", "pRL", "pRR"};
+            for (String k : pk) {
+                Object v = d.get(k);
+                if (v instanceof Number) {
+                    int p = ((Number) v).intValue();
+                    int kpa = p > 50 ? p : p * 100;   // bar -> kPa
+                    if (kpa < worst) worst = kpa;
+                }
+            }
+            boolean low = worst < lowKpa;
+            if (low && !armedTyre) {
+                out.add(new Alert("Pressão de pneu baixa", "Atenção, pressão de pneu baixa", "warn"));
+                armedTyre = true;
+            } else if (worst >= lowKpa + 10) {
+                armedTyre = false;
+            }
+        }
+
+        // --- Faróis apagados à noite ---
+        if (on("warnHeadlights", true)) {
+            boolean lightsOff = d.get("dayLight") instanceof Number && i(d, "dayLight", 1) == 0;
+            boolean bad = isNight() && speed > 10 && lightsOff;
+            if (bad && !armedHeadlights) {
+                out.add(new Alert("Acenda os faróis", "Está escuro. Acenda os faróis.", "warn"));
+                armedHeadlights = true;
+            } else if (!lightsOff || !isNight()) {
+                armedHeadlights = false;
+            }
+        }
+
+        // --- Confira o banco de trás + fadiga (dependem do fim da viagem) ---
+        evaluateTrip(d, speed, out);
+
         // --- Chegada em casa e lembrete de carregar ---
         evaluateHome(d, out);
 
         return out;
+    }
+
+    private static boolean isNight() {
+        int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        return h < 6 || h >= 19;
+    }
+
+    private void evaluateTrip(Map<String, Object> d, int speed, List<Alert> out) {
+        long now = System.currentTimeMillis();
+        boolean driving = speed > 5;
+
+        // porta de trás aberta durante a viagem
+        if (driving && (door0(d, "lockRL") || door0(d, "lockRR"))) rearOpenedThisDrive = true;
+
+        // acumula tempo dirigindo (para a fadiga)
+        if (driving) {
+            if (lastTickMs > 0) driveAccumMs += Math.min(now - lastTickMs, 5000);
+            parkedSinceMs = 0;
+        } else {
+            if (parkedSinceMs == 0) parkedSinceMs = now;
+            if (now - parkedSinceMs > 300000) {   // parado 5 min: zera a viagem
+                driveAccumMs = 0;
+                fatigueFired = false;
+            }
+        }
+        lastTickMs = now;
+
+        // fadiga
+        if (on("warnFatigue", false) && !fatigueFired) {
+            long limit = (long) intPref("fatigueMin", 120) * 60000L;
+            if (driveAccumMs >= limit) {
+                out.add(new Alert("Hora de uma pausa", "Você está dirigindo há um bom tempo. Que tal uma pausa?", "info"));
+                fatigueFired = true;
+            }
+        }
+
+        // confira o banco de trás ao estacionar depois de uma viagem
+        boolean parkedNow = speed <= 2 && !b(d, "reverse");
+        if (wasDriving && parkedNow && rearOpenedThisDrive) {
+            if (on("remindRearSeat", true)) {
+                out.add(new Alert("Confira o banco de trás", "Não esqueça de conferir o banco de trás", "info"));
+            }
+            rearOpenedThisDrive = false;
+        }
+        if (driving) wasDriving = true;
+        else if (parkedNow) wasDriving = false;
+    }
+
+    private static boolean door0(Map<String, Object> d, String k) {
+        Object v = d.get(k);
+        return v instanceof Number && ((Number) v).intValue() == 0;
     }
 
     private void evaluateHome(Map<String, Object> d, List<Alert> out) {

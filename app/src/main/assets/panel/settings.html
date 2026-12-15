@@ -53,6 +53,10 @@ var toggles = [
   {k:'warnBattery', def:true,  t:'Bateria baixa',      s:'Avisa ao chegar no limite escolhido'},
   {k:'warnWetRoad', def:true,  t:'Pista molhada',      s:'Limpador ligado acima da velocidade'},
   {k:'warnSpeed',   def:false, t:'Aviso de velocidade',s:'Avisa acima do limite escolhido'},
+  {k:'warnLowTyre', def:true,  t:'Pressão de pneu baixa',s:'Avisa se algum pneu estiver baixo'},
+  {k:'warnHeadlights',def:true,t:'Faróis à noite',    s:'Avisa faróis apagados dirigindo no escuro'},
+  {k:'remindRearSeat',def:true,t:'Confira o banco de trás',s:'Ao estacionar, se abriu porta de trás na viagem'},
+  {k:'warnFatigue', def:false, t:'Pausa por fadiga',   s:'Sugere parar depois de muito tempo dirigindo'},
   {k:'homeArrive',  def:true,  t:'Chegada em casa',    s:'Saúda ao chegar em casa'},
   {k:'remindCharge',def:true,  t:'Lembrete de carregar',s:'Em casa, com bateria baixa, lembra da tomada'}
 ];
@@ -60,7 +64,9 @@ var steps = [
   {k:'batteryLow',       def:30,  min:10, max:50,  st:5, t:'Avisar bateria em', un:'%'},
   {k:'wetSpeed',         def:60,  min:40, max:100, st:5, t:'Pista molhada acima de', un:' km/h'},
   {k:'speedLimit',       def:110, min:60, max:140, st:5, t:'Limite de velocidade', un:' km/h'},
-  {k:'chargeRemindBelow',def:40,  min:20, max:80,  st:5, t:'Lembrar de carregar abaixo de', un:'%'}
+  {k:'chargeRemindBelow',def:40,  min:20, max:80,  st:5, t:'Lembrar de carregar abaixo de', un:'%'},
+  {k:'tyreLowKpa',       def:200, min:150,max:260, st:10,t:'Avisar pneu abaixo de', un:' kPa'},
+  {k:'fatigueMin',       def:120, min:60, max:240, st:30,t:'Pausa depois de', un:' min'}
 ];
 
 var list = document.getElementById('list');
