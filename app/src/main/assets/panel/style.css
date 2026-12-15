@@ -112,6 +112,10 @@ body.car3d-on #carsvg{display:none}
 body.car3d-on #car3d{display:block}
 body.car3d-on[data-mode="drive"] #car3d{display:none}
 body.car3d-on[data-mode="drive"] #carsvg{display:block}
+/* no modo andando: 3 cards (sem Portas) e avisos ao lado do carro */
+body[data-mode="drive"] .icard-doors{display:none}
+.lp-warn{position:absolute;left:4px;top:50%;transform:translateY(-50%);display:none;flex-direction:column;gap:14px;font-size:26px;z-index:3}
+body[data-mode="drive"] .lp-warn{display:flex}
 
 .chargeglow{position:absolute;inset:-6% -14%;border-radius:50%;opacity:0;transition:opacity .6s;
   background:radial-gradient(50% 50% at 50% 50%, rgba(48,209,88,.28), transparent 70%);

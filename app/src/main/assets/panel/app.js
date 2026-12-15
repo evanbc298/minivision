@@ -912,7 +912,7 @@ window.updateCar = function(d){
     document.getElementById('socD').textContent = d.soc + '%';
     var arc = document.getElementById('battarc');
     arc.style.strokeDashoffset = ARC * (1 - d.soc / 100);
-    arc.style.stroke = d.soc <= 15 ? '#FF453A' : (d.soc <= 30 ? '#FF9F0A' : '#30D158');
+    arc.style.stroke = d.soc <= 15 ? '#FF453A' : (d.soc <= 30 ? '#FF9F0A' : '#3E8BFF');
   }
   if (d.rangeKm != null){
     document.getElementById('range').textContent = d.rangeKm + ' km';
@@ -952,6 +952,15 @@ window.updateCar = function(d){
   if (acBar) acBar.textContent = d.acSet != null ? (d.acSet + '°') : (d.acOn === 1 ? 'on' : (d.acOn === 0 ? 'off' : '--'));
   var fanBar = document.getElementById('fanBar');
   if (fanBar) fanBar.textContent = (d.fan != null && d.fan > 0) ? ('vento ' + d.fan) : '·';
+  // avisos ao lado do carro (modo andando): cinto solto e faróis
+  var lpWarn = document.getElementById('lpWarn');
+  if (lpWarn){
+    var w = '';
+    if (d.beltDriver === 1) w += '<span style="color:#FF453A" title="cinto solto">⚠️</span>';
+    if (d.dayLight === 1 || d.dayLight === 2) w += '<span style="color:#30D158" title="faróis">🔆</span>';
+    if (openN > 0) w += '<span style="color:#FF9F0A" title="porta aberta">🚪</span>';
+    lpWarn.innerHTML = w;
+  }
 
   // carga — som ao conectar + captura da linha-base
   if (d.plugged && !window._wasPlugged){
