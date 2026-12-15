@@ -150,7 +150,7 @@ window.updateCar = function(d){
   else if (d.turnLight === 1) steer = -0.4;
   else if (d.turnLight === 2) steer = 0.4;
   document.documentElement.style.setProperty('--steer', steer.toFixed(2));
-  if (has3d) window.Car3D.setSteer(steer);
+  if (has3d){ window.Car3D.setSteer(steer); window.Car3D.setSpeed(sp); }
 
   // marcha
   var gd = document.getElementById('gearsP').children;

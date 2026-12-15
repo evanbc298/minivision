@@ -6,6 +6,11 @@ window.Car3D = (function(){
   var THREE = window.THREE;
   var ok = false, renderer, scene, camera, carGroup, head = [], tail = [], underglow;
   var steer = 0, steerCur = 0, idle = 0, charging = false;
+  var roadMesh = null, roadTex = null, roadSpeed = 0, driveMode = false;
+  // posições da câmera: parado (3/4 de cima) e andando (atrás, olhando a via)
+  var camPos = null, camLook = null, camPosTarget = null, camLookTarget = null;
+  var CAM_PARK = { p: [2.8, 6.0, -7.0], l: [0, 0.5, 0] };
+  var CAM_DRIVE = { p: [0, 3.5, -8.4], l: [0, 1.0, 12] };
 
   function roundedRectShape(w, l, r){
     var s = new THREE.Shape();
@@ -129,9 +134,15 @@ window.Car3D = (function(){
     resize();
 
     scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
-    camera.position.set(2.8, 6.0, -7.0);
-    camera.lookAt(0, 0.5, 0);
+    scene.fog = new THREE.Fog(0x0b0d11, 16, 64);
+    camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
+    camPos = new THREE.Vector3(CAM_PARK.p[0], CAM_PARK.p[1], CAM_PARK.p[2]);
+    camLook = new THREE.Vector3(CAM_PARK.l[0], CAM_PARK.l[1], CAM_PARK.l[2]);
+    camPosTarget = camPos.clone();
+    camLookTarget = camLook.clone();
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+    buildRoad();
 
     scene.add(new THREE.HemisphereLight(0x9bb6ff, 0x0a0d12, 0.9));
     var key = new THREE.DirectionalLight(0xffffff, 1.1);
@@ -168,6 +179,30 @@ window.Car3D = (function(){
     return true;
   }
 
+  // estrada 3D (só aparece no modo andando) — some no horizonte pela névoa
+  function buildRoad(){
+    var c = document.createElement('canvas'); c.width = 256; c.height = 512;
+    var x = c.getContext('2d');
+    x.fillStyle = '#15181d'; x.fillRect(0, 0, 256, 512);
+    // bordas sólidas
+    x.fillStyle = 'rgba(255,255,255,0.28)';
+    x.fillRect(28, 0, 5, 512); x.fillRect(223, 0, 5, 512);
+    // faixas tracejadas (duas, delimitando a faixa do meio)
+    x.fillStyle = 'rgba(255,255,255,0.75)';
+    for (var yy = 0; yy < 512; yy += 90){
+      x.fillRect(93, yy, 6, 48); x.fillRect(157, yy, 6, 48);
+    }
+    roadTex = new THREE.CanvasTexture(c);
+    roadTex.wrapS = roadTex.wrapT = THREE.RepeatWrapping;
+    roadTex.repeat.set(1, 26);
+    var mat = new THREE.MeshBasicMaterial({ map: roadTex });
+    roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(13, 180), mat);
+    roadMesh.rotation.x = -Math.PI / 2;
+    roadMesh.position.set(0, -0.04, 76);   // estende pra frente (+Z)
+    roadMesh.visible = false;
+    scene.add(roadMesh);
+  }
+
   function resize(){
     if (!renderer || !renderer.domElement) return;
     var c = renderer.domElement, p = c.parentElement;
@@ -186,10 +221,21 @@ window.Car3D = (function(){
     if (carGroup){
       carGroup.rotation.y = baseYaw + Math.sin(idle) * 0.04 + steerCur * 0.25;
       carGroup.rotation.z = -steerCur * 0.06;
+      // no modo andando o carro desliza um pouco na faixa com o volante
+      carGroup.position.x += ((driveMode ? steerCur * 1.4 : 0) - carGroup.position.x) * 0.08;
     }
     if (underglow){
       var target = charging ? (0.16 + 0.08 * Math.sin(idle * 6)) : 0;
       underglow.material.opacity += (target - underglow.material.opacity) * 0.1;
+    }
+    // câmera desliza entre a visão de cima (parado) e a de trás (andando)
+    camPos.lerp(camPosTarget, 0.06);
+    camLook.lerp(camLookTarget, 0.06);
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+    // estrada correndo conforme a velocidade
+    if (roadMesh && roadMesh.visible && roadTex){
+      roadTex.offset.y -= (0.0016 * roadSpeed + 0.004);
     }
     renderer.render(scene, camera);
   }
@@ -206,7 +252,14 @@ window.Car3D = (function(){
     resize: resize,
     ready: function(){ return ok; },
     setSteer: function(x){ steer = Math.max(-1, Math.min(1, x || 0)); },
-    setMode: function(mode){ baseYawTarget = mode === 'drive' ? 0 : Math.PI; },
+    setSpeed: function(kmh){ roadSpeed = Math.max(0, kmh || 0); },
+    setMode: function(mode){
+      driveMode = mode === 'drive';
+      baseYawTarget = driveMode ? 0 : Math.PI;
+      var cam = driveMode ? CAM_DRIVE : CAM_PARK;
+      if (camPosTarget){ camPosTarget.set(cam.p[0], cam.p[1], cam.p[2]); camLookTarget.set(cam.l[0], cam.l[1], cam.l[2]); }
+      if (roadMesh) roadMesh.visible = driveMode;
+    },
     setState: function(d){
       if (!ok || !d) return;
       var beamOn = d.dayLight === 1 || d.dayLight === 2;
