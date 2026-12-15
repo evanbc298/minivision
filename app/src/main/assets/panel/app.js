@@ -517,7 +517,7 @@ function statusRender(){
     doorRow('Tras. esq.', d.lockRL) + doorRow('Tras. dir.', d.lockRR) + '</div>';
   html += '<div class="stcard"><h4>Luzes & sinais</h4>' +
     '<div class="strow"><span>' + dot(lightsOn ? 'on' : '') + 'Faróis</span><span class="stval">' + (lightsOn ? 'acesos' : 'apagados') + '</span></div>' +
-    '<div class="strow"><span>' + dot(d.turnLight ? 'on' : '') + 'Seta</span><span class="stval">' + (d.turnLight === 1 ? 'esquerda' : d.turnLight === 2 ? 'direita' : '--') + '</span></div>' +
+    '<div class="strow"><span>' + dot(turnDir(d.turnLight) ? 'on' : '') + 'Seta</span><span class="stval">' + (turnDir(d.turnLight) < 0 ? 'esquerda' : turnDir(d.turnLight) > 0 ? 'direita' : '--') + '</span></div>' +
     '<div class="strow"><span>' + dot(d.reverse ? 'on' : '') + 'Ré</span><span class="stval">' + (d.reverse ? 'engatada' : '--') + '</span></div>' +
     '<div class="strow"><span>' + dot(d.wiper ? 'on' : '') + 'Limpador</span><span class="stval">' + (d.wiper ? 'ligado' : '--') + '</span></div></div>';
   html += '<div class="stcard"><h4>Segurança</h4>' +
@@ -752,11 +752,14 @@ function animNum(id, to){
   }, 26);
 }
 
+// seta: no Dolphin Mini, getTurnLightState=1 é REPOUSO (desligada).
+// 2=esquerda, 3=direita (a confirmar no carro). Qualquer outro valor = nenhuma.
+function turnDir(t){ return (t === 2) ? -1 : (t === 3) ? 1 : 0; }
 var blinkOn = false;
 setInterval(function(){ blinkOn = !blinkOn; applyBlink(); }, 430);
 function applyBlink(){
-  var t = last.turnLight || 0;
-  var l = blinkOn && (t === 1 || t === 3), r = blinkOn && (t === 2 || t === 3);
+  var dir = turnDir(last.turnLight);
+  var l = blinkOn && dir < 0, r = blinkOn && dir > 0;
   document.getElementById('turnL').classList.toggle('blink', l);
   document.getElementById('turnR').classList.toggle('blink', r);
   document.getElementById('arrowL').classList.toggle('on', l);
@@ -818,12 +821,12 @@ window.updateCar = function(d){
   // direção: carro inclina/desliza na faixa pelo volante; sem volante, usa a seta
   var steer = 0;
   if (d.steer != null){ steer = Math.max(-1, Math.min(1, d.steer / 200)); }
-  else if (d.turnLight === 1) steer = -0.4;
-  else if (d.turnLight === 2) steer = 0.4;
+  else if (turnDir(d.turnLight) < 0) steer = -0.4;
+  else if (turnDir(d.turnLight) > 0) steer = 0.4;
   document.documentElement.style.setProperty('--steer', steer.toFixed(2));
   if (has3d){
     window.Car3D.setSteer(steer); window.Car3D.setSpeed(sp);
-    window.Car3D.setSignal(d.turnLight === 1 ? -1 : (d.turnLight === 2 ? 1 : 0));
+    window.Car3D.setSignal(turnDir(d.turnLight));
     // via acompanha a curva real da estrada pelo rumo do GPS (suavizado)
     var hd = window._heading;
     if (hd != null && sp > 8){
