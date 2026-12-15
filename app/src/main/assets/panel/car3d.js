@@ -6,7 +6,7 @@ window.Car3D = (function(){
   var THREE = window.THREE;
   var ok = false, renderer, scene, camera, carGroup, head = [], tail = [], underglow;
   var steer = 0, steerCur = 0, idle = 0, charging = false;
-  var roadMesh = null, roadTex = null, roadSpeed = 0, driveMode = false, roadGroup = null;
+  var roadMesh = null, roadTex = null, roadSpeed = 0, driveMode = false, roadGroup = null, skyline = null;
   var hemi = null, keyLight = null, skyDay = null, skyNight = null, lightPool = null;
   var lightsOn = false;
   var sigLeft = null, sigRight = null, signalDir = 0, sigBlink = 0;
@@ -237,6 +237,29 @@ window.Car3D = (function(){
     roadGroup = new THREE.Group();
     roadGroup.add(roadMesh);
     scene.add(roadGroup);
+
+    // silhueta de cidade no horizonte
+    var kc = document.createElement('canvas'); kc.width = 1024; kc.height = 256;
+    var kx = kc.getContext('2d');
+    var baseY = 256, x = 0;
+    while (x < 1024){
+      var w = 24 + Math.random() * 60, h = 40 + Math.random() * 170;
+      kx.fillStyle = 'rgba(26,32,42,0.95)';
+      kx.fillRect(x, baseY - h, w, h);
+      // janelas acesas
+      kx.fillStyle = 'rgba(255,220,130,0.9)';
+      for (var wy = baseY - h + 8; wy < baseY - 6; wy += 14){
+        for (var wx = x + 5; wx < x + w - 6; wx += 12){
+          if (Math.random() > 0.45) kx.fillRect(wx, wy, 4, 6);
+        }
+      }
+      x += w + 3 + Math.random() * 10;
+    }
+    var kt = new THREE.CanvasTexture(kc);
+    skyline = new THREE.Mesh(new THREE.PlaneGeometry(200, 50),
+      new THREE.MeshBasicMaterial({ map: kt, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+    skyline.position.set(0, 13, 85); skyline.visible = false;
+    roadGroup.add(skyline);
   }
 
   function skyTexture(top, bottom){
@@ -271,6 +294,7 @@ window.Car3D = (function(){
     }
     if (driveMode) scene.background = n > 0.5 ? skyNight : skyDay;
     if (lightPool) lightPool.visible = driveMode && n > 0.5 && lightsOn;
+    if (skyline) skyline.material.opacity = 0.6 + n * 0.35;   // janelas brilham mais à noite
   }
 
   function resize(){
@@ -341,6 +365,7 @@ window.Car3D = (function(){
       var cam = driveMode ? CAM_DRIVE : CAM_PARK;
       if (camPosTarget){ camPosTarget.set(cam.p[0], cam.p[1], cam.p[2]); camLookTarget.set(cam.l[0], cam.l[1], cam.l[2]); }
       if (roadMesh) roadMesh.visible = driveMode;
+      if (skyline) skyline.visible = driveMode;
       if (!driveMode && scene) scene.background = null;   // parado: fundo transparente
       applyTimeOfDay();
     },
