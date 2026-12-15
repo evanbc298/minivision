@@ -161,9 +161,13 @@ function wmoEmoji(c){
 function loadWeather(){
   var g = window._gps || { lat: -26.9906, lon: -48.6349 };   // Balneário Camboriú
   var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + g.lat + '&longitude=' + g.lon +
-    '&current=temperature_2m,weather_code&hourly=precipitation_probability&forecast_hours=3&timezone=auto';
+    '&current=temperature_2m,weather_code&hourly=precipitation_probability&daily=sunrise,sunset&forecast_hours=3&timezone=auto';
   fetch(url).then(function(r){ return r.json(); }).then(function(j){
     var el = document.getElementById('weather');
+    if (j.daily && j.daily.sunrise && j.daily.sunset){
+      sunriseH = hourOf(j.daily.sunrise[0]); sunsetH = hourOf(j.daily.sunset[0]);
+      applyDaylight();
+    }
     if (!j.current) return;
     var emoji = wmoEmoji(j.current.weather_code);
     var rain = 0;
@@ -177,6 +181,21 @@ function loadWeather(){
 setTimeout(loadWeather, 3000);
 setInterval(loadWeather, 900000);   // a cada 15 min
 var weatherRain = false;
+
+// nascer/pôr do sol reais -> dia/noite da cena
+var sunriseH = null, sunsetH = null;
+function hourOf(iso){ var t = (iso || '').split('T')[1] || ''; var p = t.split(':'); return p.length >= 2 ? (parseInt(p[0],10) + parseInt(p[1],10)/60) : null; }
+function applyDaylight(){
+  if (!has3d || sunriseH == null || sunsetH == null) return;
+  var d = new Date(); var h = d.getHours() + d.getMinutes()/60;
+  var n;
+  if (h >= sunriseH + 0.5 && h <= sunsetH - 0.5) n = 0;            // dia pleno
+  else if (h <= sunriseH - 0.5 || h >= sunsetH + 0.5) n = 1;       // noite plena
+  else if (h < sunriseH + 0.5) n = Math.max(0, Math.min(1, (sunriseH + 0.5 - h)));  // amanhecer
+  else n = Math.max(0, Math.min(1, (h - (sunsetH - 0.5))));        // entardecer
+  if (window.Car3D && window.Car3D.setNight) window.Car3D.setNight(n);
+}
+setInterval(applyDaylight, 60000);
 
 // ---- Chuva na tela ----
 var rainBuilt = false;
@@ -370,6 +389,16 @@ window.updateCar = function(d){
   if (has3d){
     window.Car3D.setSteer(steer); window.Car3D.setSpeed(sp);
     window.Car3D.setSignal(d.turnLight === 1 ? -1 : (d.turnLight === 2 ? 1 : 0));
+    // via acompanha a curva real da estrada pelo rumo do GPS (suavizado)
+    var hd = window._heading;
+    if (hd != null && sp > 8){
+      if (window._lastHd != null){
+        var diff = ((hd - window._lastHd + 540) % 360) - 180;
+        window._turnSm = (window._turnSm || 0) * 0.8 + diff * 0.2;
+      }
+      window._lastHd = hd;
+    } else { window._turnSm = (window._turnSm || 0) * 0.9; }
+    window.Car3D.setRoadCurve(Math.max(-1, Math.min(1, (window._turnSm || 0) / 25)));
   }
   if (window.mapSetSpeed) window.mapSetSpeed(sp);
 

@@ -92,6 +92,7 @@ window.mapSetSpeed = function(kmh){
 // chamado pelo app (Java) com a posição do GPS
 window.updateGps = function(lat, lon, heading){
   if (lat != null && lon != null) window._gps = { lat: lat, lon: lon };
+  if (heading != null) window._heading = heading;
   if (!mvMap || lat == null || lon == null) return;
   mvHasFix = true;
   window.loadChargers(lat, lon);

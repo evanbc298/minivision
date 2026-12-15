@@ -7,6 +7,7 @@ window.Car3D = (function(){
   var ok = false, renderer, scene, camera, carGroup, head = [], tail = [], underglow;
   var steer = 0, steerCur = 0, idle = 0, charging = false;
   var roadMesh = null, roadTex = null, roadSpeed = 0, driveMode = false, roadGroup = null, skyline = null;
+  var roadCurveExtra = 0;
   var hemi = null, keyLight = null, skyDay = null, skyNight = null, lightPool = null;
   var lightsOn = false;
   var sigLeft = null, sigRight = null, signalDir = 0, sigBlink = 0;
@@ -331,9 +332,9 @@ window.Car3D = (function(){
     if (roadMesh && roadMesh.visible && roadTex){
       roadTex.offset.y -= (0.0016 * roadSpeed + 0.004);
     }
-    // via faz curva conforme o volante
+    // via faz curva: pelo volante + pelo rumo real da estrada (GPS)
     if (roadGroup){
-      var curveTarget = driveMode ? -steerCur * 0.22 : 0;
+      var curveTarget = driveMode ? (-steerCur * 0.22 - roadCurveExtra * 0.22) : 0;
       roadGroup.rotation.y += (curveTarget - roadGroup.rotation.y) * 0.05;
     }
     // faixa da seta piscando
@@ -358,7 +359,9 @@ window.Car3D = (function(){
     setSteer: function(x){ steer = Math.max(-1, Math.min(1, x || 0)); },
     setSpeed: function(kmh){ roadSpeed = Math.max(0, kmh || 0); },
     setSignal: function(dir){ signalDir = dir || 0; },
+    setRoadCurve: function(x){ roadCurveExtra = Math.max(-1, Math.min(1, x || 0)); },
     _night: function(v){ nightOverride = v; applyTimeOfDay(); },
+    setNight: function(v){ nightOverride = v; applyTimeOfDay(); },
     setMode: function(mode){
       driveMode = mode === 'drive';
       baseYawTarget = driveMode ? 0 : Math.PI;
