@@ -123,6 +123,19 @@ body[data-mode="drive"] .dock .chips{opacity:0}
   padding:7px 15px;border-radius:20px;transition:.25s}
 .chip.warn{color:#241700;background:var(--warn);border-color:var(--warn);font-weight:600}
 .chip.good{color:#052b12;background:var(--good);border-color:var(--good);font-weight:600}
+.dockbtns{display:flex;gap:10px}
 .diag{font-size:13px;color:var(--muted);background:transparent;border:1px solid var(--line);
   padding:8px 16px;border-radius:20px}
 .diag:active{background:#141821}
+
+/* banner de aviso */
+.banner{position:fixed;top:-80px;left:50%;transform:translateX(-50%);z-index:9;
+  display:flex;align-items:center;gap:10px;padding:14px 26px;border-radius:16px;
+  font-size:18px;font-weight:600;color:#fff;transition:top .4s cubic-bezier(.22,1,.36,1);
+  box-shadow:0 10px 40px rgba(0,0,0,.5);max-width:80%}
+.banner.show{top:16px}
+.banner.info{background:#2563c9}
+.banner.warn{background:#c9820a;color:#1a1200}
+.banner.bad{background:#d13a2e}
+.banner::before{content:"⚠";font-size:20px}
+.banner.info::before{content:"ℹ"}

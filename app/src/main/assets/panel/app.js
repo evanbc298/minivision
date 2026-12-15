@@ -14,6 +14,19 @@ tick(); setInterval(tick, 10000);
 document.getElementById('btnDiag').addEventListener('click', function(){
   if (window.MiniVision && window.MiniVision.openDiagnostic) window.MiniVision.openDiagnostic();
 });
+document.getElementById('btnSettings').addEventListener('click', function(){
+  if (window.MiniVision && window.MiniVision.openSettings) window.MiniVision.openSettings();
+});
+
+// Banner de aviso chamado pelo copiloto (Java)
+var bannerTimer = null;
+window.alertBanner = function(text, level){
+  var b = document.getElementById('banner');
+  document.getElementById('bannerText').textContent = text;
+  b.className = 'banner show ' + (level || 'warn');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(function(){ b.className = 'banner ' + (level || 'warn'); }, 5000);
+};
 
 var GEAR_MAP = { 1:'P', 2:'R', 3:'N', 4:'D' };
 var ARC = 477.5;

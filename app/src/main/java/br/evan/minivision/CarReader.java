@@ -144,93 +144,87 @@ public final class CarReader {
         return null;
     }
 
-    /** Lê tudo e devolve um JSON. Chame numa thread de fundo. */
-    public synchronized String readJson() {
-        if (!isReady()) return "{\"ok\":false}";
-        JsonOut j = new JsonOut();
-        j.open();
-        j.bool("ok", true);
+    /** Lê tudo e devolve um mapa. Chame numa thread de fundo. */
+    public synchronized Map<String, Object> readMap() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        if (!isReady()) {
+            m.put("ok", false);
+            return m;
+        }
+        m.put("ok", true);
 
         // --- Bateria e autonomia ---
-        j.num("soc", intOrNull("getSOCBatteryPercentage", "getSocPercentage", "getBatteryPercentage"));
-        j.num("rangeKm", intOrNull("getElecDrivingRangeValue", "getEnduranceMileage", "getRemainMileage"));
+        put(m, "soc", intOrNull("getSOCBatteryPercentage", "getSocPercentage", "getBatteryPercentage"));
+        put(m, "rangeKm", intOrNull("getElecDrivingRangeValue", "getEnduranceMileage", "getRemainMileage"));
 
         // --- Velocidade e marcha ---
         Double sp = doubleOrNull("getCurrentSpeed", "getSpeedFromGateway", "getVehicleSpeed");
-        j.num("speed", sp == null ? null : (int) Math.round(sp));
-        j.num("gearRaw", intOrNull("getCurrentGear"));
+        put(m, "speed", sp == null ? null : (int) Math.round(sp));
+        put(m, "gearRaw", intOrNull("getCurrentGear"));
         Object rev = call("isInReverseGear");
-        j.bool("reverse", rev instanceof Boolean && (Boolean) rev);
+        m.put("reverse", rev instanceof Boolean && (Boolean) rev);
 
         // --- Temperatura externa ---
-        j.num("outTemp", intOrNull("getOutCarTemperature", "getOutsideTemperature"));
+        put(m, "outTemp", intOrNull("getOutCarTemperature", "getOutsideTemperature"));
 
         // --- Carga ---
         Integer gun = intOrNull("getChargingGunState");
         Integer notInserted = intOrNull("getChargingGunNotInsertedState");
         boolean plugged = (gun != null && gun > 0) || (notInserted != null && notInserted == 0 && gun != null);
-        j.bool("plugged", plugged);
-        j.num("chargeType", intOrNull("getChargingType"));
-        j.num("smartCharge", intOrNull("getSmartChargingState"));
+        m.put("plugged", plugged);
+        put(m, "chargeType", intOrNull("getChargingType"));
+        put(m, "smartCharge", intOrNull("getSmartChargingState"));
         Double pw = doubleOrNull("getChargingPower");
-        j.num("chargePower", pw == null ? null : (int) Math.round(pw * 10) / 10);
-        // Tempo restante vem como [horas, minutos].
+        put(m, "chargePower", pw == null ? null : (int) Math.round(pw * 10) / 10);
         Object rest = call("getChargingRestTime");
         Integer restMin = null;
         if (rest instanceof int[]) {
             int[] a = (int[]) rest;
             if (a.length >= 2 && a[0] >= 0 && a[1] >= 0 && a[0] < 100) restMin = a[0] * 60 + a[1];
         }
-        j.num("chargeRestMin", restMin);
+        put(m, "chargeRestMin", restMin);
 
         // --- Portas (trava) e cinto ---
-        j.num("lockFL", intOrNull("getLFDoorLockState"));
-        j.num("lockFR", intOrNull("getRFDoorLockState"));
-        j.num("lockRL", intOrNull("getLRDoorLockState"));
-        j.num("lockRR", intOrNull("getRRDoorLockState"));
-        j.num("beltDriver", intOrNull("getSafetyBeltMsrState", "getSafetyBeltReminder"));
+        put(m, "lockFL", intOrNull("getLFDoorLockState"));
+        put(m, "lockFR", intOrNull("getRFDoorLockState"));
+        put(m, "lockRL", intOrNull("getLRDoorLockState"));
+        put(m, "lockRR", intOrNull("getRRDoorLockState"));
+        put(m, "beltDriver", intOrNull("getSafetyBeltMsrState", "getSafetyBeltReminder"));
 
         // --- Luzes ---
-        j.num("turnLight", intOrNull("getTurnLightState"));
-        j.num("dayLight", intOrNull("getDayTimeLightState", "getDayRunningLightState"));
-        j.num("reversingLight", intOrNull("getReversingLightState"));
+        put(m, "turnLight", intOrNull("getTurnLightState"));
+        put(m, "dayLight", intOrNull("getDayTimeLightState", "getDayRunningLightState"));
+        put(m, "reversingLight", intOrNull("getReversingLightState"));
 
-        j.close();
-        return j.toString();
+        // --- Limpador (para o aviso de pista molhada) ---
+        put(m, "wiper", intOrNull("getWiperState", "getFrontWiperState", "getWiperSpeed", "getWiperLevel"));
+
+        return m;
     }
 
-    /** Montador de JSON simples, sem dependências. */
-    private static final class JsonOut {
-        private final StringBuilder sb = new StringBuilder();
-        private boolean first = true;
+    private static void put(Map<String, Object> m, String k, Integer v) {
+        if (v != null) m.put(k, v);
+    }
 
-        void open() {
-            sb.append('{');
-        }
-
-        private void comma() {
+    /** JSON a partir do mapa, para injetar no WebView. */
+    public static String toJson(Map<String, Object> m) {
+        StringBuilder sb = new StringBuilder("{");
+        boolean first = true;
+        for (Map.Entry<String, Object> e : m.entrySet()) {
             if (!first) sb.append(',');
             first = false;
+            sb.append('"').append(e.getKey()).append("\":");
+            Object v = e.getValue();
+            if (v instanceof Boolean) sb.append(((Boolean) v) ? "true" : "false");
+            else if (v instanceof Number) sb.append(v.toString());
+            else sb.append('"').append(String.valueOf(v)).append('"');
         }
-
-        void num(String k, Integer v) {
-            if (v == null) return;
-            comma();
-            sb.append('"').append(k).append("\":").append(v.intValue());
-        }
-
-        void bool(String k, boolean v) {
-            comma();
-            sb.append('"').append(k).append("\":").append(v);
-        }
-
-        void close() {
-            sb.append('}');
-        }
-
-        @Override
-        public String toString() {
-            return sb.toString();
-        }
+        return sb.append('}').toString();
     }
+
+    /** Lê e já devolve em JSON. */
+    public synchronized String readJson() {
+        return toJson(readMap());
+    }
+
 }

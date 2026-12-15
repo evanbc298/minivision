@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Ajustes · MINI VISION</title>
+<style>
+:root{--bg:#0B0D11;--card:#161A20;--line:#232a33;--txt:#eef2f7;--muted:#8A93A0;--accent:#3E8BFF;--good:#30D158}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--txt);font-family:'Inter','Roboto',system-ui,sans-serif;height:100vh;overflow:hidden}
+.wrap{max-width:720px;margin:0 auto;padding:24px 28px;height:100vh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+h1{font-size:22px;font-weight:700;letter-spacing:.5px}
+h1 span{color:var(--accent)}
+.back{font-size:14px;color:var(--muted);background:transparent;border:1px solid var(--line);padding:9px 18px;border-radius:20px}
+.list{flex:1;overflow-y:auto}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;
+  background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 20px;margin-bottom:12px}
+.row .lab b{font-size:16px;display:block}
+.row .lab small{font-size:13px;color:var(--muted)}
+.sw{width:54px;height:32px;border-radius:20px;background:#2a3038;position:relative;transition:.25s;flex:none}
+.sw.on{background:var(--good)}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:.25s}
+.sw.on::after{left:25px}
+.step{display:flex;align-items:center;gap:14px;flex:none}
+.step button{width:40px;height:40px;border-radius:12px;background:#222833;border:1px solid var(--line);color:#fff;font-size:22px}
+.step span{min-width:70px;text-align:center;font-size:17px;font-weight:600}
+.note{font-size:12px;color:var(--muted);text-align:center;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>MINI<span>VISION</span> · Ajustes</h1>
+    <button class="back" id="back">Voltar</button>
+  </header>
+  <div class="list" id="list"></div>
+  <div class="note">Todos os avisos são só leitura. O app não comanda o carro.</div>
+</div>
+<script>
+var P = window.Prefs;
+function gb(k,d){ try{ return P.getBool(k,d); }catch(e){ return d; } }
+function sb(k,v){ try{ P.setBool(k,v); }catch(e){} }
+function gi(k,d){ try{ return P.getInt(k,d); }catch(e){ return d; } }
+function si(k,v){ try{ P.setInt(k,v); }catch(e){} }
+
+var toggles = [
+  {k:'voice',       def:true,  t:'Avisos falados',     s:'Fala os alertas em voz (português)'},
+  {k:'warnBelt',    def:true,  t:'Cinto de segurança', s:'Avisa se o cinto está solto andando'},
+  {k:'warnDoor',    def:true,  t:'Portas abertas',     s:'Avisa porta aberta ao andar ou engatar'},
+  {k:'warnBattery', def:true,  t:'Bateria baixa',      s:'Avisa ao chegar no limite escolhido'},
+  {k:'warnWetRoad', def:true,  t:'Pista molhada',      s:'Limpador ligado acima da velocidade'}
+];
+var steps = [
+  {k:'batteryLow', def:30, min:10, max:50, st:5, t:'Avisar bateria em', un:'%'},
+  {k:'wetSpeed',   def:60, min:40, max:100, st:5, t:'Pista molhada acima de', un:' km/h'}
+];
+
+var list = document.getElementById('list');
+toggles.forEach(function(o){
+  var row = document.createElement('div'); row.className='row';
+  row.innerHTML = '<div class="lab"><b>'+o.t+'</b><small>'+o.s+'</small></div>';
+  var sw = document.createElement('div'); sw.className='sw'+(gb(o.k,o.def)?' on':'');
+  sw.onclick = function(){ var v=!sw.classList.contains('on'); sw.classList.toggle('on',v); sb(o.k,v); };
+  row.appendChild(sw); list.appendChild(row);
+});
+steps.forEach(function(o){
+  var val = gi(o.k,o.def);
+  var row = document.createElement('div'); row.className='row';
+  row.innerHTML = '<div class="lab"><b>'+o.t+'</b></div>';
+  var box = document.createElement('div'); box.className='step';
+  var minus=document.createElement('button'); minus.textContent='−';
+  var span=document.createElement('span'); span.textContent=val+o.un;
+  var plus=document.createElement('button'); plus.textContent='+';
+  minus.onclick=function(){ val=Math.max(o.min,val-o.st); span.textContent=val+o.un; si(o.k,val); };
+  plus.onclick =function(){ val=Math.min(o.max,val+o.st); span.textContent=val+o.un; si(o.k,val); };
+  box.appendChild(minus); box.appendChild(span); box.appendChild(plus);
+  row.appendChild(box); list.appendChild(row);
+});
+
+document.getElementById('back').onclick=function(){ try{ P.close(); }catch(e){} };
+</script>
+</body>
+</html>

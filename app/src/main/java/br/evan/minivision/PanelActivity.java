@@ -2,23 +2,35 @@ package br.evan.minivision;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.speech.tts.TextToSpeech;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
 /**
- * Painel MINI VISION. Carrega a interface (assets/panel/index.html) num WebView e, a cada
- * instante, lê os dados reais do carro com o {@link CarReader} e injeta na tela. Só leitura.
+ * Painel MINI VISION. Carrega a interface (assets/panel/index.html) num WebView, lê os
+ * dados reais do carro com o {@link CarReader} e injeta na tela. O {@link AutomationEngine}
+ * gera avisos (cinto, porta, bateria, pista molhada) que são falados e mostrados. Só leitura.
  */
 public class PanelActivity extends Activity {
 
     private WebView web;
     private CarReader reader;
+    private AutomationEngine engine;
+    private SharedPreferences prefs;
+    private TextToSpeech tts;
+    private boolean ttsReady = false;
+
     private HandlerThread bgThread;
     private Handler bg;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -30,16 +42,15 @@ public class PanelActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_FULLSCREEN
-                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        fullscreen();
+
+        prefs = getSharedPreferences("minivision", MODE_PRIVATE);
+        engine = new AutomationEngine(prefs);
 
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
-        web.setBackgroundColor(0xFF0E1013);
+        web.setBackgroundColor(0xFF0B0D11);
         web.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {
@@ -49,17 +60,31 @@ public class PanelActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "MiniVision");
         setContentView(web);
 
+        tts = new TextToSpeech(this, status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                int r = tts.setLanguage(new Locale("pt", "BR"));
+                ttsReady = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED;
+            }
+        });
+
         reader = new CarReader(this);
         bgThread = new HandlerThread("car-reader");
         bgThread.start();
         bg = new Handler(bgThread.getLooper());
 
         web.loadUrl("file:///android_asset/panel/index.html");
-
         bg.post(() -> {
             reader.init();
             ui.post(this::startLoop);
         });
+    }
+
+    private void fullscreen() {
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
 
     private void startLoop() {
@@ -71,14 +96,33 @@ public class PanelActivity extends Activity {
     private void tick() {
         if (!running) return;
         bg.post(() -> {
-            final String json = reader.readJson();
+            final Map<String, Object> data = reader.readMap();
+            final String json = CarReader.toJson(data);
+            final List<AutomationEngine.Alert> alerts = engine.evaluate(data);
             ui.post(() -> {
                 if (pageReady) {
                     web.evaluateJavascript("window.updateCar && window.updateCar(" + json + ");", null);
+                    for (AutomationEngine.Alert a : alerts) {
+                        showAlert(a);
+                    }
                 }
                 if (running) ui.postDelayed(PanelActivity.this::tick, 700);
             });
         });
+    }
+
+    private void showAlert(AutomationEngine.Alert a) {
+        String t = a.text.replace("'", " ");
+        web.evaluateJavascript("window.alertBanner && window.alertBanner('" + t + "','" + a.level + "');", null);
+        if (ttsReady && prefs.getBoolean("voice", true)) {
+            tts.speak(a.speak, TextToSpeech.QUEUE_ADD, null, "mv");
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        fullscreen();
     }
 
     /** Ponte chamada pela interface web. */
@@ -86,6 +130,11 @@ public class PanelActivity extends Activity {
         @android.webkit.JavascriptInterface
         public void openDiagnostic() {
             startActivity(new Intent(PanelActivity.this, DiagnosticActivity.class));
+        }
+
+        @android.webkit.JavascriptInterface
+        public void openSettings() {
+            startActivity(new Intent(PanelActivity.this, SettingsActivity.class));
         }
 
         @android.webkit.JavascriptInterface
@@ -98,6 +147,9 @@ public class PanelActivity extends Activity {
     protected void onDestroy() {
         running = false;
         if (bgThread != null) bgThread.quitSafely();
+        if (tts != null) {
+            tts.shutdown();
+        }
         if (web != null) {
             web.loadUrl("about:blank");
             web.destroy();

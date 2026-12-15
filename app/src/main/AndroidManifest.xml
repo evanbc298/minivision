@@ -70,5 +70,9 @@
             android:name=".DiagnosticActivity"
             android:exported="true"
             android:screenOrientation="landscape" />
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
     </application>
 </manifest>
