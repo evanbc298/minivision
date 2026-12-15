@@ -18,6 +18,32 @@ document.getElementById('btnSettings').addEventListener('click', function(){
   if (window.MiniVision && window.MiniVision.openSettings) window.MiniVision.openSettings();
 });
 
+// ---- Música (Spotify e outros) ----
+function MV(){ return window.MiniVision || {}; }
+document.getElementById('mPrev').addEventListener('click', function(){ if (MV().mediaPrev) MV().mediaPrev(); });
+document.getElementById('mNext').addEventListener('click', function(){ if (MV().mediaNext) MV().mediaNext(); });
+document.getElementById('mPlay').addEventListener('click', function(){ if (MV().mediaToggle) MV().mediaToggle(); });
+document.getElementById('mArt').addEventListener('click', function(){ if (MV().openSpotify) MV().openSpotify(); });
+document.getElementById('mTitle').addEventListener('click', function(){ if (MV().openSpotify) MV().openSpotify(); });
+document.getElementById('mediaEnable').addEventListener('click', function(){ if (MV().openNotifAccess) MV().openNotifAccess(); });
+
+window.updateMedia = function(m){
+  var card = document.getElementById('media');
+  var enable = document.getElementById('mediaEnable');
+  if (m && m.have){
+    enable.className = 'mediaEnable';
+    document.getElementById('mTitle').textContent = m.title || 'Tocando';
+    document.getElementById('mArtist').textContent = m.artist || '';
+    if (m.art){ document.getElementById('mArt').src = m.art; }
+    document.getElementById('mPlay').textContent = m.playing ? '⏸' : '▶';
+    card.className = 'media show';
+  } else {
+    card.className = 'media';
+    // sem permissão de notificação ainda: oferece ativar
+    enable.className = 'mediaEnable' + (m && m.perm === false ? ' show' : '');
+  }
+};
+
 // Banner de aviso chamado pelo copiloto (Java)
 var bannerTimer = null;
 window.alertBanner = function(text, level){

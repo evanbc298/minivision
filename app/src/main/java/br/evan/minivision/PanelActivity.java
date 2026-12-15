@@ -1,13 +1,23 @@
 package br.evan.minivision;
 
 import android.app.Activity;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.util.Base64;
+
+import java.io.ByteArrayOutputStream;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -42,6 +52,8 @@ public class PanelActivity extends Activity {
     private boolean pageReady = false;
     private volatile Double lastLat, lastLon;
     private boolean welcomed = false;
+    private MediaSessionManager msm;
+    private String lastTrack = "";
 
     @Override
     @SuppressWarnings("SetJavaScriptEnabled")
@@ -52,6 +64,7 @@ public class PanelActivity extends Activity {
 
         prefs = getSharedPreferences("minivision", MODE_PRIVATE);
         engine = new AutomationEngine(prefs);
+        msm = (MediaSessionManager) getSystemService(MEDIA_SESSION_SERVICE);
 
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
@@ -158,10 +171,103 @@ public class PanelActivity extends Activity {
                     for (AutomationEngine.Alert a : alerts) {
                         showAlert(a);
                     }
+                    pushMedia();
                 }
                 if (running) ui.postDelayed(PanelActivity.this::tick, 700);
             });
         });
+    }
+
+    // ---------- Música (Spotify e outros) ----------
+
+    private boolean notifAccess() {
+        String flat = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+        return flat != null && flat.contains(getPackageName());
+    }
+
+    private MediaController currentController() {
+        if (msm == null || !notifAccess()) return null;
+        try {
+            List<MediaController> list = msm.getActiveSessions(new ComponentName(this, MediaService.class));
+            if (list == null || list.isEmpty()) return null;
+            MediaController playing = null, spotify = null, first = list.get(0);
+            for (MediaController c : list) {
+                if ("com.spotify.music".equals(c.getPackageName())) spotify = c;
+                PlaybackState st = c.getPlaybackState();
+                if (st != null && st.getState() == PlaybackState.STATE_PLAYING && playing == null) playing = c;
+            }
+            return spotify != null ? spotify : (playing != null ? playing : first);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private void pushMedia() {
+        MediaController c = currentController();
+        if (c == null) {
+            lastTrack = "";
+            String js = "window.updateMedia && window.updateMedia({have:false,perm:" + notifAccess() + "});";
+            web.evaluateJavascript(js, null);
+            return;
+        }
+        MediaMetadata md = c.getMetadata();
+        PlaybackState st = c.getPlaybackState();
+        String title = md != null ? str(md.getString(MediaMetadata.METADATA_KEY_TITLE)) : "";
+        String artist = md != null ? str(md.getString(MediaMetadata.METADATA_KEY_ARTIST)) : "";
+        if (artist.isEmpty() && md != null) artist = str(md.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST));
+        boolean playing = st != null && st.getState() == PlaybackState.STATE_PLAYING;
+
+        StringBuilder js = new StringBuilder("window.updateMedia && window.updateMedia({have:true,perm:true,playing:")
+                .append(playing).append(",title:'").append(esc(title)).append("',artist:'").append(esc(artist)).append("'");
+        // Capa só quando a faixa muda, para não pesar.
+        String key = title + "|" + artist;
+        if (!key.equals(lastTrack)) {
+            lastTrack = key;
+            String art = artBase64(md);
+            if (art != null) js.append(",art:'").append(art).append("'");
+        }
+        js.append("});");
+        web.evaluateJavascript(js.toString(), null);
+    }
+
+    private String artBase64(MediaMetadata md) {
+        if (md == null) return null;
+        Bitmap bmp = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+        if (bmp == null) bmp = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
+        if (bmp == null) bmp = md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+        if (bmp == null) return null;
+        try {
+            int sz = 132;
+            Bitmap small = Bitmap.createScaledBitmap(bmp, sz, sz, true);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            small.compress(Bitmap.CompressFormat.JPEG, 72, out);
+            return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static String str(String s) {
+        return s == null ? "" : s;
+    }
+
+    private static String esc(String s) {
+        return s.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ");
+    }
+
+    private void mediaControl(String action) {
+        MediaController c = currentController();
+        if (c == null) return;
+        MediaController.TransportControls tc = c.getTransportControls();
+        PlaybackState st = c.getPlaybackState();
+        switch (action) {
+            case "toggle":
+                if (st != null && st.getState() == PlaybackState.STATE_PLAYING) tc.pause();
+                else tc.play();
+                break;
+            case "next": tc.skipToNext(); break;
+            case "prev": tc.skipToPrevious(); break;
+        }
     }
 
     private void maybeWelcome() {
@@ -202,6 +308,30 @@ public class PanelActivity extends Activity {
         @android.webkit.JavascriptInterface
         public int devices() {
             return reader.deviceCount();
+        }
+
+        @android.webkit.JavascriptInterface
+        public void mediaToggle() { ui.post(() -> mediaControl("toggle")); }
+
+        @android.webkit.JavascriptInterface
+        public void mediaNext() { ui.post(() -> mediaControl("next")); }
+
+        @android.webkit.JavascriptInterface
+        public void mediaPrev() { ui.post(() -> mediaControl("prev")); }
+
+        @android.webkit.JavascriptInterface
+        public void openSpotify() {
+            Intent i = getPackageManager().getLaunchIntentForPackage("com.spotify.music");
+            if (i != null) startActivity(i);
+        }
+
+        @android.webkit.JavascriptInterface
+        public void openNotifAccess() {
+            try {
+                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+            } catch (Throwable t) {
+                startActivity(new Intent(Settings.ACTION_SETTINGS));
+            }
         }
     }
 
