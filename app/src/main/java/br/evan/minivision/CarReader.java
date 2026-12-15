@@ -168,13 +168,17 @@ public final class CarReader {
         put(m, "outTemp", intOrNull("getOutCarTemperature", "getOutsideTemperature"));
 
         // --- Carga ---
+        // Sinais reais (confirmados no carro do Evan, 15/12): desconectado -> gun=1,
+        // chargingState=0, power=0. Conectado+carregando -> gun=3. Então:
         Integer gun = intOrNull("getChargingGunState");
-        Integer notInserted = intOrNull("getChargingGunNotInsertedState");
-        boolean plugged = (gun != null && gun > 0) || (notInserted != null && notInserted == 0 && gun != null);
+        Integer chState = intOrNull("getChargingState");
+        Double pw = doubleOrNull("getChargingPower");
+        boolean charging = (chState != null && chState > 0) || (pw != null && pw > 0.1);
+        boolean plugged = charging || (gun != null && gun >= 2);
         m.put("plugged", plugged);
+        m.put("charging", charging);
         put(m, "chargeType", intOrNull("getChargingType"));
         put(m, "smartCharge", intOrNull("getSmartChargingState"));
-        Double pw = doubleOrNull("getChargingPower");
         put(m, "chargePower", pw == null ? null : (int) Math.round(pw * 10) / 10);
         Object rest = call("getChargingRestTime");
         Integer restMin = null;

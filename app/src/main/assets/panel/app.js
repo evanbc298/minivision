@@ -615,8 +615,7 @@ function chargingRender(d){
     document.getElementById('chgFill').style.width = Math.max(0, Math.min(100, d.soc)) + '%';
   }
   var main = [];
-  if (d.chargePower) main.push('⚡ ' + d.chargePower + ' kW');
-  main.push((d.chargeType === 1 || (d.chargeType && ('' + d.chargeType).toUpperCase().indexOf('DC') >= 0)) ? 'corrente contínua (DC)' : 'carregando');
+  main.push(d.chargePower ? ('⚡ ' + d.chargePower + ' kW') : '⚡ carregando');
   if (d.chargeRestMin != null){
     var hh = Math.floor(d.chargeRestMin / 60), mm = d.chargeRestMin % 60;
     main.push('faltam ' + (hh > 0 ? hh + 'h ' : '') + mm + ' min');
@@ -745,8 +744,8 @@ function applyBlink(){
 
 function gearLetter(d){
   if (d.reverse) return 'R';
-  if (d.plugged && (d.speed || 0) === 0) return 'P';
-  if (d.gearRaw != null && GEAR_MAP[d.gearRaw]) return GEAR_MAP[d.gearRaw];
+  if (d.gearRaw === 3) return 'P';        // confirmado no Dolphin Mini: getCurrentGear=3 = P
+  if (d.gearRaw != null) return 'D';      // qualquer outra marcha dirigível
   return (d.speed || 0) > 0 ? 'D' : 'P';
 }
 
@@ -920,9 +919,12 @@ window.updateCar = function(d){
       parts.push('faltam ' + (hh > 0 ? hh + 'h ' : '') + mm + ' min');
     }
     document.getElementById('cdetail').textContent = parts.length ? parts.join(' · ') : 'tomada conectada';
-    // tela cheia de carregamento aparece ao conectar parado (estilo Tesla)
-    if (mode !== 'drive' && !window._chargeDismissed) showCharging(d);
-    else if (document.getElementById('charging').classList.contains('on')) chargingRender(d);
+    document.getElementById('ctitle').textContent = d.charging ? 'Carregando' : 'Conectado';
+    // tela cheia só quando REALMENTE carregando (não só conectado), estilo Tesla
+    if (d.charging && mode !== 'drive' && !window._chargeDismissed) showCharging(d);
+    else if (document.getElementById('charging').classList.contains('on')){
+      if (d.charging) chargingRender(d); else hideCharging();
+    }
   } else {
     card.classList.remove('on');
     if (document.getElementById('charging').classList.contains('on')) hideCharging();
