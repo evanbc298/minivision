@@ -211,6 +211,10 @@ public final class CarReader {
         // --- Pneus (0 = sistema ok) ---
         put(m, "tyre", intOrNull("getTyreSystemState"));
 
+        // --- Direção (ângulo do volante), para o carro inclinar na faixa ---
+        put(m, "steer", intOrNull("getSteeringAngle", "getSteeringWheelAngle",
+                "getRudderAngle", "getSteerAngle", "getWheelAngle"));
+
         return m;
     }
 

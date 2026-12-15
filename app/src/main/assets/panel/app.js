@@ -95,6 +95,13 @@ window.updateCar = function(d){
   var dur = sp <= 0 ? 2.4 : Math.max(0.22, 9 / (sp + 3));
   document.documentElement.style.setProperty('--road-dur', dur.toFixed(2) + 's');
 
+  // direção: carro inclina/desliza na faixa pelo volante; sem volante, usa a seta
+  var steer = 0;
+  if (d.steer != null){ steer = Math.max(-1, Math.min(1, d.steer / 200)); }
+  else if (d.turnLight === 1) steer = -0.4;
+  else if (d.turnLight === 2) steer = 0.4;
+  document.documentElement.style.setProperty('--steer', steer.toFixed(2));
+
   // marcha
   var gd = document.getElementById('gearsP').children;
   for (var i = 0; i < gd.length; i++) gd[i].classList.toggle('on', gd[i].getAttribute('data-g') === g);
