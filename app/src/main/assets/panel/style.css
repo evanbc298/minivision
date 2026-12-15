@@ -244,6 +244,13 @@ body[data-mode="drive"] .destbanner.on{display:flex;opacity:1;transform:translat
 .destbanner .dbArr{font-size:19px;font-weight:700;color:var(--good)}
 .destbanner .dbArr.warn{color:var(--warn)} .destbanner .dbArr.bad{color:var(--bad)}
 .destbanner .dbClose{background:#222833;border:none;color:#8aa0b4;border-radius:50%;width:26px;height:26px;font-size:13px}
+.statusgrid{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-content:start}
+.stcard{background:#141821;border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.stcard h4{font-size:14px;color:var(--muted);font-weight:600;margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px}
+.strow{display:flex;align-items:center;justify-content:space-between;padding:6px 0;font-size:19px;color:#dfe6ee}
+.stdot{width:12px;height:12px;border-radius:50%;background:#394350;display:inline-block;margin-right:10px;vertical-align:middle}
+.stdot.ok{background:var(--good)} .stdot.warn{background:var(--warn)} .stdot.bad{background:var(--bad)} .stdot.on{background:var(--accent)}
+.stval{color:#8aa0b4;font-size:17px}
 .planinput{display:flex;gap:12px}
 .planinput input{flex:1;background:#141821;border:1px solid var(--line);border-radius:12px;color:#eef2f7;font-size:22px;padding:14px 18px;outline:none}
 .planinput input::placeholder{color:#55606d}

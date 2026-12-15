@@ -25,7 +25,8 @@ function anyOverlayOpen(){
   return document.getElementById('launcher').classList.contains('on')
       || document.getElementById('voice').classList.contains('on')
       || document.getElementById('energy').classList.contains('on')
-      || document.getElementById('plan').classList.contains('on');
+      || document.getElementById('plan').classList.contains('on')
+      || document.getElementById('status').classList.contains('on');
 }
 function updateRestInfo(){
   var d = new Date();
@@ -130,7 +131,8 @@ function refresh3dPaused(){
   var over = document.getElementById('launcher').classList.contains('on')
           || document.getElementById('voice').classList.contains('on')
           || document.getElementById('energy').classList.contains('on')
-          || document.getElementById('plan').classList.contains('on');
+          || document.getElementById('plan').classList.contains('on')
+          || document.getElementById('status').classList.contains('on');
   if (window.Car3D && Car3D.setPaused) Car3D.setPaused(over);
 }
 
@@ -483,6 +485,58 @@ function planRun(){
     });
   }).catch(function(){ document.getElementById('pFoot').textContent = 'Falha ao buscar o destino. Verifique a internet do carro.'; });
 }
+// ---- Painel de Status do veículo (só leitura) ----
+function statusRender(){
+  var d = last || {};
+  function dot(cls){ return '<span class="stdot ' + cls + '"></span>'; }
+  function doorRow(label, v){
+    var open = v === 0;
+    return '<div class="strow"><span>' + dot(open ? 'bad' : 'ok') + label + '</span><span class="stval">' + (v == null ? '--' : (open ? 'aberta' : 'fechada')) + '</span></div>';
+  }
+  function tyreRow(label, kpa){
+    var low = kpa != null && kpa < 200;
+    var txt = kpa == null ? '--' : (kpa > 50 ? Math.round(kpa) + ' kPa' : kpa.toFixed(1) + ' bar');
+    return '<div class="strow"><span>' + dot(kpa == null ? '' : (low ? 'warn' : 'ok')) + label + '</span><span class="stval">' + txt + '</span></div>';
+  }
+  var lightsOn = d.dayLight === 1 || d.dayLight === 2;
+  var beltOk = d.beltDriver == null || d.beltDriver === 0;
+  var html = '';
+  html += '<div class="stcard"><h4>Portas</h4>' +
+    doorRow('Diant. esq.', d.lockFL) + doorRow('Diant. dir.', d.lockFR) +
+    doorRow('Tras. esq.', d.lockRL) + doorRow('Tras. dir.', d.lockRR) + '</div>';
+  html += '<div class="stcard"><h4>Luzes & sinais</h4>' +
+    '<div class="strow"><span>' + dot(lightsOn ? 'on' : '') + 'Faróis</span><span class="stval">' + (lightsOn ? 'acesos' : 'apagados') + '</span></div>' +
+    '<div class="strow"><span>' + dot(d.turnLight ? 'on' : '') + 'Seta</span><span class="stval">' + (d.turnLight === 1 ? 'esquerda' : d.turnLight === 2 ? 'direita' : '--') + '</span></div>' +
+    '<div class="strow"><span>' + dot(d.reverse ? 'on' : '') + 'Ré</span><span class="stval">' + (d.reverse ? 'engatada' : '--') + '</span></div>' +
+    '<div class="strow"><span>' + dot(d.wiper ? 'on' : '') + 'Limpador</span><span class="stval">' + (d.wiper ? 'ligado' : '--') + '</span></div></div>';
+  html += '<div class="stcard"><h4>Segurança</h4>' +
+    '<div class="strow"><span>' + dot(beltOk ? 'ok' : 'bad') + 'Cinto motorista</span><span class="stval">' + (d.beltDriver == null ? '--' : (beltOk ? 'afivelado' : 'solto')) + '</span></div></div>';
+  html += '<div class="stcard"><h4>Pneus</h4>' +
+    tyreRow('Diant. esq.', d.pFL) + tyreRow('Diant. dir.', d.pFR) +
+    tyreRow('Tras. esq.', d.pRL) + tyreRow('Tras. dir.', d.pRR) + '</div>';
+  html += '<div class="stcard"><h4>Bateria & carga</h4>' +
+    '<div class="strow"><span>' + dot(d.soc != null ? 'ok' : '') + 'Bateria</span><span class="stval">' + (d.soc != null ? d.soc + '%' : '--') + '</span></div>' +
+    '<div class="strow"><span>Autonomia</span><span class="stval">' + (d.rangeKm != null ? d.rangeKm + ' km' : '--') + '</span></div>' +
+    '<div class="strow"><span>' + dot(d.plugged ? 'on' : '') + 'Tomada</span><span class="stval">' + (d.plugged ? 'conectada' : 'desconectada') + '</span></div></div>';
+  html += '<div class="stcard"><h4>Ambiente</h4>' +
+    '<div class="strow"><span>Temp. externa</span><span class="stval">' + (d.outTemp != null ? d.outTemp + '°' : '--') + '</span></div>' +
+    '<div class="strow"><span>Marcha</span><span class="stval">' + (last ? gearLetter(d) : '--') + '</span></div></div>';
+  document.getElementById('statusGrid').innerHTML = html;
+}
+function openStatus(){
+  statusRender();
+  document.getElementById('status').classList.add('on');
+  refresh3dPaused();
+}
+['chipBelt','chipDoors','chipLights'].forEach(function(id){
+  var el = document.getElementById(id);
+  if (el) el.addEventListener('click', openStatus);
+});
+document.getElementById('stClose').addEventListener('click', function(){
+  document.getElementById('status').classList.remove('on');
+  refresh3dPaused();
+});
+
 function updateDestBanner(){
   var b = document.getElementById('destBanner');
   var dest = window._dest, g = window._gps;
@@ -663,6 +717,7 @@ window.updateCar = function(d){
   if (document.getElementById('tripcard').classList.contains('on')) tripRender();
   if (document.getElementById('energy').classList.contains('on')) energyRender();
   if (window._dest) updateDestBanner();
+  if (document.getElementById('status').classList.contains('on')) statusRender();
 
   // direção inteligente: carregadores aparecem na bateria baixa + aviso do mais próximo
   var lowNeed = d.soc != null && d.soc <= chargerLowSoc && !d.plugged;
