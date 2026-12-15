@@ -23,7 +23,8 @@ function restAllowed(){
 }
 function anyOverlayOpen(){
   return document.getElementById('launcher').classList.contains('on')
-      || document.getElementById('voice').classList.contains('on');
+      || document.getElementById('voice').classList.contains('on')
+      || document.getElementById('energy').classList.contains('on');
 }
 function updateRestInfo(){
   var d = new Date();
@@ -126,7 +127,8 @@ window.onVoiceResult = function(text){
 // pausa o 3D enquanto um overlay cobre a tela -> processador livre pro toque
 function refresh3dPaused(){
   var over = document.getElementById('launcher').classList.contains('on')
-          || document.getElementById('voice').classList.contains('on');
+          || document.getElementById('voice').classList.contains('on')
+          || document.getElementById('energy').classList.contains('on');
   if (window.Car3D && Car3D.setPaused) Car3D.setPaused(over);
 }
 
@@ -314,8 +316,8 @@ function setSparks(on){
 
 // ---- Computador de viagem (GPS + bateria) ----
 var trip = { km: 0, secs: 0, startSoc: null, lat: null, lon: null };
-var battKwh = 37;
-try { battKwh = window.MiniVision ? (window.MiniVision.getInt('battKwh', 37) || 37) : 37; } catch(e){ battKwh = 37; }
+var battKwh = 38;
+try { battKwh = window.MiniVision ? (window.MiniVision.getInt('battKwh', 38) || 38) : 38; } catch(e){ battKwh = 38; }
 function hav(a1, o1, a2, o2){
   var R = 6371, dLat = (a2-a1)*Math.PI/180, dLon = (o2-o1)*Math.PI/180;
   var x = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(a1*Math.PI/180)*Math.cos(a2*Math.PI/180)*Math.sin(dLon/2)*Math.sin(dLon/2);
@@ -335,6 +337,7 @@ function tripUpdate(d){
 }
 function tripReset(){
   trip = { km: 0, secs: 0, startSoc: (last.soc != null ? last.soc : null), lat: null, lon: null };
+  energy = { segs: [], baseSoc: null, baseKm: 0 };
   tripRender();
 }
 function fmtTime(s){
@@ -353,6 +356,80 @@ function tripRender(){
   }
   document.getElementById('tCons').textContent = cons;
 }
+
+// ---- Energia: consumo real por trecho + autonomia estimada ----
+var energy = { segs: [], baseSoc: null, baseKm: 0 };
+function energyUpdate(d){
+  if (d.soc == null || (d.speed || 0) <= 3) return;
+  if (energy.baseSoc == null){ energy.baseSoc = d.soc; energy.baseKm = trip.km; return; }
+  if (d.soc > energy.baseSoc){ energy.baseSoc = d.soc; energy.baseKm = trip.km; return; } // regen/carga: rebase
+  if (d.soc < energy.baseSoc){
+    var segKm = trip.km - energy.baseKm;
+    if (segKm >= 0.05){
+      var whPerKm = ((energy.baseSoc - d.soc) * battKwh * 10) / segKm; // 1% = battKwh*10 Wh
+      if (whPerKm > 0 && whPerKm < 1000){
+        energy.segs.push(Math.round(whPerKm));
+        if (energy.segs.length > 60) energy.segs.shift();
+      }
+      energy.baseSoc = d.soc; energy.baseKm = trip.km;
+    }
+  }
+}
+function energyAvgWhKm(){
+  if (trip.startSoc != null && last.soc != null && trip.km > 0.3){
+    var usedK = (trip.startSoc - last.soc) / 100 * battKwh;
+    if (usedK > 0.03) return usedK * 1000 / trip.km;
+  }
+  return null;
+}
+function energyRender(){
+  var avg = energyAvgWhKm();
+  document.getElementById('eAvg').textContent = avg != null ? Math.round(avg) + ' Wh/km' : '--';
+  document.getElementById('eKm').textContent = trip.km.toFixed(1) + ' km';
+  var usedK = (trip.startSoc != null && last.soc != null) ? (trip.startSoc - last.soc) / 100 * battKwh : null;
+  document.getElementById('eUsed').textContent = (usedK != null && usedK > 0) ? usedK.toFixed(1) + ' kWh' : '--';
+  var proj = '--';
+  if (avg != null && last.soc != null){
+    proj = Math.round((last.soc / 100 * battKwh) * 1000 / avg) + ' km';
+  }
+  document.getElementById('eProj').textContent = proj;
+  drawEnergyGraph(avg);
+  document.getElementById('eFoot').textContent = energy.segs.length < 2
+    ? 'Rode alguns quilômetros para o gráfico aparecer.'
+    : ((last.rangeKm != null && avg != null) ? ('Carro estima ' + last.rangeKm + ' km · pelo seu consumo: ' + proj) : 'Consumo recente por trecho.');
+}
+function drawEnergyGraph(avg){
+  var c = document.getElementById('eGraph'); if (!c) return;
+  var ctx = c.getContext('2d'), W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+  var segs = energy.segs;
+  if (segs.length < 2) return;
+  var max = Math.max.apply(null, segs), min = 0;
+  max = Math.max(max, avg || 0) * 1.1 || 1;
+  var pad = 24, gw = W - pad * 2, gh = H - pad * 2;
+  function x(i){ return pad + gw * (i / (segs.length - 1)); }
+  function y(v){ return pad + gh * (1 - (v - min) / (max - min || 1)); }
+  if (avg != null){
+    ctx.strokeStyle = '#3E8BFF'; ctx.setLineDash([6, 6]); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(pad, y(avg)); ctx.lineTo(W - pad, y(avg)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#3E8BFF'; ctx.font = '16px Inter,sans-serif';
+    ctx.fillText('média ' + Math.round(avg) + ' Wh/km', pad + 6, Math.max(y(avg) - 8, 18));
+  }
+  ctx.beginPath(); ctx.moveTo(x(0), y(segs[0]));
+  for (var i = 1; i < segs.length; i++) ctx.lineTo(x(i), y(segs[i]));
+  ctx.strokeStyle = '#30D158'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.lineTo(x(segs.length - 1), H - pad); ctx.lineTo(x(0), H - pad); ctx.closePath();
+  ctx.fillStyle = 'rgba(48,209,88,.12)'; ctx.fill();
+}
+document.getElementById('btnEnergy').addEventListener('click', function(){
+  energyRender();
+  document.getElementById('energy').classList.add('on');
+  refresh3dPaused();
+});
+document.getElementById('eClose').addEventListener('click', function(){
+  document.getElementById('energy').classList.remove('on');
+  refresh3dPaused();
+});
 
 // ---- Placa de limite de velocidade (OpenStreetMap / Overpass) ----
 var roadLimit = null, lastLimitAt = 0, lastLimitGps = null, armedOverLimit = false;
@@ -490,9 +567,11 @@ window.updateCar = function(d){
   // chuva na tela: limpador ligado ou tempo chuvoso
   setRain((d.wiper != null && d.wiper > 0) || weatherRain);
 
-  // viagem
+  // viagem + energia
   tripUpdate(d);
+  energyUpdate(d);
   if (document.getElementById('tripcard').classList.contains('on')) tripRender();
+  if (document.getElementById('energy').classList.contains('on')) energyRender();
 
   // direção inteligente: carregadores aparecem na bateria baixa + aviso do mais próximo
   var lowNeed = d.soc != null && d.soc <= chargerLowSoc && !d.plugged;

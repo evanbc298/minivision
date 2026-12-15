@@ -163,6 +163,7 @@
     </div>
     <div class="dockbtns">
       <button id="btnTrip" class="diag">Viagem</button>
+      <button id="btnEnergy" class="diag">⚡ Energia</button>
       <button id="btnVoice" class="diag">🎤 Voz</button>
       <button id="btnApps" class="diag">Apps</button>
       <button id="btnSettings" class="diag">Ajustes</button>
@@ -201,6 +202,21 @@
       <button class="lapp" data-pkg="com.google.android.youtube" data-park-only="1"><span>▶️</span>YouTube</button>
     </div>
     <button class="lclose" id="lclose">Fechar</button>
+  </div>
+
+  <div class="energy" id="energy">
+    <div class="energyhead">
+      <h3>Energia</h3>
+      <button class="lclose" id="eClose">Fechar</button>
+    </div>
+    <div class="energystats">
+      <div><small>Consumo médio</small><b id="eAvg">--</b></div>
+      <div><small>Autonomia estimada</small><b id="eProj">--</b></div>
+      <div><small>Rodado</small><b id="eKm">0 km</b></div>
+      <div><small>Energia usada</small><b id="eUsed">--</b></div>
+    </div>
+    <canvas id="eGraph" width="1180" height="300"></canvas>
+    <div class="energyfoot" id="eFoot">Rode alguns quilômetros para o gráfico aparecer.</div>
   </div>
 
   <div class="restmode" id="restmode">
