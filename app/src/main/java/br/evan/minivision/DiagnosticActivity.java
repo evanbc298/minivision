@@ -95,52 +95,6 @@ public class DiagnosticActivity extends Activity {
     /** Leituras úteis para o painel (marcha, velocidade, bateria, portas, pneus...). */
     private final List<String> keyReadings = new ArrayList<>();
 
-    /**
-     * Contexto que concede sozinho as permissões BYDAUTO_* na verificação de nível de
-     * aparelho. Baseado no método aberto (licença MIT) da comunidade byd-dolphin-hacking.
-     * Só responde "concedida" para permissões que começam com BYDAUTO_; todo o resto segue
-     * o sistema. Isso NÃO dá poder de root nem muda nada no carro: apenas deixa o app ler
-     * dados que o próprio motorista liberou. Nenhum método "set" é chamado neste diagnóstico.
-     */
-    static final class BydPermissionContext extends ContextWrapper {
-        BydPermissionContext(Context base) {
-            super(base);
-        }
-
-        private boolean isByd(String permission) {
-            return permission != null && permission.startsWith("android.permission.BYDAUTO_");
-        }
-
-        @Override
-        public int checkCallingOrSelfPermission(String permission) {
-            if (isByd(permission)) return PackageManager.PERMISSION_GRANTED;
-            return super.checkCallingOrSelfPermission(permission);
-        }
-
-        @Override
-        public int checkSelfPermission(String permission) {
-            if (isByd(permission)) return PackageManager.PERMISSION_GRANTED;
-            return super.checkSelfPermission(permission);
-        }
-
-        @Override
-        public int checkPermission(String permission, int pid, int uid) {
-            if (isByd(permission)) return PackageManager.PERMISSION_GRANTED;
-            return super.checkPermission(permission, pid, uid);
-        }
-
-        @Override
-        public void enforceCallingOrSelfPermission(String permission, String message) {
-            if (isByd(permission)) return;
-            super.enforceCallingOrSelfPermission(permission, message);
-        }
-
-        @Override
-        public Context getApplicationContext() {
-            return this;
-        }
-    }
-
     /** Marca getters cujo valor interessa ao painel, e o rótulo em português. */
     private static final String[][] KEY_FIELDS = {
             {"gear", "Marcha"},
