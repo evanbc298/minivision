@@ -28,6 +28,12 @@ window.alertBanner = function(text, level){
   bannerTimer = setTimeout(function(){ b.className = 'banner ' + (level || 'warn'); }, 5000);
 };
 
+// inicia o carro 3D (se o WebGL funcionar; senão fica o desenho 2D)
+var has3d = false;
+try { has3d = window.Car3D && window.Car3D.init(document.getElementById('car3d')); } catch(e){ has3d = false; }
+if (has3d){ document.body.classList.add('car3d-on'); }
+window.addEventListener('resize', function(){ if (has3d) window.Car3D.resize(); });
+
 var GEAR_MAP = { 1:'P', 2:'R', 3:'N', 4:'D' };
 var ARC = 477.5;
 var last = {};
@@ -83,7 +89,11 @@ window.updateCar = function(d){
   var mode = decideMode(d);
   var prev = document.body.getAttribute('data-mode');
   document.body.setAttribute('data-mode', mode);
-  if (mode === 'drive' && prev !== 'drive' && window.mapShow) window.mapShow();
+  if (mode !== prev){
+    if (mode === 'drive' && window.mapShow) window.mapShow();
+    if (has3d) setTimeout(function(){ window.Car3D.resize(); }, 520);
+  }
+  if (has3d) window.Car3D.setState(d);
 
   var g = gearLetter(d);
 
@@ -101,6 +111,7 @@ window.updateCar = function(d){
   else if (d.turnLight === 1) steer = -0.4;
   else if (d.turnLight === 2) steer = 0.4;
   document.documentElement.style.setProperty('--steer', steer.toFixed(2));
+  if (has3d) window.Car3D.setSteer(steer);
 
   // marcha
   var gd = document.getElementById('gearsP').children;
