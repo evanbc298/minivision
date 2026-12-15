@@ -14,3 +14,12 @@ Nenhum código de aplicativo comercial fechado foi copiado.
 - Fonte: https://github.com/yash-srivastava/Overdrive-release
 - Licença: MIT
 - Uso previsto (etapa de câmeras): caminho aberto de acesso às câmeras por ADB sem fio.
+
+## Leaflet
+- Fonte: https://leafletjs.com (npm: leaflet 1.9.4)
+- Licença: BSD-2-Clause
+- Uso: mapa interativo no modo andando.
+
+## Mapas: OpenStreetMap + CARTO
+- Blocos de mapa escuro (CARTO dark_all) sobre dados do OpenStreetMap.
+- Atribuição exibida no mapa, como exigido.

@@ -81,7 +81,9 @@ window.updateCar = function(d){
   last = d;
 
   var mode = decideMode(d);
+  var prev = document.body.getAttribute('data-mode');
   document.body.setAttribute('data-mode', mode);
+  if (mode === 'drive' && prev !== 'drive' && window.mapShow) window.mapShow();
 
   var g = gearLetter(d);
 
