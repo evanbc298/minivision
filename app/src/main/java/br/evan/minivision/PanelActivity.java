@@ -26,9 +26,13 @@ import androidx.core.content.FileProvider;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.LinearLayout;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
@@ -460,25 +464,127 @@ public class PanelActivity extends Activity {
         }
     }
 
+    private AlertDialog otaDialog;
+    private ProgressBar otaBar;
+    private TextView otaText;
+
+    private void showOtaProgress() {
+        try {
+            float d = getResources().getDisplayMetrics().density;
+            int pad = (int) (20 * d);
+            LinearLayout ll = new LinearLayout(this);
+            ll.setOrientation(LinearLayout.VERTICAL);
+            ll.setPadding(pad, pad, pad, pad);
+            otaText = new TextView(this);
+            otaText.setText("Baixando atualização…");
+            otaText.setTextColor(0xFFFFFFFF);
+            otaText.setTextSize(15);
+            ll.addView(otaText);
+            otaBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            otaBar.setMax(100);
+            otaBar.setIndeterminate(true);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = (int) (14 * d);
+            ll.addView(otaBar, lp);
+            otaDialog = new AlertDialog.Builder(this)
+                    .setTitle("Atualização MINI VISION")
+                    .setView(ll)
+                    .setCancelable(false)
+                    .create();
+            otaDialog.show();
+        } catch (Throwable ignored) { }
+    }
+
+    private void setOtaProgress(int pct) {
+        if (otaBar != null) { otaBar.setIndeterminate(false); otaBar.setProgress(pct); }
+        if (otaText != null) otaText.setText("Baixando atualização… " + pct + "%");
+    }
+
+    private void dismissOta() {
+        try { if (otaDialog != null) { otaDialog.dismiss(); otaDialog = null; } } catch (Throwable ignored) { }
+    }
+
+    private void otaError(String msg, String url) {
+        dismissOta();
+        try {
+            new AlertDialog.Builder(this)
+                    .setTitle("Não deu pra atualizar")
+                    .setMessage(msg)
+                    .setPositiveButton("Tentar de novo", (d, w) -> downloadAndInstall(url))
+                    .setNegativeButton("Fechar", null)
+                    .show();
+        } catch (Throwable ignored) { }
+    }
+
+    private boolean looksLikeApk(File f) {
+        try (InputStream s = new FileInputStream(f)) {
+            byte[] m = new byte[4];
+            int r = s.read(m);
+            return r == 4 && m[0] == 'P' && m[1] == 'K' && m[2] == 3 && m[3] == 4;
+        } catch (Throwable e) { return false; }
+    }
+
     private void downloadAndInstall(String url) {
-        toastUi("Baixando atualização…");
+        showOtaProgress();
         new Thread(() -> {
+            File tmp = new File(getExternalFilesDir(null), "update.part");
+            File apk = new File(getExternalFilesDir(null), "update.apk");
             try {
-                File apk = new File(getExternalFilesDir(null), "update.apk");
-                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-                c.setInstanceFollowRedirects(true);
-                c.setConnectTimeout(12000);
-                c.setReadTimeout(30000);
+                String cur = url;
+                HttpURLConnection c = null;
+                int code = 0;
+                // segue redirects na mão (GitHub -> CDN release-assets.githubusercontent.com)
+                for (int hop = 0; hop < 6; hop++) {
+                    c = (HttpURLConnection) new URL(cur).openConnection();
+                    c.setInstanceFollowRedirects(false);
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(60000);
+                    c.setRequestProperty("Accept", "*/*");
+                    code = c.getResponseCode();
+                    if (code == 200) break;
+                    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                        String loc = c.getHeaderField("Location");
+                        c.disconnect();
+                        if (loc == null) { ui.post(() -> otaError("O servidor não indicou onde está o arquivo.", url)); return; }
+                        cur = loc;
+                        continue;
+                    }
+                    final int fc = code; c.disconnect();
+                    ui.post(() -> otaError("O servidor respondeu " + fc + ". Tente de novo com um sinal melhor.", url));
+                    return;
+                }
+                if (code != 200) { ui.post(() -> otaError("Muitos redirecionamentos. Tente de novo.", url)); return; }
+
+                int total = c.getContentLength();
                 InputStream in = c.getInputStream();
-                OutputStream out = new FileOutputStream(apk);
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                out.close();
-                in.close();
-                ui.post(() -> installApk(apk));
+                OutputStream out = new FileOutputStream(tmp);
+                byte[] buf = new byte[16384];
+                int n; long got = 0; int lastPct = -1;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                    got += n;
+                    if (total > 0) {
+                        int pct = (int) (got * 100 / total);
+                        if (pct != lastPct) { lastPct = pct; final int p = pct; ui.post(() -> setOtaProgress(p)); }
+                    }
+                }
+                out.close(); in.close(); c.disconnect();
+
+                // valida: APK de verdade começa com PK\x03\x04 e não é um HTML de erro
+                if (got < 100000 || !looksLikeApk(tmp)) {
+                    tmp.delete();
+                    ui.post(() -> otaError("O arquivo veio incompleto (provável sinal fraco na garagem). "
+                            + "Tente perto de uma janela ou no Wi‑Fi de casa.", url));
+                    return;
+                }
+                apk.delete();
+                tmp.renameTo(apk);
+                ui.post(() -> { dismissOta(); installApk(apk); });
             } catch (Throwable t) {
-                toastUi("Falha no download. Tente de novo.");
+                tmp.delete();
+                ui.post(() -> otaError("A conexão caiu durante o download. No sinal fraco da garagem costuma cortar — "
+                        + "tente perto de uma janela ou no Wi‑Fi.", url));
             }
         }).start();
     }
