@@ -256,6 +256,36 @@ function tripRender(){
   document.getElementById('tCons').textContent = cons;
 }
 
+// ---- Placa de limite de velocidade (OpenStreetMap / Overpass) ----
+var roadLimit = null, lastLimitAt = 0, lastLimitGps = null, armedOverLimit = false;
+var signOn = true;
+try { signOn = !window.MiniVision || window.MiniVision.getBool('signLimit', true); } catch(e){ signOn = true; }
+function fetchLimit(){
+  if (!signOn) return;
+  var g = window._gps; if (!g) return;
+  var now = Date.now();
+  if (now - lastLimitAt < 25000) return;
+  if (lastLimitGps && hav(lastLimitGps.lat, lastLimitGps.lon, g.lat, g.lon) < 0.15) return;
+  lastLimitAt = now; lastLimitGps = { lat: g.lat, lon: g.lon };
+  var q = '[out:json][timeout:8];way(around:30,' + g.lat + ',' + g.lon + ')[highway][maxspeed];out tags 1;';
+  fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q))
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if (j.elements && j.elements[0] && j.elements[0].tags){
+        var ms = j.elements[0].tags.maxspeed || '';
+        var n = parseInt(ms, 10);
+        if (ms.indexOf('mph') >= 0 && n) n = Math.round(n * 1.60934);
+        roadLimit = (n && n > 0 && n <= 130) ? n : null;
+      } else { roadLimit = null; }
+      showSign();
+    }).catch(function(){});
+}
+function showSign(){
+  var el = document.getElementById('speedsign');
+  if (roadLimit){ document.getElementById('signNum').textContent = roadLimit; el.classList.add('on'); }
+  else el.classList.remove('on');
+}
+
 var GEAR_MAP = { 1:'P', 2:'R', 3:'N', 4:'D' };
 var ARC = 477.5;
 var last = {};
@@ -346,6 +376,20 @@ window.updateCar = function(d){
   // viagem
   tripUpdate(d);
   if (document.getElementById('tripcard').classList.contains('on')) tripRender();
+
+  // limite da via (placa) + aviso ao passar
+  if (sp > 5) fetchLimit();
+  var sign = document.getElementById('speedsign');
+  if (roadLimit && sp > roadLimit + 5){
+    sign.classList.add('over');
+    if (!armedOverLimit){
+      armedOverLimit = true;
+      window.alertBanner('Acima do limite (' + roadLimit + ')', 'warn');
+    }
+  } else {
+    sign.classList.remove('over');
+    if (sp < roadLimit - 3) armedOverLimit = false;
+  }
 
   // marcha
   var gd = document.getElementById('gearsP').children;
