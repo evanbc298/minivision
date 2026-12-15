@@ -25,30 +25,42 @@
   </div>
 
   <header class="topbar">
-    <div class="brand">MINI<span>VISION</span></div>
-    <div class="clock"><span id="time">--:--</span></div>
-    <div class="greet"><span id="weather" class="weather"></span><span id="greet">Olá</span><b id="outtemp">--°</b></div>
+    <div class="tb-left">
+      <span id="time">--:--</span>
+      <span class="tb-dot">·</span>
+      <span id="greet">Olá</span>
+      <span class="tb-dot">·</span>
+      <span id="weather" class="weather"></span>
+      <b id="outtemp">--°</b>
+    </div>
+    <div class="tb-right">
+      <span class="tb-car">◈ BYD Dolphin Mini</span>
+      <span class="tb-icons">
+        <svg viewBox="0 0 24 24" width="17" height="17"><path d="M12 18.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3zM4 9.5a11 11 0 0116 0l-2 2a8 8 0 00-12 0zm3.3 3.3a6.3 6.3 0 019.4 0l-2 2a3.5 3.5 0 00-5.4 0z" fill="currentColor"/></svg>
+        <span class="tb-4g">4G</span>
+        <svg viewBox="0 0 24 24" width="15" height="15"><path d="M12 2l5 4-4 3 4 3-5 4V11l-3 3-1.4-1.4L10.2 10 7.6 7.4 9 6l3 3V2z" fill="currentColor"/></svg>
+      </span>
+    </div>
   </header>
 
   <main class="cockpit">
 
-    <!-- Cluster do carro (sempre à esquerda, estilo Tesla) -->
-    <section class="cluster">
-      <div class="cl-top">
-        <div class="cl-left">
+    <!-- Painel esquerdo: cluster do carro -->
+    <section class="leftpanel">
+      <div class="lp-main">
+        <div class="lp-info">
           <div class="speed"><span id="speedP">0</span><small>km/h</small></div>
           <div class="gears" id="gearsP">
             <div data-g="P">P</div><div data-g="R">R</div><div data-g="N">N</div><div data-g="D">D</div>
           </div>
+          <div class="batt" id="batt">
+            <svg viewBox="0 0 180 180">
+              <circle class="track" cx="90" cy="90" r="76"/>
+              <circle id="battarc" class="arc" cx="90" cy="90" r="76" transform="rotate(-90 90 90)"/>
+            </svg>
+            <div class="batttext"><span id="soc">--</span><small>%</small><b id="range">-- km</b></div>
+          </div>
         </div>
-        <div class="batt" id="batt">
-          <svg viewBox="0 0 180 180">
-            <circle class="track" cx="90" cy="90" r="76"/>
-            <circle id="battarc" class="arc" cx="90" cy="90" r="76" transform="rotate(-90 90 90)"/>
-          </svg>
-          <div class="batttext"><span id="soc">--</span><small>%</small><b id="range">-- km</b></div>
-        </div>
-      </div>
 
       <section class="car">
       <div class="carwrap">
@@ -111,12 +123,20 @@
       </div>
       <div class="carhint" id="carhint"></div>
       </section>
+      </div><!-- /lp-main -->
 
-      <div class="widgets">
-        <div class="wtile"><small>Externa</small><b id="wExt">--°</b></div>
-        <div class="wtile"><small>Ar</small><b id="wAc">--</b></div>
-        <div class="wtile"><small>Vento</small><b id="wFan">--</b></div>
-        <div class="wtile"><small>Pneus</small><b id="wTyre">--</b></div>
+      <div class="lp-cards">
+        <div class="icard icard-doors" id="cardDoors">
+          <div class="ic-ico" id="doorIco">🔒</div>
+          <div class="ic-txt"><b id="doorsLabel">Portas</b></div>
+          <div class="doorpsi" id="doorPsi">
+            <span id="psiFL">--</span><span id="psiFR">--</span>
+            <span id="psiRL">--</span><span id="psiRR">--</span>
+          </div>
+        </div>
+        <div class="icard"><div class="ic-ico">🌡️</div><div class="ic-txt"><b id="wExt">--°</b><small>Externa</small></div></div>
+        <div class="icard"><div class="ic-ico">❄️</div><div class="ic-txt"><b id="wAc">--</b><small><span id="wFan">--</span> · ar</small></div></div>
+        <div class="icard"><div class="ic-ico">🛞</div><div class="ic-txt"><b id="wTyre">--</b><small>Pneus</small></div></div>
       </div>
       <div class="chargecard" id="chargecard">
         <div class="bolt">⚡</div>
@@ -124,10 +144,18 @@
       </div>
     </section>
 
-    <!-- mapa (sempre à direita, estilo Tesla) -->
-    <div class="mapPanel" id="mapPanel">
+    <!-- Painel direito: mapa -->
+    <section class="mappanel" id="mapPanel">
+      <div class="map-top">
+        <div class="map-search" id="mapSearch"><span class="ms-ico">🔍</span> Para onde vamos?</div>
+        <div class="map-chips">
+          <span class="mchip" data-dest="casa">🏠 Casa</span>
+          <span class="mchip" data-dest="trabalho">💼 Trabalho</span>
+          <span class="mchip" data-dest="shopping">🛍️ Shopping</span>
+        </div>
+      </div>
       <div id="map"></div>
-    </div>
+    </section>
   </main>
 
   <!-- HUD do modo andando -->
@@ -147,24 +175,26 @@
   </div>
 
   <!-- música (Spotify e outros) -->
-  <div class="media" id="media">
-    <img id="mArt" class="mart" alt="">
-    <div class="minfo"><b id="mTitle">—</b><span id="mArtist"></span></div>
-    <div class="mctrl">
-      <button id="mPrev" aria-label="anterior">⏮</button>
-      <button id="mPlay" aria-label="play">⏯</button>
-      <button id="mNext" aria-label="próxima">⏭</button>
-    </div>
+  <!-- chips de status (ocultos; refletidos nos cards do painel) -->
+  <div class="hiddenchips" style="display:none">
+    <span id="chipBelt"></span><span id="chipDoors"></span><span id="chipLights"></span>
   </div>
-  <button class="mediaEnable" id="mediaEnable">♪ Ativar controle de música</button>
 
-  <footer class="dock">
-    <div class="chips">
-      <span class="chip" id="chipBelt">Cinto</span>
-      <span class="chip" id="chipDoors">Portas</span>
-      <span class="chip" id="chipLights">Luzes</span>
+  <footer class="controlbar">
+    <button class="cb-ic cb-nav" id="btnNav" aria-label="mapa">🧭</button>
+    <div class="media" id="media">
+      <img id="mArt" class="mart" alt="">
+      <div class="minfo"><b id="mTitle">—</b><span id="mArtist"></span></div>
+      <div class="mctrl">
+        <button id="mPrev" aria-label="anterior">⏮</button>
+        <button id="mPlay" aria-label="play">⏯</button>
+        <button id="mNext" aria-label="próxima">⏭</button>
+      </div>
     </div>
-    <div class="dockbtns">
+    <button class="mediaEnable" id="mediaEnable">♪ Ativar música</button>
+    <button class="cb-ic" id="btnPhone" aria-label="telefone">📞</button>
+    <div class="cb-climate"><span class="cbc-ico">❄️</span><b id="acBar">--</b><span class="cbc-fan" id="fanBar">·</span></div>
+    <div class="cb-feats">
       <button id="btnTrip" class="diag">Viagem</button>
       <button id="btnEnergy" class="diag">⚡ Energia</button>
       <button id="btnPlan" class="diag">🧭 Destino</button>
@@ -172,7 +202,7 @@
       <button id="btnVoice" class="diag">🎤 Voz</button>
       <button id="btnApps" class="diag">Apps</button>
       <button id="btnSettings" class="diag">Ajustes</button>
-      <button id="btnDiag" class="diag">Diagnóstico</button>
+      <button id="btnDiag" class="diag">Diag</button>
     </div>
   </footer>
 

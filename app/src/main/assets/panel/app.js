@@ -695,12 +695,27 @@ document.getElementById('pTrack').addEventListener('click', function(){
   refresh3dPaused();
   vspeak('Destino marcado. Vou te mostrar quanto chega durante o caminho.');
 });
-document.getElementById('btnPlan').addEventListener('click', function(){
-  // ao reabrir sem resultado, esconde os botões
+function openPlan(prefill){
   if (!window._dest) document.getElementById('planActions').classList.remove('on');
+  if (prefill != null) document.getElementById('planQ').value = prefill;
   document.getElementById('plan').classList.add('on');
   refresh3dPaused();
+}
+document.getElementById('btnPlan').addEventListener('click', function(){ openPlan(); });
+// barra de busca do mapa + atalhos
+var mapSearchEl = document.getElementById('mapSearch');
+if (mapSearchEl) mapSearchEl.addEventListener('click', function(){ openPlan(); });
+Array.prototype.forEach.call(document.querySelectorAll('.mchip'), function(ch){
+  ch.addEventListener('click', function(){
+    var d = ch.getAttribute('data-dest');
+    openPlan(d === 'casa' ? '' : (d === 'trabalho' ? 'trabalho' : 'shopping'));
+  });
 });
+// botões da barra: mapa (Google Maps) e telefone
+var btnNav = document.getElementById('btnNav');
+if (btnNav) btnNav.addEventListener('click', function(){ if (MV().openApp) MV().openApp('com.google.android.apps.maps'); });
+var btnPhone = document.getElementById('btnPhone');
+if (btnPhone) btnPhone.addEventListener('click', function(){ if (MV().dial) MV().dial(); });
 document.getElementById('pClose').addEventListener('click', function(){
   document.getElementById('plan').classList.remove('on');
   refresh3dPaused();
@@ -905,27 +920,38 @@ window.updateCar = function(d){
   }
   document.getElementById('outtemp').textContent = (d.outTemp != null ? d.outTemp : '--') + '°';
 
-  // widgets
+  // cards do painel (mockup)
+  // Portas: status + pressão dos 4 pneus
+  var openN = countOpen(d);
+  document.getElementById('doorsLabel').textContent = openN > 0 ? (openN + (openN > 1 ? ' abertas' : ' aberta')) : 'Travadas';
+  document.getElementById('doorIco').textContent = openN > 0 ? '🔓' : '🔒';
+  document.getElementById('cardDoors').className = 'icard icard-doors' + (openN > 0 ? ' warn' : '');
+  function psi(v){ return v == null ? '--' : (v > 50 ? ('' + Math.round(v)) : (v.toFixed ? v.toFixed(1) : '' + v)); }
+  document.getElementById('psiFL').textContent = psi(d.pFL);
+  document.getElementById('psiFR').textContent = psi(d.pFR);
+  document.getElementById('psiRL').textContent = psi(d.pRL);
+  document.getElementById('psiRR').textContent = psi(d.pRR);
+  // Externa
   document.getElementById('wExt').textContent = (d.outTemp != null ? d.outTemp : '--') + '°';
+  // Ar
   var ac = document.getElementById('wAc');
   if (d.acOn === 0) ac.textContent = 'off';
   else if (d.acSet != null) ac.textContent = d.acSet + '°';
   else if (d.acOn === 1) ac.textContent = 'on';
   else ac.textContent = '--';
   var fan = document.getElementById('wFan');
-  if (d.fan != null && d.fan >= 0) fan.textContent = d.fan === 0 ? 'off' : ('●'.repeat(Math.min(d.fan, 7)));
-  else fan.textContent = '--';
+  if (fan) fan.textContent = (d.fan != null && d.fan > 0) ? ('vento ' + d.fan) : (d.fan === 0 ? 'desl.' : 'auto');
+  // Pneus (resumo)
   var wTyre = document.getElementById('wTyre');
-  var wt = wTyre.parentNode;
-  function bar(v){ return v == null ? '–' : (v > 50 ? (v/100).toFixed(1) : (''+v)); }
-  if (d.pFL != null || d.pFR != null || d.pRL != null || d.pRR != null){
-    wTyre.innerHTML = '<span class="tp">' + bar(d.pFL) + ' ' + bar(d.pFR) +
-      '</span><span class="tp">' + bar(d.pRL) + ' ' + bar(d.pRR) + '</span>';
-    wt.className = 'wtile' + (d.tyre && d.tyre !== 0 ? ' warn' : '');
-  } else if (d.tyre != null){
-    wTyre.textContent = d.tyre === 0 ? 'ok' : '!';
-    wt.className = 'wtile' + (d.tyre === 0 ? '' : ' warn');
-  } else { wTyre.textContent = '--'; wt.className = 'wtile'; }
+  var tyreOk = !(d.tyre && d.tyre !== 0);
+  wTyre.textContent = tyreOk ? 'OK' : '!';
+  var tyreCard = wTyre.parentNode && wTyre.parentNode.parentNode;
+  if (tyreCard) tyreCard.className = 'icard' + (tyreOk ? '' : ' warn');
+  // Clima na barra de controle
+  var acBar = document.getElementById('acBar');
+  if (acBar) acBar.textContent = d.acSet != null ? (d.acSet + '°') : (d.acOn === 1 ? 'on' : (d.acOn === 0 ? 'off' : '--'));
+  var fanBar = document.getElementById('fanBar');
+  if (fanBar) fanBar.textContent = (d.fan != null && d.fan > 0) ? ('vento ' + d.fan) : '·';
 
   // carga — som ao conectar + captura da linha-base
   if (d.plugged && !window._wasPlugged){
