@@ -48,7 +48,6 @@ var toggles = [
   {k:'voice',       def:true,  t:'Avisos falados',     s:'Fala os alertas em voz (português)'},
   {k:'sfx',         def:true,  t:'Sons do painel',     s:'Toques de seta, carga e avisos'},
   {k:'signLimit',   def:true,  t:'Placa de limite',    s:'Mostra o limite da via e avisa ao passar'},
-  {k:'showChargers',def:true,  t:'Carregadores no mapa',s:'Mostra eletropostos por perto'},
   {k:'welcome',     def:true,  t:'Boas-vindas',        s:'Saúda ao abrir o MINI VISION'},
   {k:'warnBelt',    def:true,  t:'Cinto de segurança', s:'Avisa se o cinto está solto andando'},
   {k:'warnDoor',    def:true,  t:'Portas abertas',     s:'Avisa porta aberta ao andar ou engatar'},
@@ -69,7 +68,8 @@ var steps = [
   {k:'chargeRemindBelow',def:40,  min:20, max:80,  st:5, t:'Lembrar de carregar abaixo de', un:'%'},
   {k:'tyreLowKpa',       def:200, min:150,max:260, st:10,t:'Avisar pneu abaixo de', un:' kPa'},
   {k:'fatigueMin',       def:120, min:60, max:240, st:30,t:'Pausa depois de', un:' min'},
-  {k:'battKwh',          def:37,  min:25, max:45,  st:1, t:'Capacidade da bateria', un:' kWh'}
+  {k:'battKwh',          def:37,  min:25, max:45,  st:1, t:'Capacidade da bateria', un:' kWh'},
+  {k:'chargerLowSoc',    def:25,  min:10, max:50,  st:5, t:'Mostrar carregadores abaixo de', un:'%'}
 ];
 
 var list = document.getElementById('list');
@@ -110,6 +110,23 @@ var seg = document.createElement('div'); seg.className = 'step'; seg.style.gap =
   seg.appendChild(btn);
 });
 cmRow.appendChild(seg); list.appendChild(cmRow);
+
+// Seletor: carregadores no mapa (direção inteligente)
+var chm = gi('chargerMode', 0);
+var chRow = document.createElement('div'); chRow.className = 'row';
+chRow.innerHTML = '<div class="lab"><b>Carregadores no mapa</b><small>Aparecem sozinhos quando a bateria fica baixa</small></div>';
+var chSeg = document.createElement('div'); chSeg.className = 'step'; chSeg.style.gap = '8px';
+['Bateria baixa', 'Sempre', 'Nunca'].forEach(function(nm, idx){
+  var btn = document.createElement('button'); btn.textContent = nm;
+  btn.style.width = 'auto'; btn.style.padding = '0 12px'; btn.style.fontSize = '13px';
+  if (chm === idx){ btn.style.background = 'var(--accent)'; }
+  btn.onclick = function(){
+    si('chargerMode', idx);
+    Array.prototype.forEach.call(chSeg.children, function(b, i){ b.style.background = i === idx ? 'var(--accent)' : '#222833'; });
+  };
+  chSeg.appendChild(btn);
+});
+chRow.appendChild(chSeg); list.appendChild(chRow);
 
 // Botão: definir casa com o local atual
 var homeRow = document.createElement('div'); homeRow.className='row';

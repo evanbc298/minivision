@@ -141,7 +141,9 @@ window.addEventListener('resize', function(){ if (has3d) window.Car3D.resize(); 
 var sfxOn = true;
 try { sfxOn = !window.MiniVision || window.MiniVision.getBool('sfx', true); } catch(e){ sfxOn = true; }
 if (window.Snd) window.Snd.setEnabled(sfxOn);
-try { if (window.setChargers && window.MiniVision) window.setChargers(window.MiniVision.getBool('showChargers', true)); } catch(e){}
+// carregadores: 0 = quando bateria baixa (padrão), 1 = sempre, 2 = nunca
+var chargerMode = 0, chargerLowSoc = 25, armedCharger = false;
+try { if (window.MiniVision){ chargerMode = window.MiniVision.getInt('chargerMode', 0); chargerLowSoc = window.MiniVision.getInt('chargerLowSoc', 25); } } catch(e){}
 document.addEventListener('click', function(){ if (window.Snd) window.Snd.resume(); }, { once:true });
 document.addEventListener('touchstart', function(){ if (window.Snd) window.Snd.resume(); }, { once:true });
 
@@ -377,6 +379,21 @@ window.updateCar = function(d){
   // viagem
   tripUpdate(d);
   if (document.getElementById('tripcard').classList.contains('on')) tripRender();
+
+  // direção inteligente: carregadores aparecem na bateria baixa + aviso do mais próximo
+  var lowNeed = d.soc != null && d.soc <= chargerLowSoc && !d.plugged;
+  var showCh = chargerMode === 1 || (chargerMode === 0 && lowNeed);
+  if (window.setChargersVisible) window.setChargersVisible(showCh);
+  if (lowNeed && !armedCharger){
+    armedCharger = true;
+    var km = window._gps && window.nearestChargerKm ? window.nearestChargerKm(window._gps.lat, window._gps.lon) : null;
+    var msg = 'Bateria em ' + d.soc + '%.' + (km != null ? ' Eletroposto mais próximo a ' + km.toFixed(1) + ' km.' : ' Veja os eletropostos no mapa.');
+    window.alertBanner('Bateria baixa — veja os eletropostos', 'warn');
+    if (window.Snd) window.Snd.warn();
+    vspeak(msg);
+  } else if (d.soc != null && (d.soc > chargerLowSoc + 5 || d.plugged)){
+    armedCharger = false;
+  }
 
   // limite da via (placa) + aviso ao passar
   if (sp > 5) fetchLimit();
