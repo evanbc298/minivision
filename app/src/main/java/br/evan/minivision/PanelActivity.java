@@ -24,8 +24,12 @@ import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+
+import androidx.webkit.WebViewAssetLoader;
 
 import java.util.List;
 import java.util.Locale;
@@ -70,7 +74,16 @@ public class PanelActivity extends Activity {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.setBackgroundColor(0xFF0B0D11);
+        // Serve os assets por https interno, para o carro 3D (fetch) poder ler o .glb local.
+        final WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
+                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .build();
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return assetLoader.shouldInterceptRequest(request.getUrl());
+            }
+
             @Override
             public void onPageFinished(WebView view, String url) {
                 pageReady = true;
@@ -94,7 +107,7 @@ public class PanelActivity extends Activity {
         bgThread.start();
         bg = new Handler(bgThread.getLooper());
 
-        web.loadUrl("file:///android_asset/panel/index.html");
+        web.loadUrl("https://appassets.androidplatform.net/assets/panel/index.html");
         bg.post(() -> {
             reader.init();
             ui.post(this::startLoop);

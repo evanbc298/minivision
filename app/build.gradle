@@ -11,8 +11,8 @@ android {
         // A central do Mini roda Android 10 (API 29).
         minSdk 28
         targetSdk 29
-        versionCode 16
-        versionName '1.6-glb-ready'
+        versionCode 17
+        versionName '1.7-mini-fiel'
     }
 
     // Chave fixa: assim cada versão nova instala por cima da anterior, sem precisar desinstalar.
@@ -44,4 +44,8 @@ android {
     lint {
         abortOnError false
     }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.8.0'
 }

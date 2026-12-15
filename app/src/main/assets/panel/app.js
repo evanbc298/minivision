@@ -130,7 +130,7 @@ window.updateCar = function(d){
   document.body.setAttribute('data-mode', mode);
   if (mode !== prev){
     if (mode === 'drive' && window.mapShow) window.mapShow();
-    if (has3d) setTimeout(function(){ window.Car3D.resize(); }, 520);
+    if (has3d){ window.Car3D.setMode(mode); setTimeout(function(){ window.Car3D.resize(); }, 520); }
   }
   if (has3d) window.Car3D.setState(d);
 

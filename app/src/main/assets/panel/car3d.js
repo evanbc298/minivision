@@ -97,7 +97,8 @@ window.Car3D = (function(){
   }
 
   // Tenta trocar o carro estilizado pelo modelo real (.glb), quando existir.
-  var MODEL_YAW = Math.PI;   // ajuste de frente; afino depois de ver o modelo
+  var MODEL_YAW = 0;   // frente do modelo = +Z (igual ao estilizado)
+  var baseYaw = Math.PI, baseYawTarget = Math.PI;   // parado mostra a frente; andando a frente lidera
   function loadGlb(holder){
     if (!THREE.GLTFLoader) return;
     try {
@@ -172,8 +173,9 @@ window.Car3D = (function(){
     requestAnimationFrame(animate);
     idle += 0.004;
     steerCur += (steer - steerCur) * 0.08;
+    baseYaw += (baseYawTarget - baseYaw) * 0.06;
     if (carGroup){
-      carGroup.rotation.y = Math.sin(idle) * 0.04 + steerCur * 0.25;
+      carGroup.rotation.y = baseYaw + Math.sin(idle) * 0.04 + steerCur * 0.25;
       carGroup.rotation.z = -steerCur * 0.06;
     }
     if (underglow){
@@ -195,6 +197,7 @@ window.Car3D = (function(){
     resize: resize,
     ready: function(){ return ok; },
     setSteer: function(x){ steer = Math.max(-1, Math.min(1, x || 0)); },
+    setMode: function(mode){ baseYawTarget = mode === 'drive' ? 0 : Math.PI; },
     setState: function(d){
       if (!ok || !d) return;
       var beamOn = d.dayLight === 1 || d.dayLight === 2;
