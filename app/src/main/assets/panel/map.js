@@ -38,6 +38,36 @@ window.mapShow = function(){
   if (mvMap) setTimeout(function(){ mvMap.invalidateSize(); }, 60);
 };
 
+// carregadores por perto (OpenStreetMap / Overpass), estilo Tesla
+var mvChargers = null, lastChargeAt = 0, lastChargeGps = null, showChargers = true;
+function chargerIcon(){
+  return L.divIcon({ className: 'chgmark', iconSize: [22, 22], iconAnchor: [11, 11],
+    html: '<div style="width:22px;height:22px;border-radius:50%;background:#30d158;border:2px solid #0a0f0b;display:flex;align-items:center;justify-content:center;font-size:12px;box-shadow:0 0 8px rgba(48,209,88,.7)">⚡</div>' });
+}
+function hav2(a1,o1,a2,o2){
+  var R=6371,dLat=(a2-a1)*Math.PI/180,dLon=(o2-o1)*Math.PI/180;
+  var x=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(a1*Math.PI/180)*Math.cos(a2*Math.PI/180)*Math.sin(dLon/2)*Math.sin(dLon/2);
+  return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+}
+window.loadChargers = function(lat, lon){
+  if (!mvMap || !showChargers || lat == null) return;
+  var now = Date.now();
+  if (now - lastChargeAt < 60000) return;
+  if (lastChargeGps && hav2(lastChargeGps.lat, lastChargeGps.lon, lat, lon) < 1) return;
+  lastChargeAt = now; lastChargeGps = { lat: lat, lon: lon };
+  var q = '[out:json][timeout:10];node(around:5000,' + lat + ',' + lon + ')[amenity=charging_station];out 50;';
+  fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q))
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if (!mvChargers) mvChargers = L.layerGroup().addTo(mvMap);
+      mvChargers.clearLayers();
+      (j.elements || []).forEach(function(e){
+        if (e.lat && e.lon) L.marker([e.lat, e.lon], { icon: chargerIcon() }).addTo(mvChargers);
+      });
+    }).catch(function(){});
+};
+window.setChargers = function(on){ showChargers = on; if (!on && mvChargers) mvChargers.clearLayers(); };
+
 // zoom automático: mais fechado parado, mais aberto em velocidade
 window.mapSetSpeed = function(kmh){
   if (!mvMap) return;
@@ -50,6 +80,7 @@ window.updateGps = function(lat, lon, heading){
   if (lat != null && lon != null) window._gps = { lat: lat, lon: lon };
   if (!mvMap || lat == null || lon == null) return;
   mvHasFix = true;
+  window.loadChargers(lat, lon);
   var p = [lat, lon];
   mvMap.setView(p, mvMap.getZoom(), { animate: true, duration: 0.6 });
   if (mvMarker){

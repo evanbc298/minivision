@@ -141,6 +141,7 @@ window.addEventListener('resize', function(){ if (has3d) window.Car3D.resize(); 
 var sfxOn = true;
 try { sfxOn = !window.MiniVision || window.MiniVision.getBool('sfx', true); } catch(e){ sfxOn = true; }
 if (window.Snd) window.Snd.setEnabled(sfxOn);
+try { if (window.setChargers && window.MiniVision) window.setChargers(window.MiniVision.getBool('showChargers', true)); } catch(e){}
 document.addEventListener('click', function(){ if (window.Snd) window.Snd.resume(); }, { once:true });
 document.addEventListener('touchstart', function(){ if (window.Snd) window.Snd.resume(); }, { once:true });
 
