@@ -139,10 +139,19 @@ window.Car3D = (function(){
     var rim = new THREE.DirectionalLight(0x6ea0ff, 0.5);
     rim.position.set(-5, 4, -6); scene.add(rim);
 
-    // sombra falsa
-    var shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45 });
-    var shadow = new THREE.Mesh(new THREE.CircleGeometry(2.9, 32), shadowMat);
-    shadow.rotation.x = -Math.PI/2; shadow.position.y = -0.01; shadow.scale.set(1, 1.5, 1); scene.add(shadow);
+    // sombra suave (textura radial que some nas bordas, sem retângulo)
+    var sc = document.createElement('canvas'); sc.width = sc.height = 128;
+    var sctx = sc.getContext('2d');
+    var grad = sctx.createRadialGradient(64, 64, 8, 64, 64, 62);
+    grad.addColorStop(0, 'rgba(0,0,0,0.5)');
+    grad.addColorStop(0.6, 'rgba(0,0,0,0.28)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    sctx.fillStyle = grad; sctx.fillRect(0, 0, 128, 128);
+    var shadowMat = new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false
+    });
+    var shadow = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 7.6), shadowMat);
+    shadow.rotation.x = -Math.PI/2; shadow.position.y = -0.02; scene.add(shadow);
 
     carGroup = new THREE.Group();
     // anel verde de carga (fica no grupo, vale pro estilizado e pro modelo real)
