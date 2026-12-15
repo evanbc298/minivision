@@ -163,6 +163,7 @@ public class DiagnosticActivity extends Activity {
         left.addView(actions);
         actions.addView(button("1. Liberar dados do carro", false, v -> requestBydPermissions()));
         actions.addView(button("2. Rodar diagnóstico", true, v -> runAll()));
+        actions.addView(button("Comandos de ar", false, v -> runCommandsOnly()));
         actions.addView(button("Salvar relatório", false, v -> askWhereToSave()));
 
         statusView = text("Toque em 1 e permita tudo. Depois toque em 2. Este app só lê informações.", 14, ACCENT, false);
@@ -534,6 +535,51 @@ public class DiagnosticActivity extends Activity {
     private static boolean startsWithAny(String s, String[] prefixes) {
         for (String p : prefixes) if (s.startsWith(p)) return true;
         return false;
+    }
+
+    /** Descobre as classes *Device da BYD sem ler valores (para a lista de comandos). */
+    private void discoverDeviceClasses() {
+        if (!deviceClasses.isEmpty()) return;
+        String[] dirs = {"/system/framework", "/system_ext/framework", "/vendor/framework", "/product/framework"};
+        List<String> found = new ArrayList<>();
+        for (String d : dirs) {
+            File[] files = new File(d).listFiles();
+            if (files == null) continue;
+            for (File f : files) {
+                if (!f.getName().toLowerCase(Locale.ROOT).endsWith(".jar")) continue;
+                try {
+                    @SuppressWarnings("deprecation")
+                    dalvik.system.DexFile dex = new dalvik.system.DexFile(f.getAbsolutePath());
+                    Enumeration<String> en = dex.entries();
+                    while (en.hasMoreElements()) {
+                        String cls = en.nextElement();
+                        if (cls.toLowerCase(Locale.ROOT).contains("bydauto") && cls.endsWith("Device") && !cls.contains("$"))
+                            found.add(cls);
+                    }
+                    dex.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        Collections.sort(found);
+        deviceClasses.addAll(found);
+    }
+
+    /** Mostra SÓ os comandos de ar numa tela limpa, fácil de fotografar. Não executa nada. */
+    private void runCommandsOnly() {
+        statusView.setText("Listando comandos de ar… nada é enviado ao carro.");
+        report.setLength(0);
+        new Thread(() -> {
+            line("MINI VISION · Comandos de conforto (ar, ventilação)");
+            line("Nada aqui é executado — é só a LISTA do que a central oferece.");
+            line("Tire uma foto desta tela e me mande.");
+            safe(this::discoverDeviceClasses);
+            safe(this::testCommands);
+            runOnUiThread(() -> {
+                reportView.setText(report.toString());
+                statusView.setText("Pronto. Tire uma foto desta tela e me mande.");
+            });
+        }).start();
     }
 
     /**
