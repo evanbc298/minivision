@@ -311,6 +311,11 @@ public class PanelActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
+        public boolean getBool(String key, boolean def) {
+            return prefs.getBoolean(key, def);
+        }
+
+        @android.webkit.JavascriptInterface
         public void mediaToggle() { ui.post(() -> mediaControl("toggle")); }
 
         @android.webkit.JavascriptInterface

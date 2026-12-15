@@ -52,6 +52,11 @@ window.alertBanner = function(text, level){
   b.className = 'banner show ' + (level || 'warn');
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(function(){ b.className = 'banner ' + (level || 'warn'); }, 5000);
+  if (window.Snd){
+    if (level === 'bad') window.Snd.bad();
+    else if (level === 'info') window.Snd.info();
+    else window.Snd.warn();
+  }
 };
 
 // inicia o carro 3D (se o WebGL funcionar; senão fica o desenho 2D)
@@ -59,6 +64,13 @@ var has3d = false;
 try { has3d = window.Car3D && window.Car3D.init(document.getElementById('car3d')); } catch(e){ has3d = false; }
 if (has3d){ document.body.classList.add('car3d-on'); }
 window.addEventListener('resize', function(){ if (has3d) window.Car3D.resize(); });
+
+// som: lê a preferência e libera o áudio no primeiro toque
+var sfxOn = true;
+try { sfxOn = !window.MiniVision || window.MiniVision.getBool('sfx', true); } catch(e){ sfxOn = true; }
+if (window.Snd) window.Snd.setEnabled(sfxOn);
+document.addEventListener('click', function(){ if (window.Snd) window.Snd.resume(); }, { once:true });
+document.addEventListener('touchstart', function(){ if (window.Snd) window.Snd.resume(); }, { once:true });
 
 var GEAR_MAP = { 1:'P', 2:'R', 3:'N', 4:'D' };
 var ARC = 477.5;
@@ -87,6 +99,7 @@ function applyBlink(){
   document.getElementById('turnR').classList.toggle('blink', r);
   document.getElementById('arrowL').classList.toggle('on', l);
   document.getElementById('arrowR').classList.toggle('on', r);
+  if (window.Snd && blinkOn && (l || r)) window.Snd.tick();   // tique da seta
 }
 
 function gearLetter(d){
@@ -174,7 +187,9 @@ window.updateCar = function(d){
     wt.className = 'wtile' + (d.tyre === 0 ? '' : ' warn');
   } else { document.getElementById('wTyre').textContent = '--'; wt.className = 'wtile'; }
 
-  // carga
+  // carga — som ao conectar
+  if (d.plugged && !window._wasPlugged && window.Snd) window.Snd.charge();
+  window._wasPlugged = !!d.plugged;
   var card = document.getElementById('chargecard');
   document.getElementById('batt').classList.toggle('charging', !!d.plugged);
   document.getElementById('chargeglow').classList.toggle('on', !!d.plugged);
