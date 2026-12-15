@@ -168,6 +168,7 @@ public class DiagnosticActivity extends Activity {
         actions.addView(button("2. Rodar diagnóstico", true, v -> runAll()));
         actions.addView(button("Comandos de ar", false, v -> runCommandsOnly()));
         actions.addView(button("Sensores ao vivo", false, v -> toggleSensors()));
+        actions.addView(button("Câmeras BYD", false, v -> runCameraProbe()));
         actions.addView(button("Salvar relatório", false, v -> askWhereToSave()));
 
         statusView = text("Toque em 1 e permita tudo. Depois toque em 2. Este app só lê informações.", 14, ACCENT, false);
@@ -567,6 +568,75 @@ public class DiagnosticActivity extends Activity {
         }
         Collections.sort(found);
         deviceClasses.addAll(found);
+    }
+
+    // Palavras de classes ligadas a câmera/gravação na BYD.
+    private static final String[] CAM_CLASS =
+            {"panorama", "camera", "rearview", "avm", "mirror", "dvr", "record", "video", "surface", "dvt"};
+
+    /** Lista a API de câmera/panorama da BYD (todos os métodos), para achar um acesso in-app sem ADB. */
+    private void runCameraProbe() {
+        statusView.setText("Listando a API de câmera da BYD… nada é aberto.");
+        report.setLength(0);
+        reportView.setText("Procurando serviços de câmera da BYD…");
+        new Thread(() -> {
+            // varre as classes bydauto que tenham a ver com câmera (não só *Device)
+            List<String> camClasses = new ArrayList<>();
+            String[] dirs = {"/system/framework", "/system_ext/framework", "/vendor/framework", "/product/framework"};
+            for (String d : dirs) {
+                File[] files = new File(d).listFiles();
+                if (files == null) continue;
+                for (File f : files) {
+                    if (!f.getName().toLowerCase(Locale.ROOT).endsWith(".jar")) continue;
+                    try {
+                        @SuppressWarnings("deprecation")
+                        dalvik.system.DexFile dex = new dalvik.system.DexFile(f.getAbsolutePath());
+                        Enumeration<String> en = dex.entries();
+                        while (en.hasMoreElements()) {
+                            String cls = en.nextElement();
+                            String low = cls.toLowerCase(Locale.ROOT);
+                            if (!low.contains("bydauto") || cls.contains("$")) continue;
+                            boolean rel = false;
+                            for (String k : CAM_CLASS) if (low.contains(k)) { rel = true; break; }
+                            if (rel && !camClasses.contains(cls)) camClasses.add(cls);
+                        }
+                        dex.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            Collections.sort(camClasses);
+            StringBuilder sb = new StringBuilder();
+            sb.append("API DE CÂMERA DA BYD — métodos dos serviços de câmera/panorama.\n");
+            sb.append("Procuro um jeito de acessar a câmera pelo serviço da BYD (sem ADB).\n");
+            sb.append("Role e tire fotos de tudo; me mande.\n\n");
+            sb.append("Classes de câmera encontradas: ").append(camClasses.size()).append("\n\n");
+            int total = 0;
+            for (String cls : camClasses) {
+                sb.append("=== ").append(cls).append('\n');
+                try {
+                    Class<?> c = Class.forName(cls);
+                    Method[] ms = c.getDeclaredMethods();
+                    Arrays.sort(ms, (a, b) -> a.getName().compareTo(b.getName()));
+                    for (Method m : ms) {
+                        if (!Modifier.isPublic(m.getModifiers())) continue;
+                        sb.append("  ").append(m.getName())
+                                .append(Arrays.toString(m.getParameterTypes()).replace("class ", ""))
+                                .append(" -> ").append(m.getReturnType().getSimpleName()).append('\n');
+                        total++;
+                    }
+                } catch (Throwable t) {
+                    sb.append("  (não carregou: ").append(shortError(t)).append(")\n");
+                }
+                sb.append('\n');
+            }
+            if (total == 0) sb.append("Nenhum serviço de câmera BYD encontrado.\n");
+            final String out = sb.toString();
+            runOnUiThread(() -> {
+                reportView.setText(out);
+                statusView.setText("Pronto. Role e tire fotos de tudo, me mande.");
+            });
+        }).start();
     }
 
     /** Mostra SÓ os comandos de ar numa tela limpa, fácil de fotografar. Não executa nada. */
