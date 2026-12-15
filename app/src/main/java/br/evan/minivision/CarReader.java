@@ -208,14 +208,55 @@ public final class CarReader {
         // Temperatura externa: reforço pela zona 4 se o getter direto não veio.
         if (!m.containsKey("outTemp")) put(m, "outTemp", tempZone(4));
 
-        // --- Pneus (0 = sistema ok) ---
+        // --- Pneus (0 = sistema ok) + pressão de cada roda ---
         put(m, "tyre", intOrNull("getTyreSystemState"));
+        // tenta array de uma vez
+        Object tp = call("getTyrePressures");
+        if (tp == null) tp = call("getTyrePressure");
+        if (tp instanceof int[]) {
+            int[] a = (int[]) tp;
+            String[] keys = {"pFL", "pFR", "pRL", "pRR"};
+            for (int i = 0; i < 4 && i < a.length; i++) if (plausiblePress(a[i])) m.put(keys[i], a[i]);
+        } else {
+            // senão, tenta uma roda por vez
+            String[] keys = {"pFL", "pFR", "pRL", "pRR"};
+            for (int i = 0; i < 4; i++) {
+                Integer v = tyrePress(i);
+                if (v != null) m.put(keys[i], v);
+            }
+        }
 
         // --- Direção (ângulo do volante), para o carro inclinar na faixa ---
         put(m, "steer", intOrNull("getSteeringAngle", "getSteeringWheelAngle",
                 "getRudderAngle", "getSteerAngle", "getWheelAngle"));
 
         return m;
+    }
+
+    private static boolean plausiblePress(int v) {
+        return (v >= 100 && v <= 500) || (v >= 1 && v <= 5);   // kPa ou bar
+    }
+
+    /** Pressão de uma roda, pelo getter de 1 parâmetro (kPa ou bar). */
+    private Integer tyrePress(int wheel) {
+        String[] names = {"getTyrePressure", "getTirePressure", "getTyrePress"};
+        for (Object dev : devices) {
+            for (String nm : names) {
+                try {
+                    Method m = dev.getClass().getMethod(nm, int.class);
+                    Object v = m.invoke(dev, wheel);
+                    if (v instanceof Number) {
+                        int t = ((Number) v).intValue();
+                        return plausiblePress(t) ? t : null;
+                    }
+                } catch (NoSuchMethodException e) {
+                    // tenta o próximo nome/aparelho
+                } catch (Throwable t) {
+                    return null;
+                }
+            }
+        }
+        return null;
     }
 
     /** Chama getTemprature(zona) no aparelho que tiver esse método de 1 parâmetro int. */

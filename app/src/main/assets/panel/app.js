@@ -74,6 +74,35 @@ if (window.Snd) window.Snd.setEnabled(sfxOn);
 document.addEventListener('click', function(){ if (window.Snd) window.Snd.resume(); }, { once:true });
 document.addEventListener('touchstart', function(){ if (window.Snd) window.Snd.resume(); }, { once:true });
 
+// ---- Clima (Open-Meteo, grátis, sem chave) ----
+function wmoEmoji(c){
+  if (c === 0) return '☀️';
+  if (c <= 3) return '⛅';
+  if (c === 45 || c === 48) return '🌫️';
+  if (c >= 51 && c <= 67) return '🌧️';
+  if (c >= 71 && c <= 77) return '❄️';
+  if (c >= 80 && c <= 82) return '🌦️';
+  if (c >= 95) return '⛈️';
+  return '';
+}
+function loadWeather(){
+  var g = window._gps || { lat: -26.9906, lon: -48.6349 };   // Balneário Camboriú
+  var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + g.lat + '&longitude=' + g.lon +
+    '&current=temperature_2m,weather_code&hourly=precipitation_probability&forecast_hours=3&timezone=auto';
+  fetch(url).then(function(r){ return r.json(); }).then(function(j){
+    var el = document.getElementById('weather');
+    if (!j.current) return;
+    var emoji = wmoEmoji(j.current.weather_code);
+    var rain = 0;
+    if (j.hourly && j.hourly.precipitation_probability){
+      rain = Math.max.apply(null, j.hourly.precipitation_probability.slice(0, 3).map(function(x){ return x || 0; }));
+    }
+    el.textContent = emoji + ' ' + Math.round(j.current.temperature_2m) + '°' + (rain >= 50 ? ' · chuva ' + rain + '%' : '');
+  }).catch(function(){});
+}
+setTimeout(loadWeather, 3000);
+setInterval(loadWeather, 900000);   // a cada 15 min
+
 var GEAR_MAP = { 1:'P', 2:'R', 3:'N', 4:'D' };
 var ARC = 477.5;
 var last = {};
@@ -184,11 +213,17 @@ window.updateCar = function(d){
   var fan = document.getElementById('wFan');
   if (d.fan != null && d.fan >= 0) fan.textContent = d.fan === 0 ? 'off' : ('●'.repeat(Math.min(d.fan, 7)));
   else fan.textContent = '--';
-  var wt = document.getElementById('wTyre').parentNode;
-  if (d.tyre != null){
-    document.getElementById('wTyre').textContent = d.tyre === 0 ? 'ok' : '!';
+  var wTyre = document.getElementById('wTyre');
+  var wt = wTyre.parentNode;
+  function bar(v){ return v == null ? '–' : (v > 50 ? (v/100).toFixed(1) : (''+v)); }
+  if (d.pFL != null || d.pFR != null || d.pRL != null || d.pRR != null){
+    wTyre.innerHTML = '<span class="tp">' + bar(d.pFL) + ' ' + bar(d.pFR) +
+      '</span><span class="tp">' + bar(d.pRL) + ' ' + bar(d.pRR) + '</span>';
+    wt.className = 'wtile' + (d.tyre && d.tyre !== 0 ? ' warn' : '');
+  } else if (d.tyre != null){
+    wTyre.textContent = d.tyre === 0 ? 'ok' : '!';
     wt.className = 'wtile' + (d.tyre === 0 ? '' : ' warn');
-  } else { document.getElementById('wTyre').textContent = '--'; wt.className = 'wtile'; }
+  } else { wTyre.textContent = '--'; wt.className = 'wtile'; }
 
   // carga — som ao conectar
   if (d.plugged && !window._wasPlugged && window.Snd) window.Snd.charge();

@@ -7,6 +7,8 @@ window.Car3D = (function(){
   var ok = false, renderer, scene, camera, carGroup, head = [], tail = [], underglow;
   var steer = 0, steerCur = 0, idle = 0, charging = false;
   var roadMesh = null, roadTex = null, roadSpeed = 0, driveMode = false;
+  var hemi = null, keyLight = null, skyDay = null, skyNight = null, lightPool = null;
+  var lightsOn = false;
   // posições da câmera: parado (3/4 de cima) e andando (atrás, olhando a via)
   var camPos = null, camLook = null, camPosTarget = null, camLookTarget = null;
   var CAM_PARK = { p: [2.8, 6.0, -7.0], l: [0, 0.5, 0] };
@@ -148,11 +150,28 @@ window.Car3D = (function(){
     camera.lookAt(camLook);
     buildRoad();
 
-    scene.add(new THREE.HemisphereLight(0x9bb6ff, 0x0a0d12, 0.9));
-    var key = new THREE.DirectionalLight(0xffffff, 1.1);
-    key.position.set(4, 9, 2); scene.add(key);
+    hemi = new THREE.HemisphereLight(0x9bb6ff, 0x0a0d12, 0.9);
+    scene.add(hemi);
+    keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
+    keyLight.position.set(4, 9, 2); scene.add(keyLight);
     var rim = new THREE.DirectionalLight(0x6ea0ff, 0.5);
     rim.position.set(-5, 4, -6); scene.add(rim);
+
+    // céus (gradiente) para dia e noite — usados como fundo no modo andando
+    skyDay = skyTexture('#9fc0e8', '#dfe8f2');
+    skyNight = skyTexture('#070a10', '#121824');
+
+    // facho dos faróis no chão à frente (aparece à noite, com as luzes ligadas)
+    var pc = document.createElement('canvas'); pc.width = pc.height = 128;
+    var px = pc.getContext('2d');
+    var pg = px.createRadialGradient(64, 64, 6, 64, 64, 62);
+    pg.addColorStop(0, 'rgba(255,245,210,0.55)');
+    pg.addColorStop(1, 'rgba(255,245,210,0)');
+    px.fillStyle = pg; px.fillRect(0, 0, 128, 128);
+    lightPool = new THREE.Mesh(new THREE.PlaneGeometry(7, 16),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(pc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    lightPool.rotation.x = -Math.PI / 2; lightPool.position.set(0, 0.02, 7); lightPool.visible = false;
+    scene.add(lightPool);
 
     // sombra suave (textura radial que some nas bordas, sem retângulo)
     var sc = document.createElement('canvas'); sc.width = sc.height = 128;
@@ -179,6 +198,8 @@ window.Car3D = (function(){
     scene.add(carGroup);
     if (quality === 0) loadGlb(carGroup);   // só carrega o modelo fiel no modo "fiel"
     ok = true;
+    applyTimeOfDay();
+    setInterval(applyTimeOfDay, 60000);
     animate();
     return true;
   }
@@ -205,6 +226,40 @@ window.Car3D = (function(){
     roadMesh.position.set(0, -0.04, 76);   // estende pra frente (+Z)
     roadMesh.visible = false;
     scene.add(roadMesh);
+  }
+
+  function skyTexture(top, bottom){
+    var c = document.createElement('canvas'); c.width = 4; c.height = 256;
+    var x = c.getContext('2d');
+    var g = x.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, top); g.addColorStop(1, bottom);
+    x.fillStyle = g; x.fillRect(0, 0, 4, 256);
+    return new THREE.CanvasTexture(c);
+  }
+
+  // 0 = dia pleno, 1 = noite plena (com transição no amanhecer/entardecer)
+  var nightOverride = null;
+  function nightFactor(){
+    if (nightOverride != null) return nightOverride;
+    var h = new Date().getHours() + new Date().getMinutes() / 60;
+    if (h >= 7 && h <= 17) return 0;
+    if (h >= 19 || h <= 5) return 1;
+    if (h > 17 && h < 19) return (h - 17) / 2;      // entardecer
+    return (6 - h) / 1;                              // amanhecer (5-7h aprox)
+  }
+
+  function applyTimeOfDay(){
+    if (!ok) return;
+    var n = Math.max(0, Math.min(1, nightFactor()));
+    if (hemi) hemi.intensity = 0.95 - n * 0.6;
+    if (keyLight) keyLight.intensity = 1.1 - n * 0.75;
+    if (scene.fog){
+      var near = 20 - n * 4, far = 90 - n * 30;
+      scene.fog.near = near; scene.fog.far = far;
+      scene.fog.color.setHex(n > 0.5 ? 0x0b0d11 : 0x8fa6bf);
+    }
+    if (driveMode) scene.background = n > 0.5 ? skyNight : skyDay;
+    if (lightPool) lightPool.visible = driveMode && n > 0.5 && lightsOn;
   }
 
   function resize(){
@@ -257,12 +312,15 @@ window.Car3D = (function(){
     ready: function(){ return ok; },
     setSteer: function(x){ steer = Math.max(-1, Math.min(1, x || 0)); },
     setSpeed: function(kmh){ roadSpeed = Math.max(0, kmh || 0); },
+    _night: function(v){ nightOverride = v; applyTimeOfDay(); },
     setMode: function(mode){
       driveMode = mode === 'drive';
       baseYawTarget = driveMode ? 0 : Math.PI;
       var cam = driveMode ? CAM_DRIVE : CAM_PARK;
       if (camPosTarget){ camPosTarget.set(cam.p[0], cam.p[1], cam.p[2]); camLookTarget.set(cam.l[0], cam.l[1], cam.l[2]); }
       if (roadMesh) roadMesh.visible = driveMode;
+      if (!driveMode && scene) scene.background = null;   // parado: fundo transparente
+      applyTimeOfDay();
     },
     setState: function(d){
       if (!ok || !d) return;
@@ -270,6 +328,8 @@ window.Car3D = (function(){
       setLights(beamOn);
       setBrake(beamOn || d.reverse);
       charging = !!d.plugged;
+      lightsOn = beamOn;
+      if (lightPool) lightPool.visible = driveMode && nightFactor() > 0.5 && beamOn;
     }
   };
 })();
