@@ -24,10 +24,10 @@ jobs:
         run: gradle --no-daemon assembleDebug
 
       - name: Renomear o APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk minivision-diagnostico.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk minivision.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: minivision-diagnostico
-          path: minivision-diagnostico.apk
+          name: minivision-app
+          path: minivision.apk
           retention-days: 30
