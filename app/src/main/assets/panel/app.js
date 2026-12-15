@@ -608,6 +608,43 @@ document.getElementById('auClose').addEventListener('click', function(){
   refresh3dPaused();
 });
 
+// ---- Tela cheia de carregamento (estilo Tesla) ----
+function chargingRender(d){
+  if (d.soc != null){
+    document.getElementById('chgPct').textContent = d.soc;
+    document.getElementById('chgFill').style.width = Math.max(0, Math.min(100, d.soc)) + '%';
+  }
+  var main = [];
+  if (d.chargePower) main.push('⚡ ' + d.chargePower + ' kW');
+  main.push((d.chargeType === 1 || (d.chargeType && ('' + d.chargeType).toUpperCase().indexOf('DC') >= 0)) ? 'corrente contínua (DC)' : 'carregando');
+  if (d.chargeRestMin != null){
+    var hh = Math.floor(d.chargeRestMin / 60), mm = d.chargeRestMin % 60;
+    main.push('faltam ' + (hh > 0 ? hh + 'h ' : '') + mm + ' min');
+  }
+  document.getElementById('chgMain').textContent = main.join('  ·  ');
+  var sub = [];
+  if (window._plugStartSoc != null && d.soc != null && d.soc - window._plugStartSoc > 0)
+    sub.push('+' + (d.soc - window._plugStartSoc) + '% desde que conectou');
+  if (window._plugStartRange != null && d.rangeKm != null && d.rangeKm - window._plugStartRange > 0)
+    sub.push('+' + (d.rangeKm - window._plugStartRange) + ' km');
+  if (d.rangeKm != null) sub.push('autonomia ' + d.rangeKm + ' km');
+  document.getElementById('chgSub').textContent = sub.join('  ·  ');
+}
+function showCharging(d){
+  if (document.getElementById('charging').classList.contains('on')){ chargingRender(d); return; }
+  chargingRender(d);
+  document.getElementById('charging').classList.add('on');
+  if (window.Car3D && Car3D.setPaused) Car3D.setPaused(true);
+}
+function hideCharging(){
+  document.getElementById('charging').classList.remove('on');
+  refresh3dPaused();
+}
+document.getElementById('chgClose').addEventListener('click', function(){
+  window._chargeDismissed = true;
+  hideCharging();
+});
+
 function updateDestBanner(){
   var b = document.getElementById('destBanner');
   var dest = window._dest, g = window._gps;
@@ -861,8 +898,14 @@ window.updateCar = function(d){
     wt.className = 'wtile' + (d.tyre === 0 ? '' : ' warn');
   } else { wTyre.textContent = '--'; wt.className = 'wtile'; }
 
-  // carga — som ao conectar
-  if (d.plugged && !window._wasPlugged && window.Snd) window.Snd.charge();
+  // carga — som ao conectar + captura da linha-base
+  if (d.plugged && !window._wasPlugged){
+    if (window.Snd) window.Snd.charge();
+    window._plugStartSoc = d.soc != null ? d.soc : null;
+    window._plugStartRange = d.rangeKm != null ? d.rangeKm : null;
+    window._chargeDismissed = false;
+  }
+  if (!d.plugged){ window._plugStartSoc = null; window._chargeDismissed = false; }
   window._wasPlugged = !!d.plugged;
   var card = document.getElementById('chargecard');
   document.getElementById('batt').classList.toggle('charging', !!d.plugged);
@@ -877,7 +920,13 @@ window.updateCar = function(d){
       parts.push('faltam ' + (hh > 0 ? hh + 'h ' : '') + mm + ' min');
     }
     document.getElementById('cdetail').textContent = parts.length ? parts.join(' · ') : 'tomada conectada';
-  } else { card.classList.remove('on'); }
+    // tela cheia de carregamento aparece ao conectar parado (estilo Tesla)
+    if (mode !== 'drive' && !window._chargeDismissed) showCharging(d);
+    else if (document.getElementById('charging').classList.contains('on')) chargingRender(d);
+  } else {
+    card.classList.remove('on');
+    if (document.getElementById('charging').classList.contains('on')) hideCharging();
+  }
 
   // portas
   setDoor('dFL', d.lockFL); setDoor('dFR', d.lockFR);
