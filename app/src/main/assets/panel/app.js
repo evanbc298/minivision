@@ -59,9 +59,11 @@ window.alertBanner = function(text, level){
   }
 };
 
-// inicia o carro 3D (se o WebGL funcionar; senão fica o desenho 2D)
+// inicia o carro 3D (qualidade: 0 fiel, 1 leve, 2 simples/2D)
+var carQuality = 0;
+try { carQuality = window.MiniVision ? window.MiniVision.getInt('carModel', 0) : 0; } catch(e){ carQuality = 0; }
 var has3d = false;
-try { has3d = window.Car3D && window.Car3D.init(document.getElementById('car3d')); } catch(e){ has3d = false; }
+try { has3d = window.Car3D && window.Car3D.init(document.getElementById('car3d'), carQuality); } catch(e){ has3d = false; }
 if (has3d){ document.body.classList.add('car3d-on'); }
 window.addEventListener('resize', function(){ if (has3d) window.Car3D.resize(); });
 
@@ -151,6 +153,7 @@ window.updateCar = function(d){
   else if (d.turnLight === 2) steer = 0.4;
   document.documentElement.style.setProperty('--steer', steer.toFixed(2));
   if (has3d){ window.Car3D.setSteer(steer); window.Car3D.setSpeed(sp); }
+  if (window.mapSetSpeed) window.mapSetSpeed(sp);
 
   // marcha
   var gd = document.getElementById('gearsP').children;

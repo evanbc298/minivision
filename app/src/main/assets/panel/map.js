@@ -38,6 +38,13 @@ window.mapShow = function(){
   if (mvMap) setTimeout(function(){ mvMap.invalidateSize(); }, 60);
 };
 
+// zoom automático: mais fechado parado, mais aberto em velocidade
+window.mapSetSpeed = function(kmh){
+  if (!mvMap) return;
+  var z = kmh >= 80 ? 15 : (kmh >= 40 ? 16 : 17);
+  if (mvMap.getZoom() !== z) mvMap.setZoom(z);
+};
+
 // chamado pelo app (Java) com a posição do GPS
 window.updateGps = function(lat, lon, heading){
   if (!mvMap || lat == null || lon == null) return;

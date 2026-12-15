@@ -85,6 +85,23 @@ steps.forEach(function(o){
   row.appendChild(box); list.appendChild(row);
 });
 
+// Seletor: modelo do carro (qualidade/desempenho)
+var cm = gi('carModel', 0);
+var cmRow = document.createElement('div'); cmRow.className = 'row';
+cmRow.innerHTML = '<div class="lab"><b>Modelo do carro</b><small>Fiel é mais bonito; Leve/Simples se a central engasgar</small></div>';
+var seg = document.createElement('div'); seg.className = 'step'; seg.style.gap = '8px';
+['Fiel', 'Leve', 'Simples'].forEach(function(nm, idx){
+  var btn = document.createElement('button'); btn.textContent = nm;
+  btn.style.width = 'auto'; btn.style.padding = '0 14px'; btn.style.fontSize = '14px';
+  if (cm === idx){ btn.style.background = 'var(--accent)'; }
+  btn.onclick = function(){
+    si('carModel', idx);
+    Array.prototype.forEach.call(seg.children, function(b, i){ b.style.background = i === idx ? 'var(--accent)' : '#222833'; });
+  };
+  seg.appendChild(btn);
+});
+cmRow.appendChild(seg); list.appendChild(cmRow);
+
 // Botão: definir casa com o local atual
 var homeRow = document.createElement('div'); homeRow.className='row';
 var has=false; try{ has=P.hasHome(); }catch(e){}

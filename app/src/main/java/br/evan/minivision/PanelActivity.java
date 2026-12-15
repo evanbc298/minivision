@@ -329,6 +329,11 @@ public class PanelActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
+        public int getInt(String key, int def) {
+            return prefs.getInt(key, def);
+        }
+
+        @android.webkit.JavascriptInterface
         public void mediaToggle() { ui.post(() -> mediaControl("toggle")); }
 
         @android.webkit.JavascriptInterface

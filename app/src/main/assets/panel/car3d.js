@@ -125,7 +125,11 @@ window.Car3D = (function(){
   }
   var fallback = null;
 
-  function init(canvas){
+  // quality: 0 = fiel (.glb), 1 = leve (estilizado 3D), 2 = simples (sem 3D -> 2D)
+  var quality = 0;
+  function init(canvas, q){
+    quality = q || 0;
+    if (quality === 2) return false;      // usuário pediu o 2D
     if (!THREE || !canvas) return false;
     try {
       renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
@@ -173,7 +177,7 @@ window.Car3D = (function(){
     fallback = buildCar();
     carGroup.add(fallback);
     scene.add(carGroup);
-    loadGlb(carGroup);
+    if (quality === 0) loadGlb(carGroup);   // só carrega o modelo fiel no modo "fiel"
     ok = true;
     animate();
     return true;
