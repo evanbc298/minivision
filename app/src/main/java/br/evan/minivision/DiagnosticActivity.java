@@ -2,6 +2,7 @@ package br.evan.minivision;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -28,6 +29,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.provider.MediaStore;
 import android.util.Size;
 import android.view.Gravity;
 import android.view.Surface;
@@ -76,6 +78,18 @@ public class DiagnosticActivity extends Activity {
 
     private static final int REQ_PERMS = 10;
     private static final int REQ_SAVE = 20;
+    private static final int REQ_BYD = 30;
+
+    /** Grupos de permissões da BYD que o sistema deixa o usuário liberar (as "_COMMON"). */
+    private static final String[] BYD_GROUPS = {
+            "AC", "ADAS", "AUDIO", "AUX", "BIGDATA", "BLUETOOTH", "BODYWORK", "CHARGING", "COLLISION",
+            "DOOR_LOCK", "DTC", "ENERGY", "ENGINE", "FUNCNOTICE", "GB", "GEARBOX", "INSTRUMENT", "LIGHT",
+            "LOCATION", "MOTOR", "MQTT", "MULTIMEDIA", "OTA", "PANORAMA", "PHONE", "PM2P5", "POWER", "QCFS",
+            "RADAR", "RADIO", "REAR_VIEW_MIRROR", "REMINDER", "RESCUE", "RSE", "SAFETY_BELT", "SENSOR",
+            "SETTING", "SPEED", "STATISTIC", "TIME", "TYRE", "VEHICLE_STATE", "WIPER"};
+
+    /** Resumo de cada "aparelho" do carro: quantas leituras deram certo. */
+    private final List<String> summary = new ArrayList<>();
     private static final int MAX_METHODS = 40;
 
     private final StringBuilder report = new StringBuilder();
@@ -117,10 +131,11 @@ public class DiagnosticActivity extends Activity {
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setPadding(0, dp(8), 0, dp(8));
         left.addView(actions);
-        actions.addView(button("Rodar diagnóstico", true, v -> runAll()));
+        actions.addView(button("1. Liberar dados do carro", false, v -> requestBydPermissions()));
+        actions.addView(button("2. Rodar diagnóstico", true, v -> runAll()));
         actions.addView(button("Salvar relatório", false, v -> askWhereToSave()));
 
-        statusView = text("Toque em \"Rodar diagnóstico\". Este app só lê informações.", 14, ACCENT, false);
+        statusView = text("Toque em 1 e permita tudo. Depois toque em 2. Este app só lê informações.", 14, ACCENT, false);
         left.addView(statusView);
 
         ScrollView scroll = new ScrollView(this);
@@ -214,6 +229,12 @@ public class DiagnosticActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
+        if (code == REQ_BYD) {
+            int ok = 0;
+            for (int r : results) if (r == PackageManager.PERMISSION_GRANTED) ok++;
+            statusView.setText("Liberadas " + ok + " de " + results.length + ". Agora toque em 2.");
+            return;
+        }
         startGps();
     }
 
@@ -223,6 +244,7 @@ public class DiagnosticActivity extends Activity {
         statusView.setText("Rodando… pode levar alguns segundos.");
         cameraButtons.removeAllViews();
         report.setLength(0);
+        summary.clear();
         new Thread(() -> {
             line("MINI VISION · Diagnóstico do Dolphin Mini");
             line("Data: " + new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(new Date()));
@@ -235,9 +257,11 @@ public class DiagnosticActivity extends Activity {
             safe(this::testFrameworkClasses);
             line("");
             line("Fim do diagnóstico. Velocidade pelo GPS: veja à direita.");
+            putSummaryOnTop();
+            final String saved = saveToDownloads();
             runOnUiThread(() -> {
                 reportView.setText(report.toString());
-                statusView.setText("Pronto. Toque em \"Salvar relatório\" ou tire fotos desta tela.");
+                statusView.setText("Pronto. " + saved);
             });
         }).start();
     }
@@ -472,6 +496,10 @@ public class DiagnosticActivity extends Activity {
                 line("getInstance(Context): " + shortError(t));
             }
             int listed = 0;
+            int ok = 0;
+            int denied = 0;
+            int failed = 0;
+            List<String> samples = new ArrayList<>();
             Method[] methods = c.getDeclaredMethods();
             Arrays.sort(methods, (a, b) -> a.getName().compareTo(b.getName()));
             for (Method m : methods) {
@@ -492,14 +520,86 @@ public class DiagnosticActivity extends Activity {
                     try {
                         Object v = m.invoke(Modifier.isStatic(m.getModifiers()) ? null : instance);
                         value = " = " + valueToString(v);
+                        ok++;
+                        if (samples.size() < 3) samples.add(m.getName() + "=" + valueToString(v));
                     } catch (Throwable t) {
                         value = " (erro: " + shortError(t) + ")";
+                        Throwable cause = t.getCause() != null ? t.getCause() : t;
+                        if (cause instanceof SecurityException) denied++;
+                        else failed++;
                     }
                 }
                 line("  " + sig + value);
             }
+            String simple = cls.substring(cls.lastIndexOf('.') + 1);
+            summary.add(String.format(Locale.ROOT, "%-34s %s  leu:%d  negado:%d  erro:%d  %s",
+                    simple, instance != null ? "abriu" : "NÃO abriu", ok, denied, failed,
+                    samples.isEmpty() ? "" : samples.toString()));
         } catch (Throwable t) {
             line("Não abriu: " + shortError(t));
+            summary.add(cls.substring(cls.lastIndexOf('.') + 1) + "  NÃO carregou: " + shortError(t));
+        }
+    }
+
+    /** Coloca no começo do relatório um resumo curto, bom para foto ou vídeo. */
+    private synchronized void putSummaryOnTop() {
+        StringBuilder top = new StringBuilder();
+        top.append("=== RESUMO ===\n");
+        int granted = 0, total = 0;
+        for (String g : BYD_GROUPS) {
+            String perm = "android.permission.BYDAUTO_" + g + "_COMMON";
+            if (!permissionExists(perm)) continue;
+            total++;
+            if (checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) granted++;
+        }
+        top.append("Permissões da BYD liberadas para o app: ").append(granted).append(" de ").append(total).append('\n');
+        top.append("Aparelhos do carro encontrados: ").append(summary.size()).append('\n');
+        for (String s : summary) top.append("· ").append(s).append('\n');
+        top.append('\n');
+        report.insert(0, top);
+    }
+
+    private boolean permissionExists(String perm) {
+        try {
+            getPackageManager().getPermissionInfo(perm, 0);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Pede ao motorista as permissões da BYD que o sistema deixa liberar. */
+    private void requestBydPermissions() {
+        List<String> need = new ArrayList<>();
+        for (String g : BYD_GROUPS) {
+            String perm = "android.permission.BYDAUTO_" + g + "_COMMON";
+            if (!permissionExists(perm)) continue;
+            if (checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) need.add(perm);
+        }
+        if (need.isEmpty()) {
+            statusView.setText("As permissões da BYD já estão liberadas. Toque em 2.");
+            return;
+        }
+        statusView.setText("Vão aparecer " + need.size() + " pedidos de permissão. Toque em Permitir em todos.");
+        requestPermissions(need.toArray(new String[0]), REQ_BYD);
+    }
+
+    /** Salva uma cópia em Downloads, onde o ATV Tools e o pendrive conseguem achar. */
+    private String saveToDownloads() {
+        try {
+            ContentValues cv = new ContentValues();
+            String name = "minivision-diagnostico-"
+                    + new SimpleDateFormat("ddMM-HHmm", Locale.ROOT).format(new Date()) + ".txt";
+            cv.put(MediaStore.Downloads.DISPLAY_NAME, name);
+            cv.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
+            Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+            if (uri == null) return "Toque em \"Salvar relatório\" ou tire fotos desta tela.";
+            try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                out.write(report.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            return "Cópia salva em Downloads como " + name + ".";
+        } catch (Throwable t) {
+            return "Toque em \"Salvar relatório\" ou tire fotos desta tela.";
         }
     }
 
