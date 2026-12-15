@@ -40,6 +40,8 @@ public class PanelActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean running = false;
     private boolean pageReady = false;
+    private volatile Double lastLat, lastLon;
+    private boolean welcomed = false;
 
     @Override
     @SuppressWarnings("SetJavaScriptEnabled")
@@ -68,6 +70,7 @@ public class PanelActivity extends Activity {
             if (status == TextToSpeech.SUCCESS) {
                 int r = tts.setLanguage(new Locale("pt", "BR"));
                 ttsReady = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED;
+                maybeWelcome();
             }
         });
 
@@ -104,6 +107,10 @@ public class PanelActivity extends Activity {
                 public void onLocationChanged(Location loc) {
                     final double lat = loc.getLatitude(), lon = loc.getLongitude();
                     final float bearing = loc.hasBearing() ? loc.getBearing() : 0f;
+                    lastLat = lat;
+                    lastLon = lon;
+                    prefs.edit().putInt("lastLat", (int) Math.round(lat * 1e6))
+                            .putInt("lastLon", (int) Math.round(lon * 1e6)).apply();
                     if (pageReady) {
                         web.evaluateJavascript("window.updateGps && window.updateGps("
                                 + lat + "," + lon + "," + bearing + ");", null);
@@ -139,6 +146,10 @@ public class PanelActivity extends Activity {
         if (!running) return;
         bg.post(() -> {
             final Map<String, Object> data = reader.readMap();
+            if (lastLat != null && lastLon != null) {
+                data.put("lat", lastLat);
+                data.put("lon", lastLon);
+            }
             final String json = CarReader.toJson(data);
             final List<AutomationEngine.Alert> alerts = engine.evaluate(data);
             ui.post(() -> {
@@ -151,6 +162,15 @@ public class PanelActivity extends Activity {
                 if (running) ui.postDelayed(PanelActivity.this::tick, 700);
             });
         });
+    }
+
+    private void maybeWelcome() {
+        if (welcomed || !ttsReady) return;
+        welcomed = true;
+        if (!prefs.getBoolean("welcome", true) || !prefs.getBoolean("voice", true)) return;
+        int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        String g = h >= 5 && h < 12 ? "Bom dia" : (h >= 12 && h < 18 ? "Boa tarde" : "Boa noite");
+        tts.speak(g + ", Evan. Bem-vindo ao Mini Vision.", TextToSpeech.QUEUE_ADD, null, "welcome");
     }
 
     private void showAlert(AutomationEngine.Alert a) {

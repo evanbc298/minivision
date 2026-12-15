@@ -46,14 +46,20 @@ function si(k,v){ try{ P.setInt(k,v); }catch(e){} }
 
 var toggles = [
   {k:'voice',       def:true,  t:'Avisos falados',     s:'Fala os alertas em voz (português)'},
+  {k:'welcome',     def:true,  t:'Boas-vindas',        s:'Saúda ao abrir o MINI VISION'},
   {k:'warnBelt',    def:true,  t:'Cinto de segurança', s:'Avisa se o cinto está solto andando'},
   {k:'warnDoor',    def:true,  t:'Portas abertas',     s:'Avisa porta aberta ao andar ou engatar'},
   {k:'warnBattery', def:true,  t:'Bateria baixa',      s:'Avisa ao chegar no limite escolhido'},
-  {k:'warnWetRoad', def:true,  t:'Pista molhada',      s:'Limpador ligado acima da velocidade'}
+  {k:'warnWetRoad', def:true,  t:'Pista molhada',      s:'Limpador ligado acima da velocidade'},
+  {k:'warnSpeed',   def:false, t:'Aviso de velocidade',s:'Avisa acima do limite escolhido'},
+  {k:'homeArrive',  def:true,  t:'Chegada em casa',    s:'Saúda ao chegar em casa'},
+  {k:'remindCharge',def:true,  t:'Lembrete de carregar',s:'Em casa, com bateria baixa, lembra da tomada'}
 ];
 var steps = [
-  {k:'batteryLow', def:30, min:10, max:50, st:5, t:'Avisar bateria em', un:'%'},
-  {k:'wetSpeed',   def:60, min:40, max:100, st:5, t:'Pista molhada acima de', un:' km/h'}
+  {k:'batteryLow',       def:30,  min:10, max:50,  st:5, t:'Avisar bateria em', un:'%'},
+  {k:'wetSpeed',         def:60,  min:40, max:100, st:5, t:'Pista molhada acima de', un:' km/h'},
+  {k:'speedLimit',       def:110, min:60, max:140, st:5, t:'Limite de velocidade', un:' km/h'},
+  {k:'chargeRemindBelow',def:40,  min:20, max:80,  st:5, t:'Lembrar de carregar abaixo de', un:'%'}
 ];
 
 var list = document.getElementById('list');
@@ -77,6 +83,21 @@ steps.forEach(function(o){
   box.appendChild(minus); box.appendChild(span); box.appendChild(plus);
   row.appendChild(box); list.appendChild(row);
 });
+
+// Botão: definir casa com o local atual
+var homeRow = document.createElement('div'); homeRow.className='row';
+var has=false; try{ has=P.hasHome(); }catch(e){}
+homeRow.innerHTML = '<div class="lab"><b>Local de casa</b><small id="homeS">'
+  + (has?'Casa já definida. Toque para atualizar.':'Defina para os avisos de chegada em casa.')+'</small></div>';
+var hb=document.createElement('button'); hb.className='back'; hb.style.border='1px solid var(--accent)'; hb.style.color='#fff';
+hb.textContent='Definir casa aqui';
+hb.onclick=function(){
+  var ok=false; try{ ok=P.setHome(); }catch(e){}
+  document.getElementById('homeS').textContent = ok
+    ? 'Casa definida com o local atual.'
+    : 'Sem sinal de GPS ainda. Tente com o carro ao ar livre.';
+};
+homeRow.appendChild(hb); list.appendChild(homeRow);
 
 document.getElementById('back').onclick=function(){ try{ P.close(); }catch(e){} };
 </script>

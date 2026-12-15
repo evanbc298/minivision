@@ -31,8 +31,10 @@ public final class AutomationEngine {
     private final SharedPreferences prefs;
 
     // Travas por regra (true = já avisou, aguardando a condição sumir).
-    private boolean armedBelt, armedDoor, armedWet;
+    private boolean armedBelt, armedDoor, armedWet, armedSpeed;
     private int lastBatteryStep = 100;   // último degrau de bateria avisado
+    private boolean wasHome = false;     // estava dentro do raio de casa
+    private boolean homeDone = false;    // já tratou esta chegada em casa
 
     public AutomationEngine(SharedPreferences prefs) {
         this.prefs = prefs;
@@ -118,7 +120,72 @@ public final class AutomationEngine {
             }
         }
 
+        // --- Acima da velocidade escolhida ---
+        if (on("warnSpeed", false)) {
+            int limit = intPref("speedLimit", 110);
+            boolean over = speed > limit;
+            if (over && !armedSpeed) {
+                out.add(new Alert("Acima de " + limit + " km/h",
+                        "Você está acima de " + limit + " quilômetros por hora", "warn"));
+                armedSpeed = true;
+            } else if (speed < limit - 5) {
+                armedSpeed = false;
+            }
+        }
+
+        // --- Chegada em casa e lembrete de carregar ---
+        evaluateHome(d, out);
+
         return out;
+    }
+
+    private void evaluateHome(Map<String, Object> d, List<Alert> out) {
+        if (!(d.get("lat") instanceof Number) || !(d.get("lon") instanceof Number)) return;
+        int hLatI = prefs.getInt("homeLat", 0), hLonI = prefs.getInt("homeLon", 0);
+        if (hLatI == 0 && hLonI == 0) return;   // casa não definida
+
+        double lat = ((Number) d.get("lat")).doubleValue();
+        double lon = ((Number) d.get("lon")).doubleValue();
+        double hLat = hLatI / 1e6, hLon = hLonI / 1e6;
+        int radius = intPref("homeRadius", 120);
+        double dist = distanceMeters(lat, lon, hLat, hLon);
+        boolean home = dist <= radius;
+
+        // Saiu de casa: rearma para a próxima chegada.
+        if (!home && dist > radius + 60) {
+            wasHome = false;
+            homeDone = false;
+        }
+
+        int speed = i(d, "speed", 0);
+        boolean parked = speed <= 3 && !b(d, "reverse");
+
+        // Chegou agora (entrou no raio e parou) e ainda não tratou.
+        if (home && parked && !homeDone) {
+            homeDone = true;
+            wasHome = true;
+            if (on("homeArrive", true)) {
+                out.add(new Alert("Bem-vindo em casa", "Bem-vindo em casa, Evan", "info"));
+            }
+            if (on("remindCharge", true) && !b(d, "plugged") && d.get("soc") instanceof Number) {
+                int soc = i(d, "soc", 100);
+                if (soc <= intPref("chargeRemindBelow", 40)) {
+                    out.add(new Alert("Lembre de carregar (" + soc + "%)",
+                            "Bateria em " + soc + " por cento. Lembre de colocar na tomada.", "warn"));
+                }
+            }
+        }
+    }
+
+    /** Distância aproximada em metros entre dois pontos (Haversine). */
+    private static double distanceMeters(double lat1, double lon1, double lat2, double lon2) {
+        double R = 6371000;
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLon = Math.toRadians(lon2 - lon1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+                * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
     private static int openDoors(Map<String, Object> d) {

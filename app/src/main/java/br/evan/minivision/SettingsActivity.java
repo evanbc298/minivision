@@ -59,6 +59,19 @@ public class SettingsActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
+        public boolean setHome() {
+            int lat = prefs.getInt("lastLat", 0), lon = prefs.getInt("lastLon", 0);
+            if (lat == 0 && lon == 0) return false;
+            prefs.edit().putInt("homeLat", lat).putInt("homeLon", lon).apply();
+            return true;
+        }
+
+        @android.webkit.JavascriptInterface
+        public boolean hasHome() {
+            return prefs.getInt("homeLat", 0) != 0 || prefs.getInt("homeLon", 0) != 0;
+        }
+
+        @android.webkit.JavascriptInterface
         public void close() {
             finish();
         }

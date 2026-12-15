@@ -128,6 +128,9 @@ window.updateCar = function(d){
   else if (d.acSet != null) ac.textContent = d.acSet + '°';
   else if (d.acOn === 1) ac.textContent = 'on';
   else ac.textContent = '--';
+  var fan = document.getElementById('wFan');
+  if (d.fan != null && d.fan >= 0) fan.textContent = d.fan === 0 ? 'off' : ('●'.repeat(Math.min(d.fan, 7)));
+  else fan.textContent = '--';
   var wt = document.getElementById('wTyre').parentNode;
   if (d.tyre != null){
     document.getElementById('wTyre').textContent = d.tyre === 0 ? 'ok' : '!';
