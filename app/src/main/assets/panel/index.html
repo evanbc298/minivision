@@ -8,6 +8,7 @@
 </head>
 <body>
 <div id="app">
+  <div class="ambient"></div>
 
   <header class="topbar">
     <div class="brand">MINI<span>VISION</span></div>
@@ -33,50 +34,105 @@
 
     <!-- Centro: o Mini -->
     <section class="car">
-      <svg id="carsvg" viewBox="0 0 320 520" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#2b3340"/>
-            <stop offset="1" stop-color="#1b2029"/>
-          </linearGradient>
-          <radialGradient id="head" cx="0.5" cy="0.2" r="0.8">
-            <stop offset="0" stop-color="#fff4d6"/>
-            <stop offset="1" stop-color="#fff4d6" stop-opacity="0"/>
-          </radialGradient>
-        </defs>
-        <!-- corpo -->
-        <rect x="70" y="58" width="180" height="404" rx="70" fill="url(#body)" stroke="#3a4453" stroke-width="2"/>
-        <!-- teto / vidros -->
-        <rect x="92" y="150" width="136" height="220" rx="42" fill="#11151b" stroke="#39434f" stroke-width="1.5"/>
-        <rect x="96" y="96" width="128" height="52" rx="26" fill="#0d1116" stroke="#39434f" stroke-width="1"/>
-        <rect x="96" y="372" width="128" height="48" rx="24" fill="#0d1116" stroke="#39434f" stroke-width="1"/>
-        <!-- portas (brilham quando destrancadas) -->
-        <path id="dFL" class="door" d="M70 150 q0 -40 22 -52 l0 100 q-22 0 -22 -20 z"/>
-        <path id="dFR" class="door" d="M250 150 q0 -40 -22 -52 l0 100 q22 0 22 -20 z"/>
-        <path id="dRL" class="door" d="M70 370 q0 40 22 52 l0 -100 q-22 0 -22 20 z"/>
-        <path id="dRR" class="door" d="M250 370 q0 40 -22 52 l0 -100 q22 0 22 20 z"/>
-        <!-- faróis -->
-        <rect id="beamL" class="beam" x="96" y="60" width="38" height="12" rx="6"/>
-        <rect id="beamR" class="beam" x="186" y="60" width="38" height="12" rx="6"/>
-        <!-- setas -->
-        <circle id="turnL" class="turn" cx="88" cy="70" r="7"/>
-        <circle id="turnR" class="turn" cx="232" cy="70" r="7"/>
-        <!-- rodas -->
-        <rect class="wheel" x="60" y="150" width="10" height="54" rx="5"/>
-        <rect class="wheel" x="250" y="150" width="10" height="54" rx="5"/>
-        <rect class="wheel" x="60" y="316" width="10" height="54" rx="5"/>
-        <rect class="wheel" x="250" y="316" width="10" height="54" rx="5"/>
-      </svg>
+      <div class="carwrap">
+        <div class="chargeglow" id="chargeglow"></div>
+        <svg id="carsvg" viewBox="0 0 340 560" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#e9edf3"/>
+              <stop offset="0.14" stop-color="#cdd4de"/>
+              <stop offset="0.5" stop-color="#9aa4b2"/>
+              <stop offset="0.86" stop-color="#c3cad5"/>
+              <stop offset="1" stop-color="#e3e8ef"/>
+            </linearGradient>
+            <linearGradient id="bodyShade" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#000" stop-opacity="0.32"/>
+              <stop offset="0.18" stop-color="#000" stop-opacity="0"/>
+              <stop offset="0.82" stop-color="#000" stop-opacity="0"/>
+              <stop offset="1" stop-color="#000" stop-opacity="0.32"/>
+            </linearGradient>
+            <linearGradient id="glass" x1="0" y1="0" x2="0.4" y2="1">
+              <stop offset="0" stop-color="#2a3442"/>
+              <stop offset="0.5" stop-color="#151b24"/>
+              <stop offset="1" stop-color="#0c1016"/>
+            </linearGradient>
+            <linearGradient id="glassRefl" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#8fb3e0" stop-opacity="0.35"/>
+              <stop offset="0.4" stop-color="#8fb3e0" stop-opacity="0"/>
+            </linearGradient>
+            <radialGradient id="shadow" cx="0.5" cy="0.5" r="0.5">
+              <stop offset="0" stop-color="#000" stop-opacity="0.55"/>
+              <stop offset="1" stop-color="#000" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+
+          <!-- sombra no chão -->
+          <ellipse cx="170" cy="290" rx="130" ry="250" fill="url(#shadow)"/>
+
+          <!-- rodas -->
+          <g fill="#0a0d12">
+            <rect x="66" y="150" width="16" height="66" rx="8"/>
+            <rect x="258" y="150" width="16" height="66" rx="8"/>
+            <rect x="66" y="356" width="16" height="66" rx="8"/>
+            <rect x="258" y="356" width="16" height="66" rx="8"/>
+          </g>
+
+          <!-- corpo -->
+          <rect x="74" y="48" width="192" height="468" rx="78" fill="url(#body)"/>
+          <rect x="74" y="48" width="192" height="468" rx="78" fill="url(#bodyShade)"/>
+          <!-- brilho especular -->
+          <path d="M120 70 q50 -14 100 0 q-50 -8 -100 0 z" fill="#fff" opacity="0.5"/>
+          <ellipse cx="135" cy="250" rx="10" ry="150" fill="#fff" opacity="0.12"/>
+
+          <!-- capô: linha -->
+          <path d="M96 118 q74 -22 148 0" fill="none" stroke="#000" stroke-opacity="0.18" stroke-width="2"/>
+          <!-- para-choque traseiro -->
+          <path d="M92 470 q78 20 156 0" fill="none" stroke="#000" stroke-opacity="0.16" stroke-width="2"/>
+
+          <!-- vidros -->
+          <path d="M104 118 q66 -20 132 0 l-12 40 q-54 -14 -108 0 z" fill="url(#glass)"/>
+          <rect x="100" y="166" width="140" height="196" rx="30" fill="url(#glass)"/>
+          <rect x="100" y="166" width="140" height="196" rx="30" fill="url(#glassRefl)"/>
+          <path d="M108 420 q62 16 124 0 l-14 -44 q-48 12 -96 0 z" fill="url(#glass)"/>
+          <!-- teto divisória -->
+          <rect x="100" y="256" width="140" height="3" fill="#000" opacity="0.25"/>
+
+          <!-- retrovisores -->
+          <path id="mirL" d="M74 196 q-18 2 -20 14 q0 8 20 6 z" fill="url(#body)" stroke="#000" stroke-opacity="0.2"/>
+          <path id="mirR" d="M266 196 q18 2 20 14 q0 8 -20 6 z" fill="url(#body)" stroke="#000" stroke-opacity="0.2"/>
+
+          <!-- vincos das portas -->
+          <line x1="74" y1="258" x2="100" y2="258" stroke="#000" stroke-opacity="0.18" stroke-width="2"/>
+          <line x1="240" y1="258" x2="266" y2="258" stroke="#000" stroke-opacity="0.18" stroke-width="2"/>
+
+          <!-- portas (brilham quando destrancadas/abertas) -->
+          <path id="dFL" class="door" d="M74 176 q-2 -34 22 -52 l0 78 q-20 2 -22 -26 z"/>
+          <path id="dFR" class="door" d="M266 176 q2 -34 -22 -52 l0 78 q20 2 22 -26 z"/>
+          <path id="dRL" class="door" d="M74 350 q-2 34 22 52 l0 -78 q-20 -2 -22 26 z"/>
+          <path id="dRR" class="door" d="M266 350 q2 34 -22 52 l0 -78 q20 -2 22 26 z"/>
+
+          <!-- faróis -->
+          <path id="beamL" class="beam" d="M100 60 q20 -8 36 -2 l-4 16 q-16 -4 -30 2 z"/>
+          <path id="beamR" class="beam" d="M240 60 q-20 -8 -36 -2 l4 16 q16 -4 30 2 z"/>
+          <!-- lanternas traseiras -->
+          <rect x="98" y="496" width="144" height="7" rx="3.5" fill="#3a1414"/>
+          <rect id="tailL" x="98" y="496" width="60" height="7" rx="3.5" class="tail"/>
+          <rect id="tailR" x="182" y="496" width="60" height="7" rx="3.5" class="tail"/>
+
+          <!-- setas -->
+          <circle id="turnL" class="turn" cx="86" cy="150" r="7"/>
+          <circle id="turnR" class="turn" cx="254" cy="150" r="7"/>
+        </svg>
+      </div>
       <div class="carhint" id="carhint"></div>
     </section>
 
     <!-- Direita: bateria / carga -->
     <section class="right">
-      <div class="batt">
-        <svg viewBox="0 0 160 160">
-          <circle class="track" cx="80" cy="80" r="68"/>
-          <circle id="battarc" class="arc" cx="80" cy="80" r="68"
-                  transform="rotate(-90 80 80)"/>
+      <div class="batt" id="batt">
+        <svg viewBox="0 0 180 180">
+          <circle class="track" cx="90" cy="90" r="76"/>
+          <circle id="battarc" class="arc" cx="90" cy="90" r="76" transform="rotate(-90 90 90)"/>
         </svg>
         <div class="batttext">
           <span id="soc">--</span><small>%</small>
