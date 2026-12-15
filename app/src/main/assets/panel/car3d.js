@@ -35,43 +35,63 @@ window.Car3D = (function(){
   function buildCar(){
     var g = new THREE.Group();
 
-    var paint = new THREE.MeshStandardMaterial({ color: 0xdfe4ea, metalness: 0.55, roughness: 0.38 });
-    var glass = new THREE.MeshStandardMaterial({ color: 0x0e1218, metalness: 0.4, roughness: 0.12 });
-    var trim  = new THREE.MeshStandardMaterial({ color: 0x1a1f26, metalness: 0.5, roughness: 0.5 });
+    // Proporções de hatch pequeno estilo Dolphin Mini: curto, teto alto, rodas grandes.
+    var paint = new THREE.MeshStandardMaterial({ color: 0xeef1f4, metalness: 0.5, roughness: 0.4 });
+    var roofMat = new THREE.MeshStandardMaterial({ color: 0x14171c, metalness: 0.5, roughness: 0.4 });
+    var glass = new THREE.MeshStandardMaterial({ color: 0x121821, metalness: 0.35, roughness: 0.1 });
+    var dark  = new THREE.MeshStandardMaterial({ color: 0x0f1319, metalness: 0.4, roughness: 0.6 });
+
+    var LEN = 3.6, WID = 1.74;
 
     // corpo
-    var body = new THREE.Mesh(extrude(roundedRectShape(1.85, 4.1, 0.55), 0.62, 0.12), paint);
-    body.position.y = 0.55; g.add(body);
+    var body = new THREE.Mesh(extrude(roundedRectShape(WID, LEN, 0.56), 0.64, 0.14), paint);
+    body.position.y = 0.6; g.add(body);
 
-    // cabine / vidros
-    var cabin = new THREE.Mesh(extrude(roundedRectShape(1.5, 2.0, 0.5), 0.46, 0.1), glass);
-    cabin.position.y = 1.0; cabin.position.z = -0.15; g.add(cabin);
+    // faixa inferior escura (saias)
+    var skirt = new THREE.Mesh(extrude(roundedRectShape(WID + 0.02, LEN + 0.02, 0.56), 0.22, 0.06), dark);
+    skirt.position.y = 0.34; g.add(skirt);
 
-    // teto fino
-    var roof = new THREE.Mesh(extrude(roundedRectShape(1.42, 1.3, 0.45), 0.08, 0.06), paint);
-    roof.position.y = 1.24; roof.position.z = -0.2; g.add(roof);
+    // cabine / vidros (grande, bem à frente, cara de city car)
+    var cabin = new THREE.Mesh(extrude(roundedRectShape(1.54, 2.15, 0.52), 0.52, 0.1), glass);
+    cabin.position.y = 1.04; cabin.position.z = 0.05; g.add(cabin);
 
-    // rodas
-    var wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.22, 20);
+    // teto escuro (dois tons)
+    var roof = new THREE.Mesh(extrude(roundedRectShape(1.5, 1.35, 0.46), 0.12, 0.06), roofMat);
+    roof.position.y = 1.3; roof.position.z = -0.1; g.add(roof);
+
+    // capô curtinho na frente
+    var hood = new THREE.Mesh(extrude(roundedRectShape(1.5, 0.7, 0.3), 0.06, 0.04), paint);
+    hood.position.y = 1.0; hood.position.z = 1.35; g.add(hood);
+
+    // rodas grandes (carro pequeno)
+    var wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.24, 22);
     wheelGeo.rotateZ(Math.PI/2);
+    var rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.26, 10);
+    rimGeo.rotateZ(Math.PI/2);
     var wheelMat = new THREE.MeshStandardMaterial({ color: 0x0a0c10, metalness: 0.3, roughness: 0.7 });
-    var wx = 1.0, wz = 1.28;
+    var rimMat = new THREE.MeshStandardMaterial({ color: 0x3a434f, metalness: 0.8, roughness: 0.3 });
+    var wx = 0.94, wz = 1.12;
     [[-wx,wz],[wx,wz],[-wx,-wz],[wx,-wz]].forEach(function(p){
       var w = new THREE.Mesh(wheelGeo, wheelMat);
-      w.position.set(p[0], 0.36, p[1]); g.add(w);
+      w.position.set(p[0], 0.4, p[1]); g.add(w);
+      var r = new THREE.Mesh(rimGeo, rimMat);
+      r.position.set(p[0] + (p[0] > 0 ? 0.01 : -0.01), 0.4, p[1]); g.add(r);
     });
 
     // faróis (frente = +Z) e lanternas (trás = -Z)
-    var headMat = new THREE.MeshStandardMaterial({ color: 0xfff4d6, emissive: 0x000000 });
+    var headMat = new THREE.MeshStandardMaterial({ color: 0xeaf2ff, emissive: 0x000000 });
     var tailMat = new THREE.MeshStandardMaterial({ color: 0x5a1512, emissive: 0x000000 });
-    var lampGeo = new THREE.BoxGeometry(0.5, 0.14, 0.1);
-    [-0.55, 0.55].forEach(function(x){
-      var h = new THREE.Mesh(lampGeo, headMat.clone()); h.position.set(x, 0.62, 2.02); g.add(h); head.push(h);
-      var t = new THREE.Mesh(lampGeo, tailMat.clone()); t.position.set(x, 0.62, -2.02); g.add(t); tail.push(t);
+    var headGeo = new THREE.BoxGeometry(0.42, 0.13, 0.12);
+    [-0.56, 0.56].forEach(function(x){
+      var h = new THREE.Mesh(headGeo, headMat.clone()); h.position.set(x, 0.74, 1.78); g.add(h); head.push(h);
     });
-    // barra traseira
-    var bar = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.08, 0.06), tailMat.clone());
-    bar.position.set(0, 0.62, -2.04); g.add(bar); tail.push(bar);
+    // lanterna em barra (cara traseira do Mini)
+    var tbar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.1), tailMat.clone());
+    tbar.position.set(0, 0.78, -1.79); g.add(tbar); tail.push(tbar);
+    [-0.6, 0.6].forEach(function(x){
+      var t = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.12), tailMat.clone());
+      t.position.set(x, 0.78, -1.79); g.add(t); tail.push(t);
+    });
 
     // brilho embaixo (carga) — anel suave no chão
     var glowMat = new THREE.MeshBasicMaterial({ color: 0x30d158, transparent: true, opacity: 0, side: THREE.DoubleSide });
