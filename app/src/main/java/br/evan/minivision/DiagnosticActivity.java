@@ -169,6 +169,7 @@ public class DiagnosticActivity extends Activity {
         actions.addView(button("Comandos de ar", false, v -> runCommandsOnly()));
         actions.addView(button("Sensores ao vivo", false, v -> toggleSensors()));
         actions.addView(button("Câmeras BYD", false, v -> runCameraProbe()));
+        actions.addView(button("Permissões do app", false, v -> openAppPermissions()));
         actions.addView(button("Salvar relatório", false, v -> askWhereToSave()));
 
         statusView = text("Toque em 1 e permita tudo. Depois toque em 2. Este app só lê informações.", 14, ACCENT, false);
@@ -540,6 +541,19 @@ public class DiagnosticActivity extends Activity {
     private static boolean startsWithAny(String s, String[] prefixes) {
         for (String p : prefixes) if (s.startsWith(p)) return true;
         return false;
+    }
+
+    /** Abre a tela de permissões do app, onde o motorista liga "Câmera" (como no DashArc). */
+    private void openAppPermissions() {
+        try {
+            Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            statusView.setText("Nas permissões do MINI VISION, ligue \"Câmera\" (e as da BYD). Depois volte e teste as câmeras.");
+        } catch (Throwable t) {
+            statusView.setText("Abra manualmente: Ajustes do carro > Apps > MINI VISION > Permissões, e ligue Câmera.");
+        }
     }
 
     /** Descobre as classes *Device da BYD sem ler valores (para a lista de comandos). */
