@@ -6,7 +6,7 @@ window.Car3D = (function(){
   var THREE = window.THREE;
   var ok = false, renderer, scene, camera, carGroup, head = [], tail = [], underglow;
   var steer = 0, steerCur = 0, idle = 0, charging = false;
-  var roadMesh = null, roadTex = null, roadSpeed = 0, driveMode = false;
+  var roadMesh = null, roadTex = null, roadSpeed = 0, driveMode = false, roadGroup = null;
   var hemi = null, keyLight = null, skyDay = null, skyNight = null, lightPool = null;
   var lightsOn = false;
   var sigLeft = null, sigRight = null, signalDir = 0, sigBlink = 0;
@@ -172,15 +172,15 @@ window.Car3D = (function(){
     lightPool = new THREE.Mesh(new THREE.PlaneGeometry(7, 16),
       new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(pc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     lightPool.rotation.x = -Math.PI / 2; lightPool.position.set(0, 0.02, 7); lightPool.visible = false;
-    scene.add(lightPool);
+    roadGroup.add(lightPool);
 
     // faixa que acende ao sinalizar (ponto cego / troca de faixa)
     var sigMat = function(){ return new THREE.MeshBasicMaterial({ color: 0xff9f0a, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false }); };
     // câmera atrás espelha o X: a faixa da esquerda fica em +X e a da direita em -X
     sigLeft = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 60), sigMat());
-    sigLeft.rotation.x = -Math.PI / 2; sigLeft.position.set(3.6, 0.03, 18); scene.add(sigLeft);
+    sigLeft.rotation.x = -Math.PI / 2; sigLeft.position.set(3.6, 0.03, 18); roadGroup.add(sigLeft);
     sigRight = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 60), sigMat());
-    sigRight.rotation.x = -Math.PI / 2; sigRight.position.set(-3.6, 0.03, 18); scene.add(sigRight);
+    sigRight.rotation.x = -Math.PI / 2; sigRight.position.set(-3.6, 0.03, 18); roadGroup.add(sigRight);
 
     // sombra suave (textura radial que some nas bordas, sem retângulo)
     var sc = document.createElement('canvas'); sc.width = sc.height = 128;
@@ -234,7 +234,9 @@ window.Car3D = (function(){
     roadMesh.rotation.x = -Math.PI / 2;
     roadMesh.position.set(0, -0.04, 76);   // estende pra frente (+Z)
     roadMesh.visible = false;
-    scene.add(roadMesh);
+    roadGroup = new THREE.Group();
+    roadGroup.add(roadMesh);
+    scene.add(roadGroup);
   }
 
   function skyTexture(top, bottom){
@@ -304,6 +306,11 @@ window.Car3D = (function(){
     // estrada correndo conforme a velocidade
     if (roadMesh && roadMesh.visible && roadTex){
       roadTex.offset.y -= (0.0016 * roadSpeed + 0.004);
+    }
+    // via faz curva conforme o volante
+    if (roadGroup){
+      var curveTarget = driveMode ? -steerCur * 0.22 : 0;
+      roadGroup.rotation.y += (curveTarget - roadGroup.rotation.y) * 0.05;
     }
     // faixa da seta piscando
     sigBlink += 0.12;
