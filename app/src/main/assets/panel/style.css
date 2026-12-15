@@ -191,6 +191,18 @@ body[data-mode="drive"] .dock .chips{opacity:0}
   padding:8px 16px;border-radius:20px}
 .diag:active{background:#141821}
 
+/* computador de viagem */
+.tripcard{position:fixed;inset:0;z-index:12;background:rgba(5,7,10,.82);display:none;
+  flex-direction:column;align-items:center;justify-content:center;gap:24px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.tripcard.on{display:flex}
+.tripcard h3{font-size:22px;font-weight:700;letter-spacing:.5px}
+.tripgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.tripgrid div{background:var(--card);border:1px solid var(--line);border-radius:18px;
+  padding:20px 34px;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:200px}
+.tripgrid small{font-size:13px;color:var(--muted)}
+.tripgrid b{font-size:30px;font-weight:300}
+.tripbtns{display:flex;gap:12px}
+
 /* escuta de voz */
 .voice{position:fixed;inset:0;z-index:13;background:rgba(5,7,10,.8);display:none;
   flex-direction:column;align-items:center;justify-content:center;gap:22px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}

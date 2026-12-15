@@ -18,6 +18,15 @@ document.getElementById('btnSettings').addEventListener('click', function(){
   if (window.MiniVision && window.MiniVision.openSettings) window.MiniVision.openSettings();
 });
 
+// viagem
+document.getElementById('btnTrip').addEventListener('click', function(){
+  tripRender(); document.getElementById('tripcard').classList.add('on');
+});
+document.getElementById('tClose').addEventListener('click', function(){
+  document.getElementById('tripcard').classList.remove('on');
+});
+document.getElementById('tReset').addEventListener('click', tripReset);
+
 // comando de voz
 document.getElementById('btnVoice').addEventListener('click', function(){
   document.getElementById('voicetxt').textContent = 'Ouvindo…';
@@ -205,6 +214,48 @@ function setSparks(on){
   s.className = 'sparks' + (on ? ' on' : '');
 }
 
+// ---- Computador de viagem (GPS + bateria) ----
+var trip = { km: 0, secs: 0, startSoc: null, lat: null, lon: null };
+var battKwh = 37;
+try { battKwh = window.MiniVision ? (window.MiniVision.getInt('battKwh', 37) || 37) : 37; } catch(e){ battKwh = 37; }
+function hav(a1, o1, a2, o2){
+  var R = 6371, dLat = (a2-a1)*Math.PI/180, dLon = (o2-o1)*Math.PI/180;
+  var x = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(a1*Math.PI/180)*Math.cos(a2*Math.PI/180)*Math.sin(dLon/2)*Math.sin(dLon/2);
+  return R*2*Math.atan2(Math.sqrt(x), Math.sqrt(1-x));
+}
+function tripUpdate(d){
+  var sp = d.speed || 0;
+  if (sp > 3){
+    if (trip.startSoc == null && d.soc != null) trip.startSoc = d.soc;
+    trip.secs += 0.7;
+    var g = window._gps;
+    if (g){
+      if (trip.lat != null) trip.km += hav(trip.lat, trip.lon, g.lat, g.lon);
+      trip.lat = g.lat; trip.lon = g.lon;
+    }
+  }
+}
+function tripReset(){
+  trip = { km: 0, secs: 0, startSoc: (last.soc != null ? last.soc : null), lat: null, lon: null };
+  tripRender();
+}
+function fmtTime(s){
+  s = Math.round(s); var h = Math.floor(s/3600), m = Math.floor((s%3600)/60);
+  return h > 0 ? (h + 'h ' + m + 'min') : (m + ' min');
+}
+function tripRender(){
+  document.getElementById('tKm').textContent = trip.km.toFixed(1) + ' km';
+  document.getElementById('tTime').textContent = fmtTime(trip.secs);
+  var avg = trip.secs > 30 ? (trip.km / (trip.secs/3600)) : 0;
+  document.getElementById('tAvg').textContent = Math.round(avg) + ' km/h';
+  var cons = '--';
+  if (trip.startSoc != null && last.soc != null && trip.km > 0.5){
+    var usedK = (trip.startSoc - last.soc)/100 * battKwh;
+    if (usedK > 0.05) cons = (usedK / trip.km * 100).toFixed(1) + ' kWh/100km';
+  }
+  document.getElementById('tCons').textContent = cons;
+}
+
 var GEAR_MAP = { 1:'P', 2:'R', 3:'N', 4:'D' };
 var ARC = 477.5;
 var last = {};
@@ -291,6 +342,10 @@ window.updateCar = function(d){
 
   // chuva na tela: limpador ligado ou tempo chuvoso
   setRain((d.wiper != null && d.wiper > 0) || weatherRain);
+
+  // viagem
+  tripUpdate(d);
+  if (document.getElementById('tripcard').classList.contains('on')) tripRender();
 
   // marcha
   var gd = document.getElementById('gearsP').children;
