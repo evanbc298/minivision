@@ -368,7 +368,15 @@ public class PanelActivity extends Activity {
     protected void onResume() {
         super.onResume();
         fullscreen();
+        // checa atualização ao voltar pro app, no máximo a cada 10 min
+        long now = System.currentTimeMillis();
+        if (now - lastUpdateCheck > 600000) {
+            lastUpdateCheck = now;
+            ui.postDelayed(() -> checkForUpdate(false), 3000);
+        }
     }
+
+    private long lastUpdateCheck = 0;
 
     /** Ponte chamada pela interface web. */
     // ------------------------------------------------------------------ atualização pela internet
