@@ -50,7 +50,10 @@ window.onVoiceResult = function(text){
   if (has('mapa','maps','navegar')){ if (MV().openApp) MV().openApp('com.google.android.apps.maps'); vspeak('Abrindo o mapa'); return; }
   if (has('música','musica','spotify','tocar')){ if (MV().openApp) MV().openApp('com.spotify.music'); vspeak('Abrindo o Spotify'); return; }
   if (has('whatsapp','zap')){ if (MV().openApp) MV().openApp('com.whatsapp'); return; }
-  if (has('youtube')){ if (MV().openApp) MV().openApp('com.google.android.youtube'); return; }
+  if (has('youtube')){
+    if (document.body.getAttribute('data-mode') === 'drive'){ vspeak('YouTube só com o carro parado'); return; }
+    if (MV().openApp) MV().openApp('com.google.android.youtube'); return;
+  }
   if (has('ligar','telefone','liga para','chamar')){ if (MV().dial) MV().dial(); return; }
   if (has('diagnóstico','diagnostico')){ if (MV().openDiagnostic) MV().openDiagnostic(); return; }
   if (has('bateria','carga')){
@@ -77,6 +80,11 @@ document.getElementById('lclose').addEventListener('click', function(){
 });
 Array.prototype.forEach.call(document.querySelectorAll('.lapp'), function(btn){
   btn.addEventListener('click', function(){
+    // vídeo/entretenimento só com o carro parado (igual à Tesla)
+    if (btn.getAttribute('data-park-only') && document.body.getAttribute('data-mode') === 'drive'){
+      window.alertBanner && window.alertBanner('Vídeo só com o carro parado', 'warn');
+      vspeak('Isso só com o carro parado'); return;
+    }
     document.getElementById('launcher').classList.remove('on');
     if (!window.MiniVision) return;
     if (btn.getAttribute('data-dial')){ if (MV().dial) MV().dial(); return; }
@@ -87,6 +95,12 @@ Array.prototype.forEach.call(document.querySelectorAll('.lapp'), function(btn){
     }
   });
 });
+// marca visualmente os apps travados conforme o modo
+function applyParkGating(mode){
+  Array.prototype.forEach.call(document.querySelectorAll('.lapp[data-park-only]'), function(btn){
+    btn.classList.toggle('locked', mode === 'drive');
+  });
+}
 
 // ---- Música (Spotify e outros) ----
 function MV(){ return window.MiniVision || {}; }
@@ -367,6 +381,15 @@ window.updateCar = function(d){
   if (mode !== prev){
     if (mode === 'drive' && window.mapShow) window.mapShow();
     if (has3d){ window.Car3D.setMode(mode); setTimeout(function(){ window.Car3D.resize(); }, 520); }
+    applyParkGating(mode);
+    // ao estacionar depois de rodar, mostra o resumo da viagem (igual à Tesla)
+    if (mode === 'park' && prev === 'drive' && trip && trip.km > 0.3){
+      tripRender(); document.getElementById('tripcard').classList.add('on');
+      clearTimeout(window._tripAutoHide);
+      window._tripAutoHide = setTimeout(function(){
+        document.getElementById('tripcard').classList.remove('on');
+      }, 12000);
+    }
   }
   if (has3d) window.Car3D.setState(d);
 
