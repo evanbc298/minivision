@@ -98,10 +98,51 @@ function loadWeather(){
       rain = Math.max.apply(null, j.hourly.precipitation_probability.slice(0, 3).map(function(x){ return x || 0; }));
     }
     el.textContent = emoji + ' ' + Math.round(j.current.temperature_2m) + '°' + (rain >= 50 ? ' · chuva ' + rain + '%' : '');
+    weatherRain = rain >= 60 || [51,53,55,61,63,65,80,81,82,95,96,99].indexOf(j.current.weather_code) >= 0;
   }).catch(function(){});
 }
 setTimeout(loadWeather, 3000);
 setInterval(loadWeather, 900000);   // a cada 15 min
+var weatherRain = false;
+
+// ---- Chuva na tela ----
+var rainBuilt = false;
+function buildRain(){
+  if (rainBuilt) return; rainBuilt = true;
+  var r = document.getElementById('rain');
+  for (var i = 0; i < 46; i++){
+    var d = document.createElement('div'); d.className = 'drop';
+    d.style.left = (Math.random() * 100) + '%';
+    d.style.animationDuration = (0.5 + Math.random() * 0.5) + 's';
+    d.style.animationDelay = (-Math.random() * 2) + 's';
+    d.style.opacity = (0.3 + Math.random() * 0.5);
+    r.appendChild(d);
+  }
+}
+function setRain(on){
+  var r = document.getElementById('rain');
+  if (on) buildRain();
+  r.className = 'rain' + (on ? ' on' : '');
+}
+
+// ---- Partículas de energia ao carregar ----
+var sparksBuilt = false;
+function buildSparks(){
+  if (sparksBuilt) return; sparksBuilt = true;
+  var s = document.getElementById('sparks');
+  for (var i = 0; i < 9; i++){
+    var d = document.createElement('div'); d.className = 'spark';
+    d.style.left = (30 + Math.random() * 40) + '%';
+    d.style.animationDuration = (1.4 + Math.random() * 1.2) + 's';
+    d.style.animationDelay = (-Math.random() * 2) + 's';
+    s.appendChild(d);
+  }
+}
+function setSparks(on){
+  var s = document.getElementById('sparks');
+  if (on) buildSparks();
+  s.className = 'sparks' + (on ? ' on' : '');
+}
 
 var GEAR_MAP = { 1:'P', 2:'R', 3:'N', 4:'D' };
 var ARC = 477.5;
@@ -184,6 +225,9 @@ window.updateCar = function(d){
   if (has3d){ window.Car3D.setSteer(steer); window.Car3D.setSpeed(sp); }
   if (window.mapSetSpeed) window.mapSetSpeed(sp);
 
+  // chuva na tela: limpador ligado ou tempo chuvoso
+  setRain((d.wiper != null && d.wiper > 0) || weatherRain);
+
   // marcha
   var gd = document.getElementById('gearsP').children;
   for (var i = 0; i < gd.length; i++) gd[i].classList.toggle('on', gd[i].getAttribute('data-g') === g);
@@ -231,6 +275,7 @@ window.updateCar = function(d){
   var card = document.getElementById('chargecard');
   document.getElementById('batt').classList.toggle('charging', !!d.plugged);
   document.getElementById('chargeglow').classList.toggle('on', !!d.plugged);
+  setSparks(!!d.plugged && mode !== 'drive');
   if (d.plugged){
     card.classList.add('on');
     var parts = [];
