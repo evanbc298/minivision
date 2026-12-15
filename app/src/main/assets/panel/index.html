@@ -164,6 +164,7 @@
     <div class="dockbtns">
       <button id="btnTrip" class="diag">Viagem</button>
       <button id="btnEnergy" class="diag">⚡ Energia</button>
+      <button id="btnPlan" class="diag">🧭 Destino</button>
       <button id="btnVoice" class="diag">🎤 Voz</button>
       <button id="btnApps" class="diag">Apps</button>
       <button id="btnSettings" class="diag">Ajustes</button>
@@ -202,6 +203,24 @@
       <button class="lapp" data-pkg="com.google.android.youtube" data-park-only="1"><span>▶️</span>YouTube</button>
     </div>
     <button class="lclose" id="lclose">Fechar</button>
+  </div>
+
+  <div class="energy" id="plan">
+    <div class="energyhead">
+      <h3>🧭 Destino</h3>
+      <button class="lclose" id="pClose">Fechar</button>
+    </div>
+    <div class="planinput">
+      <input id="planQ" type="text" placeholder="Para onde vamos? cidade, endereço...">
+      <button id="planGo" class="diag">Buscar</button>
+    </div>
+    <div class="energystats">
+      <div><small>Destino</small><b id="pName">--</b></div>
+      <div><small>Distância</small><b id="pDist">--</b></div>
+      <div><small>Chega com</small><b id="pArr">--</b></div>
+      <div><small>Vai usar</small><b id="pUse">--</b></div>
+    </div>
+    <div class="energyfoot" id="pFoot">Digite um destino para estimar a bateria na chegada.</div>
   </div>
 
   <div class="energy" id="energy">

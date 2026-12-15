@@ -235,6 +235,11 @@ body[data-mode="drive"] .dock .chips{opacity:0}
 .energystats b{font-size:30px;color:#eef2f7}
 #eGraph{flex:1;width:100%;background:#0e1118;border:1px solid var(--line);border-radius:14px}
 .energyfoot{font-size:15px;color:var(--muted);text-align:center}
+.planinput{display:flex;gap:12px}
+.planinput input{flex:1;background:#141821;border:1px solid var(--line);border-radius:12px;color:#eef2f7;font-size:22px;padding:14px 18px;outline:none}
+.planinput input::placeholder{color:#55606d}
+.planinput .diag{font-size:20px;padding:0 26px}
+#pArr.ok{color:var(--good)} #pArr.warn{color:var(--warn)} #pArr.bad{color:var(--bad)}
 .restmode{position:fixed;inset:0;z-index:20;background:#05070a;
   display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;
   opacity:0;transition:opacity .8s}

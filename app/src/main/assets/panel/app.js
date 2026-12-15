@@ -24,7 +24,8 @@ function restAllowed(){
 function anyOverlayOpen(){
   return document.getElementById('launcher').classList.contains('on')
       || document.getElementById('voice').classList.contains('on')
-      || document.getElementById('energy').classList.contains('on');
+      || document.getElementById('energy').classList.contains('on')
+      || document.getElementById('plan').classList.contains('on');
 }
 function updateRestInfo(){
   var d = new Date();
@@ -128,7 +129,8 @@ window.onVoiceResult = function(text){
 function refresh3dPaused(){
   var over = document.getElementById('launcher').classList.contains('on')
           || document.getElementById('voice').classList.contains('on')
-          || document.getElementById('energy').classList.contains('on');
+          || document.getElementById('energy').classList.contains('on')
+          || document.getElementById('plan').classList.contains('on');
   if (window.Car3D && Car3D.setPaused) Car3D.setPaused(over);
 }
 
@@ -430,6 +432,61 @@ document.getElementById('eClose').addEventListener('click', function(){
   document.getElementById('energy').classList.remove('on');
   refresh3dPaused();
 });
+
+// ---- Planejador de destino: bateria estimada na chegada (estilo Tesla) ----
+function planGeocode(q){
+  var url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=pt-BR&q=' + encodeURIComponent(q);
+  return fetch(url, { headers: { 'Accept-Language': 'pt-BR' } }).then(function(r){ return r.json(); });
+}
+function planRoadKm(from, to){
+  var url = 'https://router.project-osrm.org/route/v1/driving/' + from.lon + ',' + from.lat + ';' + to.lon + ',' + to.lat + '?overview=false';
+  return fetch(url).then(function(r){ return r.json(); }).then(function(j){
+    if (j && j.routes && j.routes[0]) return j.routes[0].distance / 1000;
+    throw 0;
+  }).catch(function(){ return hav(from.lat, from.lon, to.lat, to.lon) * 1.3; });
+}
+function planRun(){
+  var q = (document.getElementById('planQ').value || '').trim();
+  if (!q) return;
+  var g = window._gps;
+  if (!g){ document.getElementById('pFoot').textContent = 'Ainda sem sinal de GPS — aguarde pegar a posição.'; return; }
+  document.getElementById('pFoot').textContent = 'Procurando "' + q + '"...';
+  planGeocode(q).then(function(res){
+    if (!res || !res.length){ document.getElementById('pFoot').textContent = 'Não achei esse destino. Tente cidade + estado.'; return; }
+    var dest = { lat: parseFloat(res[0].lat), lon: parseFloat(res[0].lon), name: res[0].display_name };
+    document.getElementById('pName').textContent = dest.name.split(',').slice(0, 2).join(',');
+    planRoadKm(g, dest).then(function(km){
+      var whPerKm = energyAvgWhKm() || 150; // usa seu consumo real; senão estima estrada
+      var usedPct = (km * whPerKm / 1000) / battKwh * 100;
+      var arrive = (last.soc != null) ? Math.round(last.soc - usedPct) : null;
+      document.getElementById('pDist').textContent = Math.round(km) + ' km';
+      document.getElementById('pUse').textContent = Math.round(usedPct) + '% · ' + (km * whPerKm / 1000).toFixed(1) + ' kWh';
+      var el = document.getElementById('pArr');
+      if (arrive != null){
+        el.textContent = arrive + '%';
+        el.className = arrive >= 20 ? 'ok' : (arrive >= 10 ? 'warn' : 'bad');
+        var foot;
+        if (arrive < 10) foot = '⚠️ Não chega com folga — carregue antes ou no caminho. Veja os eletropostos no mapa.';
+        else if (arrive < 20) foot = 'Chega justo. Vale planejar uma parada pra carregar.';
+        else foot = 'Dá pra chegar tranquilo com a carga atual.';
+        document.getElementById('pFoot').textContent = foot;
+      } else {
+        el.textContent = '--'; el.className = '';
+        document.getElementById('pFoot').textContent = 'Sem leitura de bateria no momento.';
+      }
+    });
+  }).catch(function(){ document.getElementById('pFoot').textContent = 'Falha ao buscar o destino. Verifique a internet do carro.'; });
+}
+document.getElementById('btnPlan').addEventListener('click', function(){
+  document.getElementById('plan').classList.add('on');
+  refresh3dPaused();
+});
+document.getElementById('pClose').addEventListener('click', function(){
+  document.getElementById('plan').classList.remove('on');
+  refresh3dPaused();
+});
+document.getElementById('planGo').addEventListener('click', planRun);
+document.getElementById('planQ').addEventListener('keydown', function(e){ if (e.key === 'Enter') planRun(); });
 
 // ---- Placa de limite de velocidade (OpenStreetMap / Overpass) ----
 var roadLimit = null, lastLimitAt = 0, lastLimitGps = null, armedOverLimit = false;
