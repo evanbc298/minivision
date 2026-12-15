@@ -93,13 +93,31 @@ window.Car3D = (function(){
       t.position.set(x, 0.78, -1.79); g.add(t); tail.push(t);
     });
 
-    // brilho embaixo (carga) — anel suave no chão
-    var glowMat = new THREE.MeshBasicMaterial({ color: 0x30d158, transparent: true, opacity: 0, side: THREE.DoubleSide });
-    underglow = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.7, 40), glowMat);
-    underglow.rotation.x = -Math.PI/2; underglow.position.y = 0.03; g.add(underglow);
-
     return g;
   }
+
+  // Tenta trocar o carro estilizado pelo modelo real (.glb), quando existir.
+  var MODEL_YAW = Math.PI;   // ajuste de frente; afino depois de ver o modelo
+  function loadGlb(holder){
+    if (!THREE.GLTFLoader) return;
+    try {
+      new THREE.GLTFLoader().load('models/mini.glb', function(gltf){
+        var m = gltf.scene;
+        var box = new THREE.Box3().setFromObject(m);
+        var size = new THREE.Vector3(); box.getSize(size);
+        var maxh = Math.max(size.x, size.z) || 1;
+        m.scale.setScalar(3.9 / maxh);
+        box.setFromObject(m);
+        var c = new THREE.Vector3(); box.getCenter(c);
+        m.position.x -= c.x; m.position.z -= c.z; m.position.y -= box.min.y;
+        m.rotation.y = MODEL_YAW;
+        if (fallback){ holder.remove(fallback); }
+        head = []; tail = [];
+        holder.add(m);
+      }, undefined, function(){ /* sem arquivo: fica o estilizado */ });
+    } catch(e){}
+  }
+  var fallback = null;
 
   function init(canvas){
     if (!THREE || !canvas) return false;
@@ -125,8 +143,16 @@ window.Car3D = (function(){
     var shadow = new THREE.Mesh(new THREE.CircleGeometry(2.9, 32), shadowMat);
     shadow.rotation.x = -Math.PI/2; shadow.position.y = -0.01; shadow.scale.set(1, 1.5, 1); scene.add(shadow);
 
-    carGroup = buildCar();
+    carGroup = new THREE.Group();
+    // anel verde de carga (fica no grupo, vale pro estilizado e pro modelo real)
+    var glowMat = new THREE.MeshBasicMaterial({ color: 0x30d158, transparent: true, opacity: 0, side: THREE.DoubleSide });
+    underglow = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.7, 40), glowMat);
+    underglow.rotation.x = -Math.PI/2; underglow.position.y = 0.03; carGroup.add(underglow);
+    // carro estilizado (cai aqui enquanto não houver o modelo real)
+    fallback = buildCar();
+    carGroup.add(fallback);
     scene.add(carGroup);
+    loadGlb(carGroup);
     ok = true;
     animate();
     return true;

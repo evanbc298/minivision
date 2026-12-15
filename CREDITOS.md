@@ -28,3 +28,8 @@ Nenhum código de aplicativo comercial fechado foi copiado.
 - Fonte: https://threejs.org (npm: three 0.149.0)
 - Licença: MIT
 - Uso: carro 3D próprio no painel (modelo construído do zero, não copiado).
+
+## Modelo 3D do Dolphin Mini (quando adicionado)
+- "2024 BYD Dolphin Mini" por tonielpro520 (Sketchfab)
+- Licença: CC Attribution (CC-BY) — exige crédito ao autor.
+- Fonte: https://sketchfab.com/3d-models/2024-byd-dolphin-mini-c4a97baaadda487faa7ed90ecd1b057d
