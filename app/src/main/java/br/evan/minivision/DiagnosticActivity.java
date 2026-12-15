@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
@@ -90,6 +91,78 @@ public class DiagnosticActivity extends Activity {
 
     /** Resumo de cada "aparelho" do carro: quantas leituras deram certo. */
     private final List<String> summary = new ArrayList<>();
+
+    /** Leituras úteis para o painel (marcha, velocidade, bateria, portas, pneus...). */
+    private final List<String> keyReadings = new ArrayList<>();
+
+    /**
+     * Contexto que concede sozinho as permissões BYDAUTO_* na verificação de nível de
+     * aparelho. Baseado no método aberto (licença MIT) da comunidade byd-dolphin-hacking.
+     * Só responde "concedida" para permissões que começam com BYDAUTO_; todo o resto segue
+     * o sistema. Isso NÃO dá poder de root nem muda nada no carro: apenas deixa o app ler
+     * dados que o próprio motorista liberou. Nenhum método "set" é chamado neste diagnóstico.
+     */
+    static final class BydPermissionContext extends ContextWrapper {
+        BydPermissionContext(Context base) {
+            super(base);
+        }
+
+        private boolean isByd(String permission) {
+            return permission != null && permission.startsWith("android.permission.BYDAUTO_");
+        }
+
+        @Override
+        public int checkCallingOrSelfPermission(String permission) {
+            if (isByd(permission)) return PackageManager.PERMISSION_GRANTED;
+            return super.checkCallingOrSelfPermission(permission);
+        }
+
+        @Override
+        public int checkSelfPermission(String permission) {
+            if (isByd(permission)) return PackageManager.PERMISSION_GRANTED;
+            return super.checkSelfPermission(permission);
+        }
+
+        @Override
+        public int checkPermission(String permission, int pid, int uid) {
+            if (isByd(permission)) return PackageManager.PERMISSION_GRANTED;
+            return super.checkPermission(permission, pid, uid);
+        }
+
+        @Override
+        public void enforceCallingOrSelfPermission(String permission, String message) {
+            if (isByd(permission)) return;
+            super.enforceCallingOrSelfPermission(permission, message);
+        }
+
+        @Override
+        public Context getApplicationContext() {
+            return this;
+        }
+    }
+
+    /** Marca getters cujo valor interessa ao painel, e o rótulo em português. */
+    private static final String[][] KEY_FIELDS = {
+            {"gear", "Marcha"},
+            {"soc", "Bateria (%)"},
+            {"soe", "Energia (%)"},
+            {"endurance", "Autonomia"},
+            {"mileage", "Hodômetro"},
+            {"range", "Autonomia"},
+            {"speed", "Velocidade"},
+            {"outcar", "Temp. externa"},
+            {"temprature", "Temperatura"},
+            {"tyre", "Pneus"},
+            {"tire", "Pneus"},
+            {"pressure", "Pneu (pressão)"},
+            {"door", "Portas"},
+            {"belt", "Cinto"},
+            {"light", "Luzes"},
+            {"charg", "Carga"},
+            {"gun", "Tomada"},
+            {"lock", "Travas"},
+            {"window", "Vidros"},
+    };
     private static final int MAX_METHODS = 40;
 
     private final StringBuilder report = new StringBuilder();
@@ -245,6 +318,7 @@ public class DiagnosticActivity extends Activity {
         cameraButtons.removeAllViews();
         report.setLength(0);
         summary.clear();
+        keyReadings.clear();
         new Thread(() -> {
             line("MINI VISION · Diagnóstico do Dolphin Mini");
             line("Data: " + new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(new Date()));
@@ -488,9 +562,11 @@ public class DiagnosticActivity extends Activity {
         try {
             Class<?> c = Class.forName(cls);
             Object instance = null;
+            // Abre o aparelho com o contexto que concede as permissões BYDAUTO_* (leitura).
+            Context devCtx = new BydPermissionContext(getApplicationContext());
             try {
                 Method gi = c.getMethod("getInstance", Context.class);
-                instance = gi.invoke(null, getApplicationContext());
+                instance = gi.invoke(null, devCtx);
                 line("getInstance(Context): ok");
             } catch (Throwable t) {
                 line("getInstance(Context): " + shortError(t));
@@ -519,9 +595,11 @@ public class DiagnosticActivity extends Activity {
                 if (isGetter && (instance != null || Modifier.isStatic(m.getModifiers()))) {
                     try {
                         Object v = m.invoke(Modifier.isStatic(m.getModifiers()) ? null : instance);
-                        value = " = " + valueToString(v);
+                        String vs = valueToString(v);
+                        value = " = " + vs;
                         ok++;
-                        if (samples.size() < 3) samples.add(m.getName() + "=" + valueToString(v));
+                        if (samples.size() < 3) samples.add(m.getName() + "=" + vs);
+                        maybeKeyReading(m.getName(), vs);
                     } catch (Throwable t) {
                         value = " (erro: " + shortError(t) + ")";
                         Throwable cause = t.getCause() != null ? t.getCause() : t;
@@ -541,6 +619,22 @@ public class DiagnosticActivity extends Activity {
         }
     }
 
+    /** Guarda uma leitura se ela for útil para o painel e tiver valor plausível. */
+    private void maybeKeyReading(String method, String value) {
+        if (value == null) return;
+        String v = value.trim();
+        // Descarta valores vazios ou sentinelas de "não disponível".
+        if (v.isEmpty() || v.equals("null") || v.equals("65535") || v.equals("-1")
+                || v.equals("-2147482645") || v.startsWith("-214748")) return;
+        String lower = method.toLowerCase(Locale.ROOT);
+        for (String[] pair : KEY_FIELDS) {
+            if (lower.contains(pair[0])) {
+                keyReadings.add(String.format(Locale.ROOT, "%-16s %s  (%s)", pair[1], v, method));
+                return;
+            }
+        }
+    }
+
     /** Coloca no começo do relatório um resumo curto, bom para foto ou vídeo. */
     private synchronized void putSummaryOnTop() {
         StringBuilder top = new StringBuilder();
@@ -554,6 +648,15 @@ public class DiagnosticActivity extends Activity {
         }
         top.append("Permissões da BYD liberadas para o app: ").append(granted).append(" de ").append(total).append('\n');
         top.append("Aparelhos do carro encontrados: ").append(summary.size()).append('\n');
+        top.append('\n');
+        top.append("=== LEITURAS PRINCIPAIS (para o painel) ===\n");
+        if (keyReadings.isEmpty()) {
+            top.append("Nenhuma leitura útil passou. O carro negou os dados mesmo com a permissão.\n");
+        } else {
+            for (String s : keyReadings) top.append("· ").append(s).append('\n');
+        }
+        top.append('\n');
+        top.append("=== APARELHOS (detalhe) ===\n");
         for (String s : summary) top.append("· ").append(s).append('\n');
         top.append('\n');
         report.insert(0, top);

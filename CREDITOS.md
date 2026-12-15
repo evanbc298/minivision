@@ -1,0 +1,16 @@
+# Créditos e licenças de terceiros
+
+O MINI VISION usa, de forma independente, conhecimento e código de projetos abertos.
+Nenhum código de aplicativo comercial fechado foi copiado.
+
+## byd-dolphin-hacking
+- Fonte: https://github.com/wheregoes/byd-dolphin-hacking
+- Licença: MIT
+- Uso: documentação aberta da API BYDAUTO (DiCarServer) e o padrão
+  "BydPermissionContext" para conceder, do lado do app, as permissões BYDAUTO_*
+  que o próprio motorista liberou. Reescrito do zero neste projeto.
+
+## OverDrive
+- Fonte: https://github.com/yash-srivastava/Overdrive-release
+- Licença: MIT
+- Uso previsto (etapa de câmeras): caminho aberto de acesso às câmeras por ADB sem fio.
