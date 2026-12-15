@@ -180,9 +180,9 @@ window.Car3D = (function(){
     var sigMat = function(){ return new THREE.MeshBasicMaterial({ color: 0xff9f0a, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false }); };
     // câmera atrás espelha o X: a faixa da esquerda fica em +X e a da direita em -X
     sigLeft = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 60), sigMat());
-    sigLeft.rotation.x = -Math.PI / 2; sigLeft.position.set(3.6, 0.03, 18); roadGroup.add(sigLeft);
+    sigLeft.rotation.x = -Math.PI / 2; sigLeft.position.set(-3.6, 0.03, 18); roadGroup.add(sigLeft);
     sigRight = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 60), sigMat());
-    sigRight.rotation.x = -Math.PI / 2; sigRight.position.set(-3.6, 0.03, 18); roadGroup.add(sigRight);
+    sigRight.rotation.x = -Math.PI / 2; sigRight.position.set(3.6, 0.03, 18); roadGroup.add(sigRight);
 
     // sombra suave (textura radial que some nas bordas, sem retângulo)
     var sc = document.createElement('canvas'); sc.width = sc.height = 128;
@@ -336,7 +336,8 @@ window.Car3D = (function(){
     camera.lookAt(camLook);
     // estrada correndo conforme a velocidade
     if (roadMesh && roadMesh.visible && roadTex){
-      roadTex.offset.y -= (0.0016 * roadSpeed + 0.004);
+      // a via só corre quando o carro anda: parado, fica parada
+      roadTex.offset.y -= (roadSpeed <= 0.3 ? 0 : (0.004 + 0.0016 * roadSpeed));
     }
     // via faz curva: pelo volante + pelo rumo real da estrada (GPS)
     if (roadGroup){

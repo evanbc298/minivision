@@ -472,9 +472,15 @@ public class PanelActivity extends Activity {
     private void installApk(File apk) {
         try {
             if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-                toastUi("Permita instalar apps desta fonte e toque Atualizar de novo.");
-                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                new AlertDialog.Builder(this)
+                        .setTitle("Falta uma permissão (só na 1ª vez)")
+                        .setMessage("Pra atualizar sozinho, o MINI VISION precisa de permissão pra instalar apps.\n\n"
+                                + "Vou abrir a tela: ligue \"Permitir desta fonte\", volte, e toque Atualizar de novo.")
+                        .setPositiveButton("Abrir a permissão", (d, w) ->
+                                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                        Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)))
+                        .setNegativeButton("Agora não", null)
+                        .show();
                 return;
             }
             Uri uri = FileProvider.getUriForFile(this, "br.evan.minivision.fileprovider", apk);
