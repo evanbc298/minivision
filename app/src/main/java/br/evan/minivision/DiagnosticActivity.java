@@ -92,6 +92,9 @@ public class DiagnosticActivity extends Activity {
     /** Resumo de cada "aparelho" do carro: quantas leituras deram certo. */
     private final List<String> summary = new ArrayList<>();
 
+    /** Classes "*Device" encontradas, para a sondagem de comandos de conforto. */
+    private final List<String> deviceClasses = new ArrayList<>();
+
     /** Leituras úteis para o painel (marcha, velocidade, bateria, portas, pneus...). */
     private final List<String> keyReadings = new ArrayList<>();
 
@@ -283,6 +286,7 @@ public class DiagnosticActivity extends Activity {
             safe(this::testBydPermissions);
             safe(this::testPackagesAndProviders);
             safe(this::testFrameworkClasses);
+            safe(this::testCommands);
             line("");
             line("Fim do diagnóstico. Velocidade pelo GPS: veja à direita.");
             putSummaryOnTop();
@@ -505,9 +509,74 @@ public class DiagnosticActivity extends Activity {
         if (found.size() > 150) line("… e mais " + (found.size() - 150));
 
         // Para cada "aparelho" do carro, lista os métodos e lê os valores (só métodos get/is, sem parâmetros).
+        deviceClasses.clear();
         for (String cls : found) {
-            if (cls.endsWith("Device")) inspectClass(cls);
+            if (cls.endsWith("Device")) {
+                deviceClasses.add(cls);
+                inspectClass(cls);
+            }
         }
+    }
+
+    // Palavras que indicam recursos de conforto (ar, ventilação, etc.).
+    private static final String[] COMFORT = {"ac", "air", "climate", "hvac", "temp", "temprature", "fan",
+            "wind", "blow", "vent", "seat", "defog", "defrost", "purif", "window", "sunroof", "mirror",
+            "wiper", "light", "lock", "charg", "volume", "mode"};
+    // Verbos que indicam que o método é um COMANDO (não uma leitura).
+    private static final String[] VERBS = {"set", "open", "close", "control", "switch", "turn", "adjust",
+            "enable", "disable", "start", "stop", "send", "request", "write", "exec", "ctrl"};
+
+    private static boolean hasWord(String s, String[] words) {
+        for (String w : words) if (s.contains(w)) return true;
+        return false;
+    }
+
+    private static boolean startsWithAny(String s, String[] prefixes) {
+        for (String p : prefixes) if (s.startsWith(p)) return true;
+        return false;
+    }
+
+    /**
+     * Lista (SEM EXECUTAR) os comandos de conforto que a central oferece, com os parâmetros que pedem.
+     * Nenhum método aqui é chamado — é só a lista do que existe, para construir os controles depois.
+     */
+    private void testCommands() {
+        section("8. Comandos de conforto disponíveis (ar, ventilação, etc.)");
+        line("ATENÇÃO: nada abaixo é executado. É só a LISTA do que a central oferece,");
+        line("com os parâmetros de cada comando, para sabermos o que dá para fazer.");
+        int total = 0;
+        for (String cls : deviceClasses) {
+            String low = cls.toLowerCase(Locale.ROOT);
+            boolean comfortClass = hasWord(low, COMFORT);
+            Class<?> c;
+            try {
+                c = Class.forName(cls);
+            } catch (Throwable t) {
+                continue;
+            }
+            List<String> cmds = new ArrayList<>();
+            for (Method m : c.getDeclaredMethods()) {
+                if (!Modifier.isPublic(m.getModifiers())) continue;
+                String ml = m.getName().toLowerCase(Locale.ROOT);
+                boolean isVerb = startsWithAny(ml, VERBS);
+                boolean touchesComfort = comfortClass || hasWord(ml, COMFORT);
+                // comando = verbo + recurso de conforto + recebe parâmetro(s) (um "set" sem parâmetro não comanda)
+                if (isVerb && touchesComfort && m.getParameterTypes().length > 0) {
+                    cmds.add("    " + m.getName()
+                            + Arrays.toString(m.getParameterTypes()).replace("class ", "")
+                            + " → " + m.getReturnType().getSimpleName());
+                }
+            }
+            if (!cmds.isEmpty()) {
+                Collections.sort(cmds);
+                line("");
+                line("--- " + cls.substring(cls.lastIndexOf('.') + 1) + "  (" + cmds.size() + " comandos)");
+                for (String s : cmds) line(s);
+                total += cmds.size();
+            }
+        }
+        line("");
+        line("Total de comandos de conforto listados: " + total + " (nenhum executado).");
     }
 
     private void inspectClass(String cls) {
