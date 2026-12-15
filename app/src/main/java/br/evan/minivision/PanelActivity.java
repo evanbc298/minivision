@@ -414,6 +414,26 @@ public class PanelActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
+        public void navigateTo(double lat, double lon, String label) {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("google.navigation:q=" + lat + "," + lon + "&mode=d"));
+                i.setPackage("com.google.android.apps.maps");
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Throwable t) {
+                try {
+                    Intent g = new Intent(Intent.ACTION_VIEW,
+                            android.net.Uri.parse("geo:" + lat + "," + lon + "?q=" + lat + "," + lon
+                                    + "(" + (label == null ? "Destino" : android.net.Uri.encode(label)) + ")"));
+                    g.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(g);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+
+        @android.webkit.JavascriptInterface
         public void startVoice() { ui.post(PanelActivity.this::startVoice); }
 
         @android.webkit.JavascriptInterface

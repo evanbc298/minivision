@@ -258,7 +258,7 @@ function loadWeather(){
     if (j.hourly && j.hourly.precipitation_probability){
       rain = Math.max.apply(null, j.hourly.precipitation_probability.slice(0, 3).map(function(x){ return x || 0; }));
     }
-    el.textContent = emoji + ' ' + Math.round(j.current.temperature_2m) + '°' + (rain >= 50 ? ' · chuva ' + rain + '%' : '');
+    el.textContent = emoji + (rain >= 50 ? ' chuva ' + rain + '%' : '');
     weatherRain = rain >= 60 || [51,53,55,61,63,65,80,81,82,95,96,99].indexOf(j.current.weather_code) >= 0;
   }).catch(function(){});
 }
@@ -480,6 +480,7 @@ function planRun(){
         else if (arrive < 20) foot = 'Chega justo. Vale planejar uma parada pra carregar.';
         else foot = 'Dá pra chegar tranquilo com a carga atual.';
         document.getElementById('pFoot').textContent = foot;
+        document.getElementById('planActions').classList.add('on'); // mostra os botões de ação
       } else {
         el.textContent = '--'; el.className = '';
         document.getElementById('pFoot').textContent = 'Sem leitura de bateria no momento.';
@@ -671,7 +672,20 @@ document.getElementById('dbClose').addEventListener('click', function(){
   window._dest = null;
   document.getElementById('destBanner').classList.remove('on');
 });
+document.getElementById('pNav').addEventListener('click', function(){
+  var d = window._dest;
+  if (d && MV().navigateTo){ MV().navigateTo(d.lat, d.lon, d.label || d.name || 'Destino'); }
+});
+document.getElementById('pTrack').addEventListener('click', function(){
+  // mantém o destino ativo (banner ao vivo) e fecha a tela
+  document.getElementById('plan').classList.remove('on');
+  updateDestBanner();
+  refresh3dPaused();
+  vspeak('Destino marcado. Vou te mostrar quanto chega durante o caminho.');
+});
 document.getElementById('btnPlan').addEventListener('click', function(){
+  // ao reabrir sem resultado, esconde os botões
+  if (!window._dest) document.getElementById('planActions').classList.remove('on');
   document.getElementById('plan').classList.add('on');
   refresh3dPaused();
 });

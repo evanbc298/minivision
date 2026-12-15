@@ -64,8 +64,10 @@ body[data-mode="drive"] .mapPanel{display:block}
 .brand{font-weight:800;letter-spacing:3px;font-size:17px;color:var(--muted)}
 .brand span{color:var(--accent);margin-left:5px}
 .clock{font-size:21px;font-weight:600;letter-spacing:1px}
-.greet{display:flex;align-items:center;gap:12px;font-size:15px;color:var(--muted)}
-.greet b{color:var(--txt);font-size:19px;font-weight:600}
+.greet{display:flex;align-items:center;font-size:15px;color:var(--muted)}
+.greet > *{margin-left:16px}
+.greet > *:first-child{margin-left:0}
+.greet b{color:var(--txt);font-size:18px;font-weight:600}
 .weather{font-size:14px;color:var(--muted)}
 
 /* palco */
@@ -264,6 +266,11 @@ body[data-mode="drive"] .destbanner.on{display:flex;opacity:1;transform:translat
 .stdot{width:12px;height:12px;border-radius:50%;background:#394350;display:inline-block;margin-right:10px;vertical-align:middle}
 .stdot.ok{background:var(--good)} .stdot.warn{background:var(--warn)} .stdot.bad{background:var(--bad)} .stdot.on{background:var(--accent)}
 .stval{color:#8aa0b4;font-size:17px}
+.planactions{display:none;gap:14px;justify-content:center}
+.planactions.on{display:flex}
+.planbtn{font-size:19px;font-weight:600;padding:15px 26px;border-radius:14px;border:1px solid var(--line);
+  background:#141821;color:#eef2f7}
+.planbtn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .planinput{display:flex;gap:12px}
 .planinput input{flex:1;background:#141821;border:1px solid var(--line);border-radius:12px;color:#eef2f7;font-size:22px;padding:14px 18px;outline:none}
 .planinput input::placeholder{color:#55606d}
