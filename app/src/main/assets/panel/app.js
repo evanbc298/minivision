@@ -142,7 +142,8 @@ function refresh3dPaused(){
           || document.getElementById('energy').classList.contains('on')
           || document.getElementById('plan').classList.contains('on')
           || document.getElementById('status').classList.contains('on')
-          || document.getElementById('autos').classList.contains('on');
+          || document.getElementById('autos').classList.contains('on')
+          || document.body.getAttribute('data-mode') === 'drive';   // 3D some ao andar
   if (window.Car3D && Car3D.setPaused) Car3D.setPaused(over);
 }
 
@@ -796,6 +797,7 @@ window.updateCar = function(d){
   if (mode !== prev){
     if (mode === 'drive' && window.mapShow) window.mapShow();
     if (has3d){ window.Car3D.setMode(mode); setTimeout(function(){ window.Car3D.resize(); }, 520); }
+    refresh3dPaused();   // no modo andando o 3D some: pausa pra aliviar o processador
     applyParkGating(mode);
     // ao estacionar depois de rodar, mostra o resumo da viagem (igual à Tesla)
     if (mode === 'park' && prev === 'drive' && trip && trip.km > 0.3){
