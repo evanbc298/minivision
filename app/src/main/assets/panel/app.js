@@ -11,6 +11,57 @@ function tick(){
 }
 tick(); setInterval(tick, 10000);
 
+// ---- modo descanso (tela calma quando fica parado, estilo Tesla) ----
+var lastActivity = Date.now();
+var resting = false;
+var REST_DELAY = 60000; // 1 min parado sem toque
+function noteActivity(){ lastActivity = Date.now(); if (resting) exitRest(); }
+document.addEventListener('touchstart', noteActivity, { passive: true });
+document.addEventListener('click', noteActivity, true);
+function restAllowed(){
+  try { return !window.MiniVision || window.MiniVision.getBool('restMode', true); } catch(e){ return true; }
+}
+function anyOverlayOpen(){
+  return document.getElementById('launcher').classList.contains('on')
+      || document.getElementById('voice').classList.contains('on');
+}
+function updateRestInfo(){
+  var d = new Date();
+  document.getElementById('restTime').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
+  var dias = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+  var meses = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  document.getElementById('restDate').textContent = dias[d.getDay()] + ', ' + d.getDate() + ' de ' + meses[d.getMonth()];
+  var w = (document.getElementById('weather').textContent || '').trim();
+  document.getElementById('restWeather').textContent = w || '—';
+  document.getElementById('restBatt').textContent = (typeof last !== 'undefined' && last && last.soc != null) ? ('🔋 ' + last.soc + '%') : '—';
+}
+function enterRest(){
+  if (resting) return;
+  resting = true;
+  updateRestInfo();
+  document.getElementById('restmode').classList.add('on');
+  if (window.Car3D && Car3D.setPaused) Car3D.setPaused(true);
+  clearInterval(window._restTick);
+  window._restTick = setInterval(updateRestInfo, 20000);
+}
+function exitRest(){
+  if (!resting) return;
+  resting = false;
+  document.getElementById('restmode').classList.remove('on');
+  clearInterval(window._restTick);
+  refresh3dPaused();
+}
+setInterval(function(){
+  if (resting){
+    if (typeof last !== 'undefined' && last && ((last.speed || 0) > 0 || document.body.getAttribute('data-mode') === 'drive')) exitRest();
+    return;
+  }
+  if (!restAllowed() || anyOverlayOpen()){ lastActivity = Date.now(); return; }
+  var parkedStill = typeof last !== 'undefined' && last && (last.speed || 0) === 0 && !last.plugged
+      && document.body.getAttribute('data-mode') === 'park';
+  if (parkedStill && (Date.now() - lastActivity) > REST_DELAY) enterRest();
+}, 5000);
+
 document.getElementById('btnDiag').addEventListener('click', function(){
   if (window.MiniVision && window.MiniVision.openDiagnostic) window.MiniVision.openDiagnostic();
 });

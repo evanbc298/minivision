@@ -225,6 +225,15 @@ body[data-mode="drive"] .dock .chips{opacity:0}
 .voicetxt{font-size:20px;color:var(--txt)}
 
 /* lançador de apps */
+.restmode{position:fixed;inset:0;z-index:20;background:#05070a;
+  display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  opacity:0;transition:opacity .8s}
+.restmode.on{display:flex;opacity:1}
+.restclock{font-size:150px;font-weight:200;letter-spacing:4px;color:#e8eef5;line-height:1}
+.restdate{font-size:22px;color:#6b7684;text-transform:capitalize;margin-top:4px}
+.restrow{display:flex;align-items:center;gap:16px;font-size:30px;color:#aab6c4;margin-top:22px}
+.restrow .restdot{color:#394350}
+.resthint{position:absolute;bottom:40px;font-size:15px;color:#3a4350;letter-spacing:1px}
 .launcher{position:fixed;inset:0;z-index:12;background:rgba(5,7,10,.78);
   display:none;flex-direction:column;align-items:center;justify-content:center;gap:26px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .launcher.on{display:flex}
