@@ -11,6 +11,9 @@ function tick(){
 }
 tick(); setInterval(tick, 10000);
 
+// mapa sempre visível (layout Tesla): inicializa já ao abrir, não só ao andar
+setTimeout(function(){ if (window.mapShow) window.mapShow(); }, 1500);
+
 // tocar no logo busca atualização
 (function(){
   var brand = document.querySelector('.brand');

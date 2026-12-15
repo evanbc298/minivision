@@ -30,27 +30,27 @@
     <div class="greet"><span id="weather" class="weather"></span><span id="greet">Olá</span><b id="outtemp">--°</b></div>
   </header>
 
-  <main class="stage">
+  <main class="cockpit">
 
-    <!-- Esquerda (modo parado) -->
-    <section class="left side">
-      <div class="speed">
-        <span id="speedP">0</span>
-        <small>km/h</small>
+    <!-- Cluster do carro (sempre à esquerda, estilo Tesla) -->
+    <section class="cluster">
+      <div class="cl-top">
+        <div class="cl-left">
+          <div class="speed"><span id="speedP">0</span><small>km/h</small></div>
+          <div class="gears" id="gearsP">
+            <div data-g="P">P</div><div data-g="R">R</div><div data-g="N">N</div><div data-g="D">D</div>
+          </div>
+        </div>
+        <div class="batt" id="batt">
+          <svg viewBox="0 0 180 180">
+            <circle class="track" cx="90" cy="90" r="76"/>
+            <circle id="battarc" class="arc" cx="90" cy="90" r="76" transform="rotate(-90 90 90)"/>
+          </svg>
+          <div class="batttext"><span id="soc">--</span><small>%</small><b id="range">-- km</b></div>
+        </div>
       </div>
-      <div class="gears" id="gearsP">
-        <div data-g="P">P</div><div data-g="R">R</div><div data-g="N">N</div><div data-g="D">D</div>
-      </div>
-      <div class="widgets">
-        <div class="wtile"><small>Externa</small><b id="wExt">--°</b></div>
-        <div class="wtile"><small>Ar</small><b id="wAc">--</b></div>
-        <div class="wtile"><small>Vento</small><b id="wFan">--</b></div>
-        <div class="wtile"><small>Pneus</small><b id="wTyre">--</b></div>
-      </div>
-    </section>
 
-    <!-- Centro: o Mini (nos dois modos) -->
-    <section class="car">
+      <section class="car">
       <div class="carwrap">
         <div class="chargeglow" id="chargeglow"></div>
         <div class="sparks" id="sparks"></div>
@@ -110,29 +110,25 @@
         </svg>
       </div>
       <div class="carhint" id="carhint"></div>
-    </section>
+      </section>
 
-    <!-- Direita (modo parado) -->
-    <section class="right side">
-      <div class="batt" id="batt">
-        <svg viewBox="0 0 180 180">
-          <circle class="track" cx="90" cy="90" r="76"/>
-          <circle id="battarc" class="arc" cx="90" cy="90" r="76" transform="rotate(-90 90 90)"/>
-        </svg>
-        <div class="batttext"><span id="soc">--</span><small>%</small><b id="range">-- km</b></div>
+      <div class="widgets">
+        <div class="wtile"><small>Externa</small><b id="wExt">--°</b></div>
+        <div class="wtile"><small>Ar</small><b id="wAc">--</b></div>
+        <div class="wtile"><small>Vento</small><b id="wFan">--</b></div>
+        <div class="wtile"><small>Pneus</small><b id="wTyre">--</b></div>
       </div>
       <div class="chargecard" id="chargecard">
         <div class="bolt">⚡</div>
         <div class="cinfo"><b id="ctitle">Carregando</b><span id="cdetail">--</span></div>
       </div>
     </section>
-  </main>
 
-  <!-- mapa (modo andando) -->
-  <div class="mapPanel" id="mapPanel">
-    <div id="map"></div>
-    <div class="maplabel">Mapa · ambiente</div>
-  </div>
+    <!-- mapa (sempre à direita, estilo Tesla) -->
+    <div class="mapPanel" id="mapPanel">
+      <div id="map"></div>
+    </div>
+  </main>
 
   <!-- HUD do modo andando -->
   <div class="destbanner" id="destBanner">
