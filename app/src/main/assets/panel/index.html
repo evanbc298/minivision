@@ -161,10 +161,23 @@
       <span class="chip" id="chipLights">Luzes</span>
     </div>
     <div class="dockbtns">
+      <button id="btnApps" class="diag">Apps</button>
       <button id="btnSettings" class="diag">Ajustes</button>
       <button id="btnDiag" class="diag">Diagnóstico</button>
     </div>
   </footer>
+
+  <!-- lançador de apps -->
+  <div class="launcher" id="launcher">
+    <div class="launchgrid">
+      <button class="lapp" data-pkg="com.google.android.apps.maps"><span>🗺️</span>Maps</button>
+      <button class="lapp" data-pkg="com.spotify.music"><span>🎵</span>Spotify</button>
+      <button class="lapp" data-pkg="com.whatsapp"><span>💬</span>WhatsApp</button>
+      <button class="lapp" data-dial="1"><span>📞</span>Telefone</button>
+      <button class="lapp" data-pkg="com.google.android.youtube"><span>▶️</span>YouTube</button>
+    </div>
+    <button class="lclose" id="lclose">Fechar</button>
+  </div>
 
 </div>
 <script src="vendor/leaflet/leaflet.js"></script>

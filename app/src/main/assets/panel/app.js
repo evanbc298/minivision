@@ -18,6 +18,26 @@ document.getElementById('btnSettings').addEventListener('click', function(){
   if (window.MiniVision && window.MiniVision.openSettings) window.MiniVision.openSettings();
 });
 
+// lançador de apps
+document.getElementById('btnApps').addEventListener('click', function(){
+  document.getElementById('launcher').classList.add('on');
+});
+document.getElementById('lclose').addEventListener('click', function(){
+  document.getElementById('launcher').classList.remove('on');
+});
+Array.prototype.forEach.call(document.querySelectorAll('.lapp'), function(btn){
+  btn.addEventListener('click', function(){
+    document.getElementById('launcher').classList.remove('on');
+    if (!window.MiniVision) return;
+    if (btn.getAttribute('data-dial')){ if (MV().dial) MV().dial(); return; }
+    var pkg = btn.getAttribute('data-pkg');
+    if (pkg && MV().openApp){
+      var okApp = MV().openApp(pkg);
+      if (okApp === false) window.alertBanner && window.alertBanner('App não instalado', 'warn');
+    }
+  });
+});
+
 // ---- Música (Spotify e outros) ----
 function MV(){ return window.MiniVision || {}; }
 document.getElementById('mPrev').addEventListener('click', function(){ if (MV().mediaPrev) MV().mediaPrev(); });

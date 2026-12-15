@@ -344,8 +344,29 @@ public class PanelActivity extends Activity {
 
         @android.webkit.JavascriptInterface
         public void openSpotify() {
-            Intent i = getPackageManager().getLaunchIntentForPackage("com.spotify.music");
-            if (i != null) startActivity(i);
+            openApp("com.spotify.music");
+        }
+
+        @android.webkit.JavascriptInterface
+        public boolean openApp(String pkg) {
+            try {
+                Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (i != null) {
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            }
+            return false;
+        }
+
+        @android.webkit.JavascriptInterface
+        public void dial() {
+            try {
+                startActivity(new Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Throwable ignored) {
+            }
         }
 
         @android.webkit.JavascriptInterface
