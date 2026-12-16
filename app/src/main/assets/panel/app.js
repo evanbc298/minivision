@@ -254,12 +254,26 @@ function wmoEmoji(c){
   if (c >= 95) return '⛈️';
   return '';
 }
+function wmoText(c){
+  if (c === 0) return 'Céu limpo';
+  if (c === 1) return 'Predominante sol';
+  if (c === 2) return 'Parcialmente nublado';
+  if (c === 3) return 'Nublado';
+  if (c === 45 || c === 48) return 'Neblina';
+  if (c >= 51 && c <= 57) return 'Garoa';
+  if (c >= 61 && c <= 67) return 'Chuva';
+  if (c >= 71 && c <= 77) return 'Neve';
+  if (c >= 80 && c <= 82) return 'Pancadas de chuva';
+  if (c >= 95) return 'Tempestade';
+  return 'Tempo estável';
+}
 function loadWeather(){
   var g = window._gps || { lat: -26.9906, lon: -48.6349 };   // Balneário Camboriú
   var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + g.lat + '&longitude=' + g.lon +
     '&current=temperature_2m,weather_code&hourly=precipitation_probability&daily=sunrise,sunset&forecast_hours=3&timezone=auto';
   fetch(url).then(function(r){ return r.json(); }).then(function(j){
     var el = document.getElementById('weather');
+    var hhmm = function(iso){ var t = (iso || '').split('T')[1] || ''; return t.slice(0,5); };
     if (j.daily && j.daily.sunrise && j.daily.sunset){
       sunriseH = hourOf(j.daily.sunrise[0]); sunsetH = hourOf(j.daily.sunset[0]);
       applyDaylight();
@@ -272,9 +286,18 @@ function loadWeather(){
     }
     el.textContent = emoji + (rain >= 50 ? ' chuva ' + rain + '%' : '');
     weatherRain = rain >= 60 || [51,53,55,61,63,65,80,81,82,95,96,99].indexOf(j.current.weather_code) >= 0;
+    // guarda o clima pra tela de boas-vindas
+    window._wx = {
+      emoji: emoji, cond: wmoText(j.current.weather_code),
+      temp: (j.current.temperature_2m != null ? Math.round(j.current.temperature_2m) : null),
+      rain: rain,
+      sunrise: j.daily && j.daily.sunrise ? hhmm(j.daily.sunrise[0]) : null,
+      sunset: j.daily && j.daily.sunset ? hhmm(j.daily.sunset[0]) : null
+    };
+    if (window._welWx) window._welWx();
   }).catch(function(){});
 }
-setTimeout(loadWeather, 3000);
+setTimeout(loadWeather, 600);
 setInterval(loadWeather, 900000);   // a cada 15 min
 var weatherRain = false;
 
@@ -859,6 +882,7 @@ function decideMode(d){
 window.updateCar = function(d){
   if (!d || d.ok === false) return;
   last = d;
+  if (window._welBatt) window._welBatt(d);
 
   var mode = decideMode(d);
   var prev = document.body.getAttribute('data-mode');
@@ -1087,3 +1111,50 @@ window.updateCar = function(d){
 
 function setDoor(id, lock){ var el = document.getElementById(id); if (el) el.classList.toggle('open', lock === 0); }
 function countOpen(d){ var n = 0; ['lockFL','lockFR','lockRL','lockRR'].forEach(function(k){ if (d[k] === 0) n++; }); return n; }
+
+// ---- Tela de boas-vindas (abre com o carro, some sozinha) ----
+(function(){
+  var wel = document.getElementById('welcome');
+  if (!wel) return;
+  var h = new Date().getHours();
+  var g = (h >= 5 && h < 12) ? 'Bom dia' : (h >= 12 && h < 18) ? 'Boa tarde' : 'Boa noite';
+  var hi = document.getElementById('welHi'); if (hi) hi.textContent = g + ', Evan';
+  var closed = false, spoke = false;
+  function closeWel(){ if (closed) return; closed = true; wel.classList.add('gone');
+    setTimeout(function(){ wel.style.display = 'none'; }, 800); }
+  window._welBatt = function(d){
+    var b = document.getElementById('welBatt');
+    if (b && d && d.soc != null) b.textContent = '🔋 ' + d.soc + '%' + (d.rangeKm != null ? (' · ' + d.rangeKm + ' km') : '');
+  };
+  window._welWx = function(){
+    var wx = window._wx; if (!wx) return;
+    var w = document.getElementById('welWx');
+    if (w) w.textContent = (wx.emoji ? wx.emoji + ' ' : '') + wx.cond + (wx.temp != null ? (' · ' + wx.temp + '°') : '');
+    var sun = document.getElementById('welSun');
+    if (sun){
+      var morning = new Date().getHours() < 12;
+      if (morning && wx.sunrise) sun.textContent = '· 🌅 nascer do sol ' + wx.sunrise;
+      else if (wx.sunset) sun.textContent = '· 🌇 pôr do sol ' + wx.sunset;
+    }
+    // advertência de tempo ruim (cuidado ao dirigir)
+    var wn = document.getElementById('welWarn');
+    var bad = (wx.rain >= 50) || /Chuva|Pancadas|Tempestade|Neblina|Garoa|Neve/.test(wx.cond);
+    if (wn){
+      if (bad){
+        wn.classList.add('on');
+        var msg = /Tempestade/.test(wx.cond) ? 'Tempestade na região — atenção redobrada ao dirigir'
+          : /Neblina/.test(wx.cond) ? 'Neblina — reduza a velocidade e acenda os faróis'
+          : /Neve/.test(wx.cond) ? 'Risco de pista escorregadia — cuidado ao dirigir'
+          : 'Tempo chuvoso — cuidado ao dirigir, Evan';
+        wn.textContent = '⚠️ ' + msg;
+        if (!spoke && copOn){ spoke = true; vspeak(msg + '.'); }
+      } else wn.classList.remove('on');
+    }
+  };
+  var go = document.getElementById('welGo');
+  if (go) go.addEventListener('click', function(e){ e.stopPropagation(); closeWel(); if (typeof openPlan === 'function') openPlan(); });
+  wel.style.pointerEvents = 'auto';
+  wel.addEventListener('click', closeWel);
+  setTimeout(closeWel, 5500);
+  if (window._wx) window._welWx();
+})();

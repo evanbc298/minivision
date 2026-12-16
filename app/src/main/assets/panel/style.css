@@ -373,3 +373,46 @@ body.navigating .map-top{display:none}
   border:1px solid rgba(255,255,255,.08);color:#c3ccd6;font-size:13px;font-weight:600;
   padding:5px 11px;border-radius:11px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .tb-tyre.warn{color:#241700;background:var(--warn);border-color:var(--warn)}
+
+/* ===== tela de boas-vindas (abre com o carro, some sozinha) ===== */
+.welcome{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(60% 60% at 50% 42%, #10151d 0%, #070a0e 100%);
+  opacity:1;transition:opacity .7s ease;pointer-events:none}
+.welcome.gone{opacity:0}
+.wel-inner{display:flex;flex-direction:column;align-items:center;gap:10px;
+  animation:welIn 1s cubic-bezier(.22,1,.36,1)}
+.wel-logo{font-size:17px;letter-spacing:4px;color:#6b7686;font-weight:600;margin-bottom:8px}
+.wel-logo b{color:var(--accent)}
+.wel-hi{font-size:48px;font-weight:300;color:#fff;letter-spacing:-.5px}
+.wel-wx{font-size:18px;color:#aeb8c4;margin-top:2px}
+.wel-warn{display:none;margin-top:12px;font-size:16px;font-weight:600;color:#241700;
+  background:var(--warn);padding:9px 18px;border-radius:13px}
+.wel-warn.on{display:block}
+.wel-go{margin-top:20px;font-size:18px;font-weight:600;color:#fff;background:var(--accent);
+  border:1px solid rgba(255,255,255,.22);padding:13px 26px;border-radius:15px;
+  box-shadow:0 8px 24px rgba(62,139,255,.35)}
+.wel-foot{margin-top:18px;font-size:15px;color:#8A93A0;display:flex;align-items:center;gap:10px}
+.wel-sun{color:#9aa6b4}
+@keyframes welIn{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+
+/* ===== animações premium da boas-vindas ===== */
+.welcome::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(42% 42% at 50% 42%, rgba(62,139,255,.16), transparent 70%);
+  animation:welGlow 4.5s ease-in-out infinite}
+@keyframes welGlow{0%,100%{opacity:.5;transform:scale(1)}50%{opacity:1;transform:scale(1.08)}}
+.wel-inner{position:relative;z-index:1;animation:none}
+.wel-inner > *{opacity:0;animation:welUp .85s cubic-bezier(.22,1,.36,1) forwards}
+.wel-logo{animation-delay:.10s;letter-spacing:4px}
+.wel-hi{animation-delay:.28s}
+.wel-wx{animation-delay:.46s}
+.wel-warn{animation-delay:.58s}
+.wel-foot{animation-delay:.9s}
+@keyframes welUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.wel-go{animation:welUp .85s cubic-bezier(.22,1,.36,1) .72s forwards, welBreath 2.6s ease-in-out 1.8s infinite}
+@keyframes welBreath{0%,100%{box-shadow:0 8px 24px rgba(62,139,255,.35)}50%{box-shadow:0 12px 36px rgba(62,139,255,.62)}}
+/* leve brilho deslizando no logo */
+.wel-logo{background:linear-gradient(100deg,#6b7686 30%,#eaf2ff 50%,#6b7686 70%);
+  background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:welUp .85s cubic-bezier(.22,1,.36,1) .10s forwards, welShine 3.2s linear 1s infinite}
+.wel-logo b{color:var(--accent);-webkit-text-fill-color:var(--accent)}
+@keyframes welShine{from{background-position:120% 0}to{background-position:-120% 0}}
