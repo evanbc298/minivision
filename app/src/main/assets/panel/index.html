@@ -168,6 +168,14 @@
     <button class="dbClose" id="dbClose" aria-label="tirar destino">✕</button>
   </div>
 
+  <!-- Sugestão de eletroposto (copiloto de carga) -->
+  <div class="chgsuggest" id="chgSuggest">
+    <span class="cs-ico">⚡</span>
+    <div class="cs-txt"><b id="csTitle">Bateria baixa</b><span id="csSub">—</span></div>
+    <button class="cs-go" id="csGo">Me leve até lá</button>
+    <button class="cs-x" id="csClose" aria-label="dispensar">✕</button>
+  </div>
+
   <div class="driveHUD">
     <div class="dspeed"><span id="speedD">0</span><small>km/h</small></div>
     <div class="dgear" id="dgear">D</div>
@@ -195,7 +203,7 @@
     </div>
     <button class="mediaEnable" id="mediaEnable">♪ Ativar música</button>
     <button class="cb-ic" id="btnPhone" aria-label="telefone">📞</button>
-    <div class="cb-climate"><span class="cbc-ico">❄️</span><b id="acBar">--</b><span class="cbc-fan" id="fanBar">·</span></div>
+    <div class="cb-climate" id="cbClimate"><span class="cbc-ico">❄️</span><b id="acBar">--</b><span class="cbc-fan" id="fanBar">·</span></div>
     <div class="cb-feats">
       <button id="btnTrip" class="diag">Viagem</button>
       <button id="btnEnergy" class="diag">⚡ Energia</button>
@@ -257,6 +265,31 @@
     </div>
     <div class="statusgrid" id="statusGrid"></div>
     <div class="energyfoot">Tudo em leitura, direto do carro. Nada é comandado aqui.</div>
+  </div>
+
+  <div class="energy" id="climate">
+    <div class="energyhead">
+      <h3>❄️ Clima</h3>
+      <button class="lclose" id="clClose">Fechar</button>
+    </div>
+    <div class="climwrap">
+      <div class="climtemp">
+        <button class="climbig" id="clMinus">−</button>
+        <div class="climtval"><b id="clTemp">21.5</b><small>°C</small></div>
+        <button class="climbig" id="clPlus">+</button>
+      </div>
+      <div class="climrow">
+        <button class="climtog" id="clAc" data-on="1">A/C</button>
+        <button class="climtog" id="clAuto" data-on="1">Auto</button>
+        <button class="climtog" id="clRecirc" data-on="0">Recirc.</button>
+        <button class="climtog" id="clDefr" data-on="0">Desemb.</button>
+      </div>
+      <div class="climfan">
+        <span class="climlbl">Ventilação</span>
+        <div class="climfanbar" id="clFanBar"></div>
+      </div>
+    </div>
+    <div class="energyfoot" id="clFoot">Controles em preparação — ainda não enviam comando ao carro. Vão conectar depois do teste de segurança no P.</div>
   </div>
 
   <div class="energy" id="plan">

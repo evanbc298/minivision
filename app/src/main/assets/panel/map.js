@@ -94,7 +94,11 @@ window.loadChargers = function(lat, lon){
     .then(function(r){ return r.json(); })
     .then(function(j){
       window._chargers = (j.elements || []).filter(function(e){ return e.lat && e.lon; })
-        .map(function(e){ return { lat: e.lat, lon: e.lon }; });
+        .map(function(e){
+          var t = e.tags || {};
+          var nm = t.name || t.operator || t.brand || 'Eletroposto';
+          return { lat: e.lat, lon: e.lon, name: nm };
+        });
       renderChargers();
     }).catch(function(){});
 };
@@ -107,10 +111,14 @@ function renderChargers(){
 }
 window.setChargersVisible = function(on){ if (on === chargersVisible) return; chargersVisible = on; renderChargers(); };
 window.nearestChargerKm = function(lat, lon){
+  var c = window.nearestCharger(lat, lon);
+  return c ? c.km : null;
+};
+window.nearestCharger = function(lat, lon){
   var best = null;
   (window._chargers || []).forEach(function(c){
     var d = hav2(lat, lon, c.lat, c.lon);
-    if (best == null || d < best) best = d;
+    if (best == null || d < best.km) best = { name: c.name, lat: c.lat, lon: c.lon, km: d };
   });
   return best;
 };

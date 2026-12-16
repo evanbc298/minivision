@@ -238,7 +238,7 @@ var sfxOn = true;
 try { sfxOn = !window.MiniVision || window.MiniVision.getBool('sfx', true); } catch(e){ sfxOn = true; }
 if (window.Snd) window.Snd.setEnabled(sfxOn);
 // carregadores: 0 = quando bateria baixa (padrão), 1 = sempre, 2 = nunca
-var chargerMode = 0, chargerLowSoc = 25, armedCharger = false;
+var chargerMode = 0, chargerLowSoc = 25, armedCharger = false, chgLastLevel = 0;
 try { if (window.MiniVision){ chargerMode = window.MiniVision.getInt('chargerMode', 0); chargerLowSoc = window.MiniVision.getInt('chargerLowSoc', 25); } } catch(e){}
 document.addEventListener('click', function(){ if (window.Snd) window.Snd.resume(); }, { once:true });
 document.addEventListener('touchstart', function(){ if (window.Snd) window.Snd.resume(); }, { once:true });
@@ -790,6 +790,47 @@ var copOn = true;
 try { copOn = !window.MiniVision || window.MiniVision.getBool('copilot', true); } catch(e){ copOn = true; }
 var cop = { belt:false, lights:false, driveStart:0, lastBreak:0, lastMove:0 };
 function isNightNow(){ var h = new Date().getHours(); return h >= 19 || h < 6; }
+
+// Sugere o eletroposto mais próximo ao ficar sem carga (25/15/10%), com voz e botão "me leve até lá"
+function chargerSuggest(d, level){
+  var g = window._gps;
+  var c = (g && window.nearestCharger) ? window.nearestCharger(g.lat, g.lon) : null;
+  var title, voice, lvl;
+  if (level === 10){ title = 'Bateria crítica — ' + d.soc + '%'; lvl = 'bad'; voice = 'Bateria crítica, ' + d.soc + ' por cento. Procure recarga agora'; }
+  else if (level === 15){ title = 'Bateria baixa — ' + d.soc + '%'; lvl = 'bad'; voice = 'Bateria em ' + d.soc + ' por cento. Carregue logo'; }
+  else { title = 'Ficando sem carga — ' + d.soc + '%'; lvl = 'warn'; voice = 'Você está ficando sem carga, ' + d.soc + ' por cento'; }
+  var sub;
+  if (c){
+    sub = '⚡ ' + c.name + ' · ' + c.km.toFixed(1) + ' km';
+    voice += '. O eletroposto ' + c.name + ' fica a ' + c.km.toFixed(1) + ' quilômetros. Quer que eu te leve?';
+    window._suggestedCharger = c;
+  } else {
+    sub = 'Veja os eletropostos no mapa';
+    voice += '. Veja os eletropostos no mapa';
+    window._suggestedCharger = null;
+  }
+  showChgSuggest(title, sub, lvl, !!c);
+  if (window.Snd){ if (level === 25) window.Snd.warn(); else window.Snd.bad(); }
+  vspeak(voice);
+}
+function showChgSuggest(title, sub, lvl, hasBtn){
+  var el = document.getElementById('chgSuggest'); if (!el) return;
+  document.getElementById('csTitle').textContent = title;
+  document.getElementById('csSub').textContent = sub;
+  document.getElementById('csGo').style.display = hasBtn ? 'inline-flex' : 'none';
+  el.className = 'chgsuggest on ' + (lvl === 'bad' ? 'crit' : '');
+}
+function hideChgSuggest(){ var el = document.getElementById('chgSuggest'); if (el) el.classList.remove('on'); }
+(function(){
+  var go = document.getElementById('csGo'), x = document.getElementById('csClose');
+  if (go) go.addEventListener('click', function(){
+    var c = window._suggestedCharger;
+    hideChgSuggest();
+    if (c && window.MVNav){ MVNav.start({ lat: c.lat, lon: c.lon, label: c.name }); }
+    else if (c && MV().navigateTo){ MV().navigateTo(c.lat, c.lon, c.name); }
+  });
+  if (x) x.addEventListener('click', hideChgSuggest);
+})();
 function runCopilot(d){
   if (!copOn) return;
   var driving = document.body.getAttribute('data-mode') === 'drive';
@@ -948,19 +989,20 @@ window.updateCar = function(d){
   if (window._dest) updateDestBanner();
   if (document.getElementById('status').classList.contains('on')) statusRender();
 
-  // direção inteligente: carregadores aparecem na bateria baixa + aviso do mais próximo
+  // copiloto de carga: carregadores no mapa + escalada de avisos (25/15/10%) com sugestão
   var lowNeed = d.soc != null && d.soc <= chargerLowSoc && !d.plugged;
   var showCh = chargerMode === 1 || (chargerMode === 0 && lowNeed);
   if (window.setChargersVisible) window.setChargersVisible(showCh);
-  if (lowNeed && !armedCharger){
-    armedCharger = true;
-    var km = window._gps && window.nearestChargerKm ? window.nearestChargerKm(window._gps.lat, window._gps.lon) : null;
-    var msg = 'Bateria em ' + d.soc + '%.' + (km != null ? ' Eletroposto mais próximo a ' + km.toFixed(1) + ' km.' : ' Veja os eletropostos no mapa.');
-    window.alertBanner('Bateria baixa — veja os eletropostos', 'warn');
-    if (window.Snd) window.Snd.warn();
-    vspeak(msg);
-  } else if (d.soc != null && (d.soc > chargerLowSoc + 5 || d.plugged)){
-    armedCharger = false;
+  if (d.plugged || d.soc == null){
+    chgLastLevel = 0;
+  } else {
+    var soc = d.soc;
+    var level = soc <= 10 ? 10 : (soc <= 15 ? 15 : (soc <= chargerLowSoc ? 25 : 0));
+    if (level && (chgLastLevel === 0 || level < chgLastLevel)){
+      chgLastLevel = level;
+      chargerSuggest(d, level);
+    }
+    if (soc > chargerLowSoc + 5) chgLastLevel = 0;   // recuperou a carga
   }
 
   // limite da via (placa) + aviso ao passar
@@ -1157,4 +1199,38 @@ function countOpen(d){ var n = 0; ['lockFL','lockFR','lockRL','lockRR'].forEach(
   wel.addEventListener('click', closeWel);
   setTimeout(closeWel, 5500);
   if (window._wx) window._welWx();
+})();
+
+// ---- Painel de clima (VISUAL; conecta ao carro só após o teste de segurança no P) ----
+(function(){
+  var cb = document.getElementById('cbClimate');
+  var panel = document.getElementById('climate');
+  if (!cb || !panel) return;
+  var clim = { temp: 21.5, ac: 1, auto: 1, recirc: 0, defr: 0, fan: 2 };
+  function render(){
+    document.getElementById('clTemp').textContent = clim.temp.toFixed(1);
+    [['clAc','ac'],['clAuto','auto'],['clRecirc','recirc'],['clDefr','defr']].forEach(function(p){
+      document.getElementById(p[0]).setAttribute('data-on', clim[p[1]] ? '1' : '0');
+    });
+    var bar = document.getElementById('clFanBar'); bar.innerHTML = '';
+    for (var i = 1; i <= 5; i++){
+      var s = document.createElement('div'); s.className = 'fseg' + (i <= clim.fan ? ' on' : '');
+      (function(n){ s.addEventListener('click', function(){ clim.fan = n; render(); }); })(i);
+      bar.appendChild(s);
+    }
+  }
+  function openClim(){
+    if (last){ if (last.acSet != null) clim.temp = last.acSet; if (last.acOn != null) clim.ac = last.acOn ? 1 : 0; if (last.fan != null) clim.fan = Math.max(0, Math.min(5, last.fan)); }
+    render(); panel.classList.add('on');
+    if (typeof refresh3dPaused === 'function') refresh3dPaused();
+  }
+  cb.addEventListener('click', openClim);
+  document.getElementById('clClose').addEventListener('click', function(){ panel.classList.remove('on'); if (typeof refresh3dPaused === 'function') refresh3dPaused(); });
+  document.getElementById('clMinus').addEventListener('click', function(){ clim.temp = Math.max(16, clim.temp - 0.5); render(); });
+  document.getElementById('clPlus').addEventListener('click', function(){ clim.temp = Math.min(28, clim.temp + 0.5); render(); });
+  ['clAc','clAuto','clRecirc','clDefr'].forEach(function(id){
+    var k = { clAc:'ac', clAuto:'auto', clRecirc:'recirc', clDefr:'defr' }[id];
+    document.getElementById(id).addEventListener('click', function(){ clim[k] = clim[k] ? 0 : 1; render(); });
+  });
+  render();
 })();

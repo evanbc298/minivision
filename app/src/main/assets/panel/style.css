@@ -416,3 +416,40 @@ body.navigating .map-top{display:none}
   animation:welUp .85s cubic-bezier(.22,1,.36,1) .10s forwards, welShine 3.2s linear 1s infinite}
 .wel-logo b{color:var(--accent);-webkit-text-fill-color:var(--accent)}
 @keyframes welShine{from{background-position:120% 0}to{background-position:-120% 0}}
+
+/* ===== painel de clima (visual; conecta após o teste) ===== */
+#cbClimate{cursor:pointer}
+.climwrap{display:flex;flex-direction:column;gap:22px;padding:10px 4px;align-items:center}
+.climtemp{display:flex;align-items:center;gap:30px}
+.climbig{width:70px;height:70px;border-radius:50%;background:rgba(22,27,34,.7);
+  border:1px solid rgba(255,255,255,.12);color:#fff;font-size:34px;font-weight:300;line-height:1;
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.climbig:active{background:var(--accent)}
+.climtval{display:flex;align-items:baseline;gap:4px}
+.climtval b{font-size:64px;font-weight:300;color:#fff}
+.climtval small{font-size:20px;color:var(--muted)}
+.climrow{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.climtog{min-width:96px;padding:14px 20px;border-radius:14px;font-size:16px;font-weight:600;
+  background:rgba(22,27,34,.7);border:1px solid rgba(255,255,255,.1);color:#aeb8c4}
+.climtog[data-on="1"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.climfan{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%;max-width:440px}
+.climlbl{font-size:14px;color:var(--muted)}
+.climfanbar{display:flex;gap:8px}
+.climfanbar .fseg{width:40px;height:26px;border-radius:7px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.1)}
+.climfanbar .fseg.on{background:var(--accent);border-color:var(--accent)}
+
+/* ===== sugestão de eletroposto (copiloto de carga) ===== */
+.chgsuggest{position:fixed;top:54px;left:50%;transform:translateX(-50%) translateY(-12px);
+  z-index:700;display:none;align-items:center;gap:13px;max-width:92%;
+  background:rgba(16,21,28,.92);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+  border:1px solid rgba(245,158,11,.5);border-left:4px solid var(--warn);border-radius:15px;
+  padding:12px 15px;box-shadow:0 12px 34px rgba(0,0,0,.5);opacity:0;transition:opacity .3s, transform .3s}
+.chgsuggest.on{display:flex;opacity:1;transform:translateX(-50%) translateY(0)}
+.chgsuggest.crit{border-color:rgba(255,69,58,.6);border-left-color:var(--bad)}
+.chgsuggest .cs-ico{font-size:24px;filter:drop-shadow(0 0 8px rgba(245,158,11,.6))}
+.cs-txt{display:flex;flex-direction:column;line-height:1.2}
+.cs-txt b{font-size:16px;color:#fff}
+.cs-txt span{font-size:13px;color:#cdd7e2}
+.cs-go{background:var(--accent);border:1px solid rgba(255,255,255,.22);color:#fff;
+  font-size:14px;font-weight:600;padding:9px 15px;border-radius:11px;white-space:nowrap}
+.cs-x{background:transparent;border:none;color:var(--muted);font-size:16px;padding:4px 6px}
