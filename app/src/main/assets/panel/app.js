@@ -547,7 +547,7 @@ function openStatus(){
   document.getElementById('status').classList.add('on');
   refresh3dPaused();
 }
-['chipBelt','chipDoors','chipLights'].forEach(function(id){
+['chipBelt','chipDoors','chipLights','tbTyre'].forEach(function(id){
   var el = document.getElementById(id);
   if (el) el.addEventListener('click', openStatus);
 });
@@ -687,6 +687,15 @@ document.getElementById('dbClose').addEventListener('click', function(){
 document.getElementById('pNav').addEventListener('click', function(){
   var d = window._dest;
   if (d && MV().navigateTo){ MV().navigateTo(d.lat, d.lon, d.label || d.name || 'Destino'); }
+});
+var pStartBtn = document.getElementById('pStart');
+if (pStartBtn) pStartBtn.addEventListener('click', function(){
+  var d = window._dest;
+  if (!d){ document.getElementById('pFoot').textContent = 'Busque um destino primeiro.'; return; }
+  document.getElementById('plan').classList.remove('on');
+  document.getElementById('destBanner').classList.remove('on'); // o card de navegação assume
+  refresh3dPaused();
+  if (window.MVNav) MVNav.start(d);
 });
 document.getElementById('pTrack').addEventListener('click', function(){
   // mantém o destino ativo (banner ao vivo) e fecha a tela
@@ -947,6 +956,13 @@ window.updateCar = function(d){
   wTyre.textContent = tyreOk ? 'OK' : '!';
   var tyreCard = wTyre.parentNode && wTyre.parentNode.parentNode;
   if (tyreCard) tyreCard.className = 'icard' + (tyreOk ? '' : ' warn');
+  // ícone de pneus na barra de cima (jeito Tesla): OK ou ! + destaque se baixo
+  var tbT = document.getElementById('tbTyreVal');
+  if (tbT){
+    tbT.textContent = tyreOk ? 'OK' : '!';
+    var tbEl = document.getElementById('tbTyre');
+    if (tbEl) tbEl.className = 'tb-tyre' + (tyreOk ? '' : ' warn');
+  }
   // Clima na barra de controle
   var acBar = document.getElementById('acBar');
   if (acBar) acBar.textContent = d.acSet != null ? (d.acSet + '°') : (d.acOn === 1 ? 'on' : (d.acOn === 0 ? 'off' : '--'));

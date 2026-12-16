@@ -41,7 +41,26 @@ function initMap(){
     }
   });
   mvMarker = L.marker(HOME, { icon: carIcon(0) }).addTo(mvMap);
+  window.mvMap = mvMap;
 }
+
+// ---- linha da rota (navegação nativa) ----
+var navLine = null, navCasing = null, navDestMark = null;
+window.navDrawRoute = function (coords) {
+  if (!mvMap || !coords || !coords.length) return;
+  window.navClearRoute();
+  // sombra/base mais grossa + linha azul por cima (estilo Tesla)
+  navCasing = L.polyline(coords, { color: '#0b3b8f', weight: 12, opacity: 0.55, lineJoin: 'round', lineCap: 'round' }).addTo(mvMap);
+  navLine = L.polyline(coords, { color: '#3E8BFF', weight: 6, opacity: 0.95, lineJoin: 'round', lineCap: 'round' }).addTo(mvMap);
+  var end = coords[coords.length - 1];
+  navDestMark = L.circleMarker(end, { radius: 7, color: '#fff', weight: 2, fillColor: '#EF4444', fillOpacity: 1 }).addTo(mvMap);
+  try { mvMap.fitBounds(navLine.getBounds(), { padding: [60, 60], maxZoom: 16 }); } catch (e) {}
+};
+window.navClearRoute = function () {
+  [navLine, navCasing, navDestMark].forEach(function (l) { if (l && mvMap) mvMap.removeLayer(l); });
+  navLine = navCasing = navDestMark = null;
+};
+window.navArrived = function () { /* gancho de chegada, se precisar animar */ };
 
 // chamado quando entra no modo andando
 window.mapShow = function(){
@@ -111,9 +130,12 @@ window.updateGps = function(lat, lon, heading){
   mvHasFix = true;
   window.loadChargers(lat, lon);
   var p = [lat, lon];
-  mvMap.setView(p, mvMap.getZoom(), { animate: true, duration: 0.6 });
+  // durante a navegação, o mapa segue o carro mais fechado; senão, comportamento normal
+  var navOn = window.MVNav && MVNav.isActive && MVNav.isActive();
+  mvMap.setView(p, navOn ? Math.max(mvMap.getZoom(), 17) : mvMap.getZoom(), { animate: true, duration: 0.5 });
   if (mvMarker){
     mvMarker.setLatLng(p);
     mvMarker.setIcon(carIcon(heading || 0));
   }
+  if (navOn) { try { MVNav.onGps(lat, lon, heading); } catch (e) {} }
 };

@@ -316,3 +316,60 @@ body[data-mode="drive"] .destbanner.on{display:flex;opacity:1;transform:translat
 .banner.bad{background:#d13a2e}
 .banner::before{content:"⚠";font-size:20px}
 .banner.info::before{content:"ℹ"}
+
+/* ===== passe de polimento Tesla: glass + palco + dock de clima ===== */
+.icard, .cb-ic, .media, .mediaEnable, .cb-climate, .diag, .map-search, .mchip, .chargecard{
+  background:rgba(22,27,34,.62);
+  -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
+  border:1px solid rgba(255,255,255,.08);
+}
+.cb-nav{ background:var(--accent); border:1px solid rgba(255,255,255,.22); }
+/* palco do carro: brilho radial sutil sob o veículo */
+.lp-main{ position:relative; }
+.lp-main::before{ content:""; position:absolute; left:52%; top:56%; transform:translate(-50%,-50%);
+  width:72%; height:54%; border-radius:50%;
+  background:radial-gradient(ellipse at center, rgba(62,139,255,.12), rgba(62,139,255,0) 70%);
+  pointer-events:none; z-index:0; }
+.lp-info{ position:relative; z-index:2; }
+#carsvg, #car3d{ position:relative; z-index:1; }
+/* barra de baixo: clima em destaque, feats discretos */
+.controlbar{ gap:12px; }
+.cb-climate{ padding:0 20px; height:50px; }
+.cb-climate b{ font-size:20px; }
+.cb-feats{ gap:5px; }
+.cb-feats .diag{ font-size:12px; padding:8px 11px; color:#aeb8c4; }
+/* cards um respiro a mais */
+.lp-cards{ gap:12px; }
+.icard{ padding:12px 14px; }
+
+/* ===== card de navegação nativa (curva a curva) ===== */
+.navcard{position:absolute;top:14px;left:14px;right:14px;z-index:600;display:none;
+  background:rgba(16,21,28,.82);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+  border:1px solid rgba(255,255,255,.1);border-left:4px solid var(--accent);border-radius:16px;
+  padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.navcard.on{display:block}
+body.navigating .map-top{display:none}
+.nav-main{display:flex;align-items:center;gap:14px}
+.nav-arrow{width:52px;height:52px;flex:none;border-radius:14px;background:rgba(62,139,255,.2);
+  border:1px solid rgba(62,139,255,.45);display:flex;align-items:center;justify-content:center;
+  font-size:30px;color:#eaf2ff;line-height:1}
+.nav-txt{min-width:0}
+.nav-dist{font-size:26px;font-weight:700;color:#fff;line-height:1.1}
+.nav-road{font-size:15px;color:#aeb8c4;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin-top:11px;padding-top:10px;border-top:1px solid rgba(255,255,255,.1);
+  font-size:13px;color:#9aa6b4}
+.nav-btns{display:flex;gap:8px;flex:none}
+.nav-gbtn,.nav-sbtn{border:1px solid var(--line);background:rgba(22,27,34,.7);color:#cdd7e2;
+  font-size:13px;font-weight:600;padding:7px 12px;border-radius:10px}
+.nav-sbtn{color:#ff6b61;border-color:rgba(255,107,97,.4)}
+
+/* ===== jeito Tesla: tela limpa — sem cards, pneus como ícone ===== */
+.lp-cards{display:none !important}
+.chargecard{margin-top:0}
+/* o carro ganha todo o espaço do painel esquerdo */
+.lp-main{flex:1}
+.tb-tyre{display:inline-flex;align-items:center;gap:5px;background:rgba(22,27,34,.6);
+  border:1px solid rgba(255,255,255,.08);color:#c3ccd6;font-size:13px;font-weight:600;
+  padding:5px 11px;border-radius:11px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.tb-tyre.warn{color:#241700;background:var(--warn);border-color:var(--warn)}
