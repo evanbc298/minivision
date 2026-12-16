@@ -762,6 +762,48 @@ function showSign(){
   else el.classList.remove('on');
 }
 
+// ===== Copiloto de segurança (só AVISA — nunca comanda o carro, não substitui sua atenção) =====
+var copOn = true;
+try { copOn = !window.MiniVision || window.MiniVision.getBool('copilot', true); } catch(e){ copOn = true; }
+var cop = { belt:false, lights:false, driveStart:0, lastBreak:0, lastMove:0 };
+function isNightNow(){ var h = new Date().getHours(); return h >= 19 || h < 6; }
+function runCopilot(d){
+  if (!copOn) return;
+  var driving = document.body.getAttribute('data-mode') === 'drive';
+  var sp = d.speed || 0;
+  var now = Date.now();
+
+  // 1) Cinto solto ao andar
+  if (driving && sp > 8 && d.beltDriver === 1){
+    if (!cop.belt){ cop.belt = true;
+      window.alertBanner('Cinto solto', 'bad');
+      if (window.Snd) window.Snd.warn();
+      vspeak('Atenção: cinto de segurança solto.'); }
+  } else if (d.beltDriver === 0){ cop.belt = false; }
+
+  // 2) Faróis à noite ou na chuva
+  var lightsOn = d.dayLight === 1 || d.dayLight === 2;
+  if (driving && sp > 5 && !lightsOn && (isNightNow() || weatherRain)){
+    if (!cop.lights){ cop.lights = true;
+      window.alertBanner('Acenda os faróis', 'warn');
+      vspeak(weatherRain ? 'Está chovendo. Melhor acender os faróis.' : 'Está escuro. Acenda os faróis.'); }
+  } else if (lightsOn){ cop.lights = false; }
+
+  // 3) Lembrete de pausa (anti-fadiga): avisa a cada 2h dirigindo; zera após 10 min parado
+  if (driving && sp > 3){
+    if (!cop.driveStart) { cop.driveStart = now; cop.lastBreak = now; }
+    cop.lastMove = now;
+    if (now - cop.lastBreak >= 7200000){ // 2 horas
+      cop.lastBreak = now;
+      window.alertBanner('Hora de uma pausa', 'info');
+      if (window.Snd) window.Snd.info();
+      vspeak('Você está dirigindo há duas horas. Que tal uma pausa para descansar?');
+    }
+  } else if (cop.driveStart && now - cop.lastMove > 600000){ // 10 min parado = descansou
+    cop.driveStart = 0;
+  }
+}
+
 var GEAR_MAP = { 1:'P', 2:'R', 3:'N', 4:'D' };
 var ARC = 477.5;
 var last = {};
@@ -876,6 +918,7 @@ window.updateCar = function(d){
   tripUpdate(d);
   energyUpdate(d);
   runAutomations(d);
+  runCopilot(d);
   if (document.getElementById('tripcard').classList.contains('on')) tripRender();
   if (document.getElementById('energy').classList.contains('on')) energyRender();
   if (window._dest) updateDestBanner();
@@ -904,6 +947,7 @@ window.updateCar = function(d){
     if (!armedOverLimit){
       armedOverLimit = true;
       window.alertBanner('Acima do limite (' + roadLimit + ')', 'warn');
+      if (copOn){ if (window.Snd) window.Snd.warn(); vspeak('Você está acima do limite de ' + roadLimit + '.'); }
     }
   } else {
     sign.classList.remove('over');
