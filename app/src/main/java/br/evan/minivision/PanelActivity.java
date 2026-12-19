@@ -128,7 +128,7 @@ public class PanelActivity extends Activity {
         bgThread.start();
         bg = new Handler(bgThread.getLooper());
 
-        web.loadUrl("https://appassets.androidplatform.net/assets/panel/index.html");
+        web.loadUrl("https://appassets.androidplatform.net/assets/panel2/index.html");   // nova estrutura (v68)
         ui.postDelayed(() -> checkForUpdate(false), 6000);   // checa atualização sozinho ao abrir
         bg.post(() -> {
             reader.init();
@@ -627,6 +627,12 @@ public class PanelActivity extends Activity {
         @android.webkit.JavascriptInterface
         public int devices() {
             return reader.deviceCount();
+        }
+
+        /** Volta para a tela antiga só nesta sessão; ao reabrir o app, a nova estrutura carrega de novo. */
+        @android.webkit.JavascriptInterface
+        public void oldPanel() {
+            ui.post(() -> web.loadUrl("https://appassets.androidplatform.net/assets/panel/index.html"));
         }
 
         @android.webkit.JavascriptInterface

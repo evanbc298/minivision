@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>MINI VISION</title>
+<link rel="stylesheet" href="../panel/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="shell.css?v=68">
+</head>
+<body>
+<div id="app" data-state="park">
+
+  <section id="left" aria-label="Estado do carro">
+    <header class="lhead">
+      <div class="speed" id="speedBox"><span id="speed">0</span><small>km/h</small></div>
+      <div class="gear" id="gear" aria-label="Marcha"><b data-g="P">P</b><b data-g="R">R</b><b data-g="N">N</b><b data-g="D">D</b></div>
+      <div class="batt"><span id="soc">--</span><small>%</small>
+        <svg class="battico" viewBox="0 0 34 16" aria-hidden="true"><rect x="1" y="1" width="28" height="14" rx="3.5" class="bo"/><rect x="30.5" y="5" width="2.5" height="6" rx="1" class="bn"/><rect id="battFill" x="3" y="3" width="24" height="10" rx="2"/></svg>
+      </div>
+    </header>
+
+    <div class="stage">
+      <canvas id="car3d"></canvas>
+      <div class="tag tag-lock" id="tagLock"><i data-ic="lock"></i><span>Travado</span></div>
+      <div class="tag tag-range"><span id="range">--</span> km</div>
+      <div class="tag tag-plug" id="tagPlug"><i data-ic="bolt"></i><span>Carregando</span></div>
+      <div class="spot"></div>
+      <div class="chginfo">
+        <div class="ci-top"><i data-ic="bolt"></i><span id="ciState">Carregando</span></div>
+        <div class="ci-big"><span id="ciSoc">--</span><small>%</small></div>
+        <div class="ci-line" id="ciRest">--</div>
+        <div class="ci-list"><span id="ciPower">--</span><span id="ciRange">--</span><span id="ciLimit">Limite 100%</span></div>
+      </div>
+      <svg class="charger" viewBox="0 0 120 200" aria-hidden="true">
+        <path class="cable" d="M4 118 C 20 150, 46 150, 62 112"/>
+        <path class="cable flow" d="M4 118 C 20 150, 46 150, 62 112"/>
+        <rect x="56" y="30" width="44" height="150" rx="10" class="post"/>
+        <rect x="64" y="44" width="28" height="74" rx="14" class="lamp"/>
+        <rect x="48" y="178" width="60" height="10" rx="4" class="base"/>
+      </svg>
+      <button class="chip" id="chgMap"><i data-ic="map"></i><span>Mapa</span></button>
+      <div class="turn turn-l" id="turnL"><i data-ic="arrowL"></i></div>
+      <div class="turn turn-r" id="turnR"><i data-ic="arrowR"></i></div>
+    </div>
+
+    <div class="cards" id="cards">
+      <div class="track" id="track">
+        <article class="card" data-card="charge">
+          <div class="crow"><span class="clabel">Recarga</span><span class="cval" id="chgPower">--</span></div>
+          <div class="bar"><span id="chgBar"></span></div>
+          <div class="crow sub"><span id="chgRest">--</span><span id="chgRange">--</span></div>
+        </article>
+        <article class="card" data-card="tyres">
+          <div class="crow"><span class="clabel">Pneus</span><span class="cval" id="tyreState">OK</span></div>
+          <div class="tyres"><span id="pFL">--</span><span id="pFR">--</span><span id="pRL">--</span><span id="pRR">--</span></div>
+        </article>
+        <article class="card" data-card="trip">
+          <div class="crow"><span class="clabel">Viagem</span><span class="cval" id="tripKm">0 km</span></div>
+          <div class="crow sub"><span id="tripTime">0 min</span><span id="tripAvg">-- kWh/100</span></div>
+        </article>
+        <article class="card" data-card="media">
+          <div class="crow"><span class="clabel">Música</span><span class="cval media-ctl">
+            <button class="ib" data-act="mediaPrev" aria-label="Anterior"><i data-ic="prev"></i></button>
+            <button class="ib" data-act="mediaToggle" aria-label="Tocar ou pausar"><i data-ic="play"></i></button>
+            <button class="ib" data-act="mediaNext" aria-label="Próxima"><i data-ic="next"></i></button></span></div>
+          <div class="crow sub"><span>Spotify</span><button class="link" data-act="openSpotify">Abrir</button></div>
+        </article>
+      </div>
+      <div class="dots" id="dots"></div>
+    </div>
+  </section>
+
+  <div class="ai" id="ai" aria-live="polite">
+    <div class="ai-glow"><b></b><b></b><b></b></div>
+    <div class="ai-in">
+      <div class="ai-top"><span class="ai-wave" id="aiWave"><i></i><i></i><i></i><i></i><i></i></span><span id="aiState">Ouvindo</span>
+        <button class="ai-x" id="aiX" aria-label="Fechar assistente"><i data-ic="x"></i></button></div>
+      <div class="ai-q" id="aiQ"></div>
+      <div class="ai-a" id="aiA"></div>
+    </div>
+  </div>
+
+  <section id="right" aria-label="Mapa">
+    <div id="map"></div>
+    <div class="status" id="status">
+      <span class="st-l"><i data-ic="lock" id="stLock"></i><span id="clock">--:--</span><span id="outTemp">--°</span></span>
+      <span class="st-r"><i data-ic="user"></i><span>Evan</span></span>
+    </div>
+    <button class="search" id="search"><i data-ic="search"></i><span>Para onde?</span></button>
+    <div class="mapctl">
+      <button class="mc" id="mcCenter" aria-label="Centralizar"><i data-ic="compass"></i></button>
+      <button class="mc" id="mcChargers" aria-label="Eletropostos"><i data-ic="bolt"></i></button>
+      <button class="mc" id="mcPlus" aria-label="Aproximar"><i data-ic="plus"></i></button>
+      <button class="mc" id="mcMinus" aria-label="Afastar"><i data-ic="minus"></i></button>
+    </div>
+
+    <div class="sheet" id="sheet" aria-hidden="true">
+      <nav class="smenu" id="smenu"></nav>
+      <div class="sbody" id="sbody"></div>
+      <button class="sclose" id="sclose" aria-label="Fechar"><i data-ic="x"></i></button>
+    </div>
+  </section>
+
+  <footer id="dock">
+    <button class="dk dk-car" id="dkCar" aria-label="Controles"><i data-ic="car"></i></button>
+    <button class="dk dk-temp" id="dkTemp" aria-label="Climatização"><i data-ic="fan"></i><span id="acSet">--</span><small id="acState">desligado</small></button>
+    <div class="apps" id="apps"></div>
+    <button class="dk dk-vol" id="dkVoice" aria-label="Assistente de voz"><i data-ic="mic"></i></button>
+  </footer>
+
+  <div class="toast" id="toast"></div>
+</div>
+<script>window.MV_GLB="../panel/models/mini.glb";window.MV_VERSION="4.0 (68)";</script>
+<script src="../panel/vendor/leaflet/leaflet.js"></script>
+<script src="map.js?v=68"></script>
+<script src="../panel/vendor/three/three.min.js"></script>
+<script src="../panel/vendor/three/GLTFLoader.js"></script>
+<script src="car3d.js?v=68"></script>
+<script src="demo.js?v=68"></script>
+<script src="shell.js?v=68"></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+'use strict';
+/* Modo demonstração: só entra quando NÃO existe a ponte do carro (celular, navegador). */
+(function () {
+  var hasCar = !!window.MiniVision;
+  if (!hasCar) { var noop = function () { return false; };
+    window.MiniVision = { getInt: function (k, d) { return d; }, getBool: function (k, d) { return d; },
+      openApp: noop, openSpotify: noop, dial: noop, startVoice: noop, navigateTo: noop, checkUpdate: noop, openDiagnostic: noop, openSettings: noop,
+      mediaToggle: noop, mediaNext: noop, mediaPrev: noop, speak: noop }; }
+  var d = { ok: true, soc: 75, rangeKm: 303, speed: 0, gearRaw: 3, reverse: false, outTemp: 26, lockFL: 1, lockFR: 1, lockRL: 1, lockRR: 1,
+    beltDriver: 0, dayLight: 0, plugged: false, charging: false, pFL: 36, pFR: 36, pRL: 35, pRR: 35, acOn: 1, acSet: 22, fan: 2, tyre: 0, turnLight: 0, wiper: 0 };
+  var mode = 'P', t = 0;
+  var LOOP = [[-26.9906, -48.6349], [-26.9872, -48.6338], [-26.9858, -48.6290], [-26.9896, -48.6272], [-26.9930, -48.6301]];
+  function pos(u) { var n = LOOP.length, i = Math.floor(u) % n, f = u - Math.floor(u), a = LOOP[i], b = LOOP[(i + 1) % n];
+    return { lat: a[0] + (b[0] - a[0]) * f, lon: a[1] + (b[1] - a[1]) * f, h: Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI }; }
+  function push() {
+    d.gearRaw = mode === 'D' ? 4 : 3; d.charging = d.plugged = mode === 'C';
+    if (mode === 'D') { t += 0.02; d.speed = 48 + Math.round(14 * Math.sin(t * 6)); } else d.speed = 0;
+    if (mode === 'C') { d.chargePower = 6.6; d.chargeRestMin = 100; } else { d.chargePower = null; d.chargeRestMin = null; }
+    if (window._applyCar) window._applyCar(d);
+    var p = pos(t); if (window.updateGps) window.updateGps(p.lat, p.lon, p.h);
+  }
+  // dentro do app (com o carro): só um passeio automático, ligado e desligado em Sistema
+  var inApp = null, inStep = 0;
+  function inTour() { var T = [function () { mode = 'P'; d.turnLight = 0; }, function () { mode = 'D'; }, function () { d.turnLight = 2; }, function () { d.turnLight = 0; mode = 'C'; }];
+    T[inStep++ % T.length](); push(); }
+  window.MVDemo = { auto: !hasCar, toggle: function () {
+    if (inApp) { clearInterval(inApp[0]); clearInterval(inApp[1]); inApp = null; window._demoOn = false; return false; }
+    window._demoOn = true; inTour(); inApp = [setInterval(inTour, 6000), setInterval(push, 900)]; return true;
+  }, start: function () {
+    document.documentElement.classList.add('framed');
+    function fit() { var k = Math.min(window.innerWidth / 1280, window.innerHeight / 660, 1.6);
+      if (window.innerHeight > window.innerWidth) k = window.innerWidth / 1280;
+      document.documentElement.style.setProperty('--k', k); }
+    fit(); window.addEventListener('resize', fit);
+    var bar = document.createElement('div'); bar.className = 'demo';
+    var hint = document.createElement('p'); var row = document.createElement('div'); bar.appendChild(hint); bar.appendChild(row);
+    var auto = true, step = 0, tourT = null;
+    function b(txt, fn, key) { var e = document.createElement('button'); e.textContent = txt;
+      e.onclick = function () { if (key !== autoKey) stopTour(); fn(); paint(); push(); }; e._k = key; row.appendChild(e); return e; }
+    var autoKey = function () { return auto; };
+    var bs = [b('Demonstração automática', function () { auto = !auto; if (auto) tour(); else clearTimeout(tourT); }, autoKey),
+      b('P', function () { mode = 'P'; }, function () { return mode === 'P'; }), b('D', function () { mode = 'D'; }, function () { return mode === 'D'; }),
+      b('Carregando', function () { mode = 'C'; }, function () { return mode === 'C'; }),
+      b('Seta', function () { d.turnLight = d.turnLight === 2 ? 3 : d.turnLight === 3 ? 0 : 2; }, function () { return d.turnLight !== 0; }),
+      b('Faróis', function () { d.dayLight = d.dayLight ? 0 : 1; }, function () { return !!d.dayLight; }),
+      b('Bateria 9%', function () { d.soc = d.soc === 9 ? 75 : 9; d.rangeKm = d.soc === 9 ? 34 : 303; }, function () { return d.soc === 9; }),
+      b('Porta', function () { d.lockFL = d.lockFL ? 0 : 1; }, function () { return d.lockFL === 0; }),
+      b('Assistente', function () { document.getElementById('dkVoice').click(); }, function () { return false; })];
+    function paint() { bs.forEach(function (e) { e.classList.toggle('on', e._k()); });
+      hint.textContent = auto ? 'Demonstração automática: P, andando, seta, recarga e assistente. Toque em qualquer botão para controlar você mesmo.' : 'Modo manual: use os botões para simular o carro.'; }
+    function stopTour() { auto = false; clearTimeout(tourT); }
+    var TOUR = [[function () { mode = 'P'; d.turnLight = 0; }, 4500], [function () { mode = 'D'; }, 6000], [function () { d.turnLight = 2; }, 3500],
+      [function () { d.turnLight = 0; }, 2500], [function () { mode = 'C'; }, 5000], [function () { document.getElementById('dkVoice').click(); }, 7000]];
+    function tour() { if (!auto) return; var s = TOUR[step++ % TOUR.length]; s[0](); paint(); push(); tourT = setTimeout(tour, s[1]); }
+    document.body.appendChild(bar); paint(); push(); setInterval(push, 900); tour();
+  } };
+})();

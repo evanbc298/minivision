@@ -1,0 +1,398 @@
+'use strict';
+/* Carro 3D do MINI VISION — modelo próprio, baixo em polígonos, com three.js.
+   Original (não copia nenhum modelo de terceiros). Reage a luzes, carga e volante. */
+
+window.Car3D = (function(){
+  var THREE = window.THREE;
+  var ok = false, renderer, scene, camera, carGroup, head = [], tail = [], underglow;
+  var steer = 0, steerCur = 0, idle = 0, charging = false;
+  var roadMesh = null, roadTex = null, roadSpeed = 0, driveMode = false, roadGroup = null, skyline = null;
+  var roadCurveExtra = 0;
+  var paused = false, lastFrame = 0;
+  var hemi = null, keyLight = null, skyDay = null, skyNight = null, lightPool = null;
+  var lightsOn = false;
+  var sigLeft = null, sigRight = null, signalDir = 0, sigBlink = 0;
+  // posições da câmera: parado (3/4 de cima) e andando (atrás, olhando a via)
+  var camPos = null, camLook = null, camPosTarget = null, camLookTarget = null;
+  var CAM_PARK = { p: [3.5, 2.7, -6.1], l: [0, 0.55, 0] };
+  var CAM_DRIVE = { p: [0, 3.5, -8.4], l: [0, 1.0, 12] };
+
+  function roundedRectShape(w, l, r){
+    var s = new THREE.Shape();
+    var x = w/2, z = l/2;
+    s.moveTo(-x + r, -z);
+    s.lineTo(x - r, -z);
+    s.absarc(x - r, -z + r, r, -Math.PI/2, 0, false);
+    s.lineTo(x, z - r);
+    s.absarc(x - r, z - r, r, 0, Math.PI/2, false);
+    s.lineTo(-x + r, z);
+    s.absarc(-x + r, z - r, r, Math.PI/2, Math.PI, false);
+    s.lineTo(-x, -z + r);
+    s.absarc(-x + r, -z + r, r, Math.PI, Math.PI*1.5, false);
+    return s;
+  }
+
+  function extrude(shape, depth, bevel){
+    var g = new THREE.ExtrudeGeometry(shape, {
+      depth: depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel,
+      bevelSegments: 3, curveSegments: 12
+    });
+    g.rotateX(-Math.PI/2);          // extrude vira altura (Y)
+    g.center();
+    return g;
+  }
+
+  function buildCar(){
+    var g = new THREE.Group();
+
+    // Proporções de hatch pequeno estilo Dolphin Mini: curto, teto alto, rodas grandes.
+    var paint = new THREE.MeshStandardMaterial({ color: 0xeef1f4, metalness: 0.5, roughness: 0.4 });
+    var roofMat = new THREE.MeshStandardMaterial({ color: 0x14171c, metalness: 0.5, roughness: 0.4 });
+    var glass = new THREE.MeshStandardMaterial({ color: 0x121821, metalness: 0.35, roughness: 0.1 });
+    var dark  = new THREE.MeshStandardMaterial({ color: 0x0f1319, metalness: 0.4, roughness: 0.6 });
+
+    var LEN = 3.6, WID = 1.74;
+
+    // corpo
+    var body = new THREE.Mesh(extrude(roundedRectShape(WID, LEN, 0.56), 0.64, 0.14), paint);
+    body.position.y = 0.6; g.add(body);
+
+    // faixa inferior escura (saias)
+    var skirt = new THREE.Mesh(extrude(roundedRectShape(WID + 0.02, LEN + 0.02, 0.56), 0.22, 0.06), dark);
+    skirt.position.y = 0.34; g.add(skirt);
+
+    // cabine / vidros (grande, bem à frente, cara de city car)
+    var cabin = new THREE.Mesh(extrude(roundedRectShape(1.54, 2.15, 0.52), 0.52, 0.1), glass);
+    cabin.position.y = 1.04; cabin.position.z = 0.05; g.add(cabin);
+
+    // teto escuro (dois tons)
+    var roof = new THREE.Mesh(extrude(roundedRectShape(1.5, 1.35, 0.46), 0.12, 0.06), roofMat);
+    roof.position.y = 1.3; roof.position.z = -0.1; g.add(roof);
+
+    // capô curtinho na frente
+    var hood = new THREE.Mesh(extrude(roundedRectShape(1.5, 0.7, 0.3), 0.06, 0.04), paint);
+    hood.position.y = 1.0; hood.position.z = 1.35; g.add(hood);
+
+    // rodas grandes (carro pequeno)
+    var wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.24, 22);
+    wheelGeo.rotateZ(Math.PI/2);
+    var rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.26, 10);
+    rimGeo.rotateZ(Math.PI/2);
+    var wheelMat = new THREE.MeshStandardMaterial({ color: 0x0a0c10, metalness: 0.3, roughness: 0.7 });
+    var rimMat = new THREE.MeshStandardMaterial({ color: 0x3a434f, metalness: 0.8, roughness: 0.3 });
+    var wx = 0.94, wz = 1.12;
+    [[-wx,wz],[wx,wz],[-wx,-wz],[wx,-wz]].forEach(function(p){
+      var w = new THREE.Mesh(wheelGeo, wheelMat);
+      w.position.set(p[0], 0.4, p[1]); g.add(w);
+      var r = new THREE.Mesh(rimGeo, rimMat);
+      r.position.set(p[0] + (p[0] > 0 ? 0.01 : -0.01), 0.4, p[1]); g.add(r);
+    });
+
+    // faróis (frente = +Z) e lanternas (trás = -Z)
+    var headMat = new THREE.MeshStandardMaterial({ color: 0xeaf2ff, emissive: 0x000000 });
+    var tailMat = new THREE.MeshStandardMaterial({ color: 0x5a1512, emissive: 0x000000 });
+    var headGeo = new THREE.BoxGeometry(0.42, 0.13, 0.12);
+    [-0.56, 0.56].forEach(function(x){
+      var h = new THREE.Mesh(headGeo, headMat.clone()); h.position.set(x, 0.74, 1.78); g.add(h); head.push(h);
+    });
+    // lanterna em barra (cara traseira do Mini)
+    var tbar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.1), tailMat.clone());
+    tbar.position.set(0, 0.78, -1.79); g.add(tbar); tail.push(tbar);
+    [-0.6, 0.6].forEach(function(x){
+      var t = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.12), tailMat.clone());
+      t.position.set(x, 0.78, -1.79); g.add(t); tail.push(t);
+    });
+
+    return g;
+  }
+
+  // Tenta trocar o carro estilizado pelo modelo real (.glb), quando existir.
+  var MODEL_YAW = 0;   // frente do modelo = +Z (igual ao estilizado)
+  var baseYaw = Math.PI, baseYawTarget = Math.PI;   // parado mostra a frente; andando a frente lidera
+  function loadGlb(holder){
+    if (!THREE.GLTFLoader) return;
+    try {
+      new THREE.GLTFLoader().load(window.MV_GLB || 'models/mini.glb', function(gltf){
+        var m = gltf.scene;
+        var box = new THREE.Box3().setFromObject(m);
+        var size = new THREE.Vector3(); box.getSize(size);
+        var maxh = Math.max(size.x, size.z) || 1;
+        m.scale.setScalar(3.9 / maxh);
+        box.setFromObject(m);
+        var c = new THREE.Vector3(); box.getCenter(c);
+        m.position.x -= c.x; m.position.z -= c.z; m.position.y -= box.min.y;
+        m.rotation.y = MODEL_YAW;
+        if (fallback){ holder.remove(fallback); }
+        head = []; tail = [];
+        holder.add(m);
+      }, undefined, function(){ /* sem arquivo: fica o estilizado */ });
+    } catch(e){}
+  }
+  var fallback = null;
+
+  // quality: 0 = fiel (.glb), 1 = leve (estilizado 3D), 2 = simples (sem 3D -> 2D)
+  var quality = 0;
+  function init(canvas, q){
+    quality = q || 0;
+    if (quality === 2) return false;      // usuário pediu o 2D
+    if (!THREE || !canvas) return false;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+    } catch(e){ return false; }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    resize();
+
+    scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0x131517, 14, 58);
+    camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
+    camPos = new THREE.Vector3(CAM_PARK.p[0], CAM_PARK.p[1], CAM_PARK.p[2]);
+    camLook = new THREE.Vector3(CAM_PARK.l[0], CAM_PARK.l[1], CAM_PARK.l[2]);
+    camPosTarget = camPos.clone();
+    camLookTarget = camLook.clone();
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+    buildRoad();
+
+    hemi = new THREE.HemisphereLight(0x9bb6ff, 0x0a0d12, 0.9);
+    scene.add(hemi);
+    keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
+    keyLight.position.set(4, 9, 2); scene.add(keyLight);
+    var rim = new THREE.DirectionalLight(0x6ea0ff, 0.5);
+    rim.position.set(-5, 4, -6); scene.add(rim);
+
+    // céus (gradiente) para dia e noite — usados como fundo no modo andando
+    skyDay = skyTexture('#9fc0e8', '#dfe8f2');
+    skyNight = skyTexture('#070a10', '#121824');
+
+    // facho dos faróis no chão à frente (aparece à noite, com as luzes ligadas)
+    var pc = document.createElement('canvas'); pc.width = pc.height = 128;
+    var px = pc.getContext('2d');
+    var pg = px.createRadialGradient(64, 64, 6, 64, 64, 62);
+    pg.addColorStop(0, 'rgba(255,245,210,0.55)');
+    pg.addColorStop(1, 'rgba(255,245,210,0)');
+    px.fillStyle = pg; px.fillRect(0, 0, 128, 128);
+    lightPool = new THREE.Mesh(new THREE.PlaneGeometry(7, 16),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(pc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    lightPool.rotation.x = -Math.PI / 2; lightPool.position.set(0, 0.02, 7); lightPool.visible = false;
+    roadGroup.add(lightPool);
+
+    // faixa que acende ao sinalizar (ponto cego / troca de faixa)
+    var sigMat = function(){ return new THREE.MeshBasicMaterial({ color: 0xff9f0a, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false }); };
+    // câmera atrás espelha o X: a faixa da esquerda fica em +X e a da direita em -X
+    sigLeft = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 60), sigMat());
+    sigLeft.rotation.x = -Math.PI / 2; sigLeft.position.set(3.6, 0.03, 18); roadGroup.add(sigLeft);
+    sigRight = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 60), sigMat());
+    sigRight.rotation.x = -Math.PI / 2; sigRight.position.set(-3.6, 0.03, 18); roadGroup.add(sigRight);
+
+    // sombra suave (textura radial que some nas bordas, sem retângulo)
+    var sc = document.createElement('canvas'); sc.width = sc.height = 128;
+    var sctx = sc.getContext('2d');
+    var grad = sctx.createRadialGradient(64, 64, 8, 64, 64, 62);
+    grad.addColorStop(0, 'rgba(0,0,0,0.5)');
+    grad.addColorStop(0.6, 'rgba(0,0,0,0.28)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    sctx.fillStyle = grad; sctx.fillRect(0, 0, 128, 128);
+    var shadowMat = new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false
+    });
+    var shadow = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 7.6), shadowMat);
+    shadow.rotation.x = -Math.PI/2; shadow.position.y = -0.02; scene.add(shadow);
+
+    carGroup = new THREE.Group();
+    // anel verde de carga (fica no grupo, vale pro estilizado e pro modelo real)
+    var glowMat = new THREE.MeshBasicMaterial({ color: 0x30d158, transparent: true, opacity: 0, side: THREE.DoubleSide });
+    underglow = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.7, 40), glowMat);
+    underglow.rotation.x = -Math.PI/2; underglow.position.y = 0.03; carGroup.add(underglow);
+    // carro estilizado (cai aqui enquanto não houver o modelo real)
+    fallback = buildCar();
+    carGroup.add(fallback);
+    scene.add(carGroup);
+    if (quality === 0) loadGlb(carGroup);   // só carrega o modelo fiel no modo "fiel"
+    ok = true;
+    applyTimeOfDay();
+    setInterval(applyTimeOfDay, 60000);
+    animate();
+    return true;
+  }
+
+  // estrada 3D (só aparece no modo andando) — some no horizonte pela névoa
+  function buildRoad(){
+    var c = document.createElement('canvas'); c.width = 256; c.height = 512;
+    var x = c.getContext('2d');
+    x.fillStyle = '#15181d'; x.fillRect(0, 0, 256, 512);
+    // bordas sólidas
+    x.fillStyle = 'rgba(255,255,255,0.28)';
+    x.fillRect(28, 0, 5, 512); x.fillRect(223, 0, 5, 512);
+    // faixas tracejadas (duas, delimitando a faixa do meio)
+    x.fillStyle = 'rgba(255,255,255,0.75)';
+    for (var yy = 0; yy < 512; yy += 90){
+      x.fillRect(93, yy, 6, 48); x.fillRect(157, yy, 6, 48);
+    }
+    roadTex = new THREE.CanvasTexture(c);
+    roadTex.wrapS = roadTex.wrapT = THREE.RepeatWrapping;
+    roadTex.repeat.set(1, 26);
+    var mat = new THREE.MeshBasicMaterial({ map: roadTex });
+    roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(13, 180), mat);
+    roadMesh.rotation.x = -Math.PI / 2;
+    roadMesh.position.set(0, -0.04, 76);   // estende pra frente (+Z)
+    roadMesh.visible = false;
+    roadGroup = new THREE.Group();
+    roadGroup.add(roadMesh);
+    scene.add(roadGroup);
+
+    // silhueta de cidade no horizonte
+    var kc = document.createElement('canvas'); kc.width = 1024; kc.height = 256;
+    var kx = kc.getContext('2d');
+    var baseY = 256, x = 0;
+    while (x < 1024){
+      var w = 24 + Math.random() * 60, h = 40 + Math.random() * 170;
+      kx.fillStyle = 'rgba(26,32,42,0.95)';
+      kx.fillRect(x, baseY - h, w, h);
+      // janelas acesas
+      kx.fillStyle = 'rgba(255,220,130,0.9)';
+      for (var wy = baseY - h + 8; wy < baseY - 6; wy += 14){
+        for (var wx = x + 5; wx < x + w - 6; wx += 12){
+          if (Math.random() > 0.45) kx.fillRect(wx, wy, 4, 6);
+        }
+      }
+      x += w + 3 + Math.random() * 10;
+    }
+    var kt = new THREE.CanvasTexture(kc);
+    skyline = new THREE.Mesh(new THREE.PlaneGeometry(200, 50),
+      new THREE.MeshBasicMaterial({ map: kt, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+    skyline.position.set(0, 13, 85); skyline.visible = false;
+    roadGroup.add(skyline);
+  }
+
+  function skyTexture(top, bottom){
+    var c = document.createElement('canvas'); c.width = 4; c.height = 256;
+    var x = c.getContext('2d');
+    var g = x.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, top); g.addColorStop(1, bottom);
+    x.fillStyle = g; x.fillRect(0, 0, 4, 256);
+    return new THREE.CanvasTexture(c);
+  }
+
+  // 0 = dia pleno, 1 = noite plena (com transição no amanhecer/entardecer)
+  var nightOverride = null;
+  function nightFactor(){
+    if (nightOverride != null) return nightOverride;
+    var h = new Date().getHours() + new Date().getMinutes() / 60;
+    if (h >= 7 && h <= 17) return 0;
+    if (h >= 19 || h <= 5) return 1;
+    if (h > 17 && h < 19) return (h - 17) / 2;      // entardecer
+    return (6 - h) / 1;                              // amanhecer (5-7h aprox)
+  }
+
+  function applyTimeOfDay(){
+    if (!ok) return;
+    var n = Math.max(0, Math.min(1, nightFactor()));
+    if (hemi) hemi.intensity = 0.95 - n * 0.6;
+    if (keyLight) keyLight.intensity = 1.1 - n * 0.75;
+    if (scene.fog){
+      var near = 20 - n * 4, far = 90 - n * 30;
+      scene.fog.near = near; scene.fog.far = far;
+      scene.fog.color.setHex(n > 0.5 ? 0x0b0d11 : 0x8fa6bf);
+    }
+    scene.background = null;   // o painel dá o fundo: via limpa, sem céu
+    if (lightPool) lightPool.visible = driveMode && n > 0.5 && lightsOn;
+    if (skyline) skyline.material.opacity = 0.6 + n * 0.35;   // janelas brilham mais à noite
+  }
+
+  function resize(){
+    if (!renderer || !renderer.domElement) return;
+    var c = renderer.domElement, p = c.parentElement;
+    if (!p) return;
+    var w = p.clientWidth || 400, h = p.clientHeight || 500;
+    renderer.setSize(w, h, false);
+    if (camera){ camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  }
+
+  function animate(ts){
+    if (!ok || paused) return;
+    requestAnimationFrame(animate);
+    ts = ts || performance.now();
+    // limita o FPS pra não sobrecarregar o processador do carro (mais folga pro toque)
+    var interval = driveMode ? 33.3 : 50; // ~30fps andando, ~20fps parado
+    if (ts - lastFrame < interval) return;
+    lastFrame = ts;
+    idle += 0.004;
+    steerCur += (steer - steerCur) * 0.08;
+    baseYaw += (baseYawTarget - baseYaw) * 0.06;
+    if (carGroup){
+      carGroup.rotation.y = baseYaw + Math.sin(idle) * 0.04 + steerCur * 0.25;
+      carGroup.rotation.z = -steerCur * 0.06;
+      // no modo andando o carro desliza um pouco na faixa com o volante
+      carGroup.position.x += ((driveMode ? steerCur * 1.4 : 0) - carGroup.position.x) * 0.08;
+    }
+    if (underglow){
+      var target = 0;   // sem brilho no chão: a recarga é mostrada pelo cabo e pelo carregador
+      underglow.material.opacity += (target - underglow.material.opacity) * 0.1;
+    }
+    // câmera desliza entre a visão de cima (parado) e a de trás (andando)
+    camPos.lerp(camPosTarget, 0.06);
+    camLook.lerp(camLookTarget, 0.06);
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+    // estrada correndo conforme a velocidade
+    if (roadMesh && roadMesh.visible && roadTex){
+      // a via só corre quando o carro anda: parado, fica parada
+      roadTex.offset.y -= (roadSpeed <= 0.3 ? 0 : (0.004 + 0.0016 * roadSpeed));
+    }
+    // via faz curva: pelo volante + pelo rumo real da estrada (GPS)
+    if (roadGroup){
+      var curveTarget = driveMode ? (-steerCur * 0.22 - roadCurveExtra * 0.22) : 0;
+      roadGroup.rotation.y += (curveTarget - roadGroup.rotation.y) * 0.05;
+    }
+    // faixa da seta piscando
+    sigBlink += 0.12;
+    var sigOp = driveMode ? (0.18 + 0.14 * Math.abs(Math.sin(sigBlink))) : 0;
+    if (sigLeft) sigLeft.material.opacity += (((signalDir < 0) ? sigOp : 0) - sigLeft.material.opacity) * 0.3;
+    if (sigRight) sigRight.material.opacity += (((signalDir > 0) ? sigOp : 0) - sigRight.material.opacity) * 0.3;
+    renderer.render(scene, camera);
+  }
+
+  function setLights(on){
+    head.forEach(function(h){ h.material.emissive.setHex(on ? 0xfff0c0 : 0x000000); });
+  }
+  function setBrake(on){
+    tail.forEach(function(t){ t.material.emissive.setHex(on ? 0xff3020 : 0x000000); });
+  }
+
+  return {
+    init: init,
+    resize: resize,
+    ready: function(){ return ok; },
+    setSteer: function(x){ steer = Math.max(-1, Math.min(1, x || 0)); },
+    setSpeed: function(kmh){ roadSpeed = Math.max(0, kmh || 0); },
+    setSignal: function(dir){ signalDir = dir || 0; },
+    setRoadCurve: function(x){ roadCurveExtra = Math.max(-1, Math.min(1, x || 0)); },
+    setPaused: function(p){
+      p = !!p;
+      if (p === paused) return;
+      paused = p;
+      if (!paused && ok){ lastFrame = 0; requestAnimationFrame(animate); }
+    },
+    _night: function(v){ nightOverride = v; applyTimeOfDay(); },
+    setNight: function(v){ nightOverride = v; applyTimeOfDay(); },
+    setMode: function(mode){
+      driveMode = mode === 'drive';
+      baseYawTarget = driveMode ? 0 : Math.PI;
+      var cam = driveMode ? CAM_DRIVE : CAM_PARK;
+      if (camPosTarget){ camPosTarget.set(cam.p[0], cam.p[1], cam.p[2]); camLookTarget.set(cam.l[0], cam.l[1], cam.l[2]); }
+      if (roadMesh) roadMesh.visible = driveMode;
+      if (skyline) skyline.visible = false;   // fundo neutro, sem cenário
+      if (!driveMode && scene) scene.background = null;   // parado: fundo transparente
+      applyTimeOfDay();
+    },
+    setState: function(d){
+      if (!ok || !d) return;
+      var beamOn = d.dayLight === 1 || d.dayLight === 2;
+      setLights(beamOn);
+      setBrake(beamOn || d.reverse);
+      charging = !!d.plugged;
+      lightsOn = beamOn;
+      if (lightPool) lightPool.visible = driveMode && nightFactor() > 0.5 && beamOn;
+    }
+  };
+})();

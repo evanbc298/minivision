@@ -1,0 +1,295 @@
+'use strict';
+/* MINI VISION 2 — casca. Só lê o carro: nenhuma função aqui envia comando ao veículo. */
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var MV = function () { return window.MiniVision || {}; };
+  var call = function (name) { var f = MV()[name]; if (!f) return false; try { return f.apply(MV(), [].slice.call(arguments, 1)) !== false; } catch (e) { return false; } };
+
+  // ---------- ícones (traço próprio, 24x24) ----------
+  var IC = {
+    lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    unlock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
+    bolt: '<path d="M13 3 6 13h5l-1 8 7-10h-5z"/>',
+    arrowL: '<path d="M11 5 4 12l7 7M4 12h16"/>', arrowR: '<path d="m13 5 7 7-7 7M20 12H4"/>',
+    prev: '<path d="M18 6 9 12l9 6zM6 6v12"/>', next: '<path d="m6 6 9 6-9 6zM18 6v12"/>', play: '<path d="M8 5v14l11-7z"/>', pause: '<path d="M8 5v14M16 5v14"/>',
+    search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
+    compass: '<circle cx="12" cy="12" r="8.5"/><path d="m15 9-2 4.5L9 15l2-4.5z"/>',
+    plus: '<path d="M12 6v12M6 12h12"/>', minus: '<path d="M6 12h12"/>', x: '<path d="m7 7 10 10M17 7 7 17"/>',
+    car: '<path d="M4 16v-3l2-5a2 2 0 0 1 2-1.3h8A2 2 0 0 1 18 8l2 5v3"/><path d="M4 13h16M3.5 16h17v2.5h-3V17h-11v1.5h-3z"/><circle cx="7.5" cy="14.6" r=".6"/><circle cx="16.5" cy="14.6" r=".6"/>',
+    fan: '<circle cx="12" cy="12" r="1.6"/><path d="M12 10.4c-1-3 .2-6 2.6-6 2 0 2.6 2.8.4 4.600M13.6 12c3-1 6 .2 6 2.600 0 2-2.800 2.600-4.600.400M12 13.600c1 3-.2 6-2.600 6-2 0-2.600-2.800-.400-4.600M10.400 12c-3 1-6-.2-6-2.600 0-2 2.800-2.600 4.600-.400"/>',
+    mic: '<rect x="9.500" y="4" width="5" height="10" rx="2.500"/><path d="M6.500 11.500a5.500 5.500 0 0 0 11 0M12 17v3"/>',
+    user: '<circle cx="12" cy="9" r="3.500"/><path d="M5.500 19.500c1-3.500 4-4.500 6.500-4.500s5.500 1 6.500 4.500"/>',
+    tyre: '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="3"/>',
+    plug: '<path d="M9 4v5M15 4v5M7 9h10v3a5 5 0 0 1-10 0zM12 17v3"/>',
+    sun: '<circle cx="12" cy="12" r="3.500"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2M6.300 6.300l1.400 1.400M16.300 16.300l1.400 1.400M6.300 17.700l1.400-1.400M16.300 7.700l1.400-1.400"/>',
+    belt: '<circle cx="12" cy="6" r="2.500"/><path d="M7 20v-6a5 5 0 0 1 10 0v6M8 11l8 8"/>',
+    drop: '<path d="M12 4c3 4 5 6.500 5 9.500a5 5 0 0 1-10 0C7 10.500 9 8 12 4z"/>',
+    pin: '<path d="M12 21c4-4.500 6-7.500 6-10.500a6 6 0 0 0-12 0C6 13.500 8 16.500 12 21z"/><circle cx="12" cy="10.500" r="2"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3.500v2.500M12 18v2.500M3.500 12H6M18 12h2.500M6 6l1.800 1.800M16.200 16.200 18 18M6 18l1.800-1.800M16.200 7.800 18 6"/>',
+    map: '<path d="m4 7 5-2 6 2 5-2v12l-5 2-6-2-5 2zM9 5v12M15 7v12"/>',
+    music: '<path d="M9 18V6l10-2v12"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="16" r="2.500"/>',
+    phone: '<path d="M6 4h3l1.500 4-2 1.500a11 11 0 0 0 6 6l1.500-2 4 1.500v3a2 2 0 0 1-2 2A15 15 0 0 1 4 6a2 2 0 0 1 2-2z"/>',
+    chat: '<path d="M5 5h14v10H10l-5 4z"/>', video: '<rect x="3.500" y="6" width="17" height="12" rx="3"/><path d="m10.500 9.500 4 2.500-4 2.500z"/>'
+  };
+  function ic(el, name) { el.setAttribute('data-ic', name); el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + (IC[name] || '') + '</svg>'; }
+  function paintIcons(root) { [].forEach.call((root || document).querySelectorAll('i[data-ic]'), function (i) { ic(i, i.getAttribute('data-ic')); }); }
+
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.classList.add('on');
+    clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('on'); }, 2600);
+  }
+
+  // ---------- barra de baixo ----------
+  var APPS = [
+    { n: 'Google Maps', i: 'map', c: '#1f8a4c', run: function () { return call('openApp', 'com.google.android.apps.maps'); } },
+    { n: 'Spotify', i: 'music', c: '#1db954', run: function () { return call('openSpotify'); } },
+    { n: 'Telefone', i: 'phone', c: '#2f6fed', run: function () { return call('dial'); } },
+    { n: 'WhatsApp', i: 'chat', c: '#128c4a', run: function () { return call('openApp', 'com.whatsapp'); } },
+    { n: 'YouTube', i: 'video', c: '#c4302b', run: function () { return call('openApp', 'com.google.android.youtube'); } }
+  ];
+  APPS.forEach(function (a) {
+    var b = document.createElement('button'); b.className = 'app'; b.style.background = a.c; b.setAttribute('aria-label', a.n);
+    b.innerHTML = '<i data-ic="' + a.i + '"></i>';
+    b.addEventListener('click', function () { if (!a.run()) toast(a.n + ' não está disponível aqui'); });
+    $('apps').appendChild(b);
+  });
+  // ---------- assistente ----------
+  // Só lê o carro. O que ele sabe do veículo é o resumo de carContext(); não existe caminho daqui para um comando.
+  var AI = (function () {
+    var box = $('ai'), timer = null, typer = null;
+    function st(s, label) { box.setAttribute('data-s', s); $('aiState').textContent = label; }
+    function open() { box.classList.add('on'); $('dkVoice').classList.add('on'); clearTimeout(timer); }
+    function close() { box.classList.remove('on'); $('dkVoice').classList.remove('on'); clearInterval(typer); clearTimeout(timer); }
+    function listen() {
+      open(); $('aiQ').textContent = ''; $('aiA').textContent = ''; st('listen', 'Ouvindo');
+      if (!call('startVoice')) { var q = SAMPLES[sample++ % SAMPLES.length]; timer = setTimeout(function () { heard(q); }, 1600); }
+    }
+    function heard(text) {
+      if (!text) { close(); return; }
+      open(); $('aiQ').textContent = text; $('aiA').textContent = ''; st('think', 'Pensando');
+      // no carro, a pergunta vai para o modelo escolhido junto com o estado do veículo; sem isso, responde daqui
+      if (!call('askAssistant', text, carContext())) timer = setTimeout(function () { reply(localAnswer(text)); }, 700);
+    }
+    function reply(text) {
+      st('speak', 'Respondendo'); var words = String(text || '').split(' '), i = 0; $('aiA').textContent = '';
+      clearInterval(typer); typer = setInterval(function () {
+        $('aiA').textContent = words.slice(0, ++i).join(' ');
+        if (i >= words.length) { clearInterval(typer); st('idle', 'Assistente'); timer = setTimeout(close, 9000); }
+      }, 70);
+      call('speak', text);
+    }
+    return { listen: listen, heard: heard, reply: reply, close: close };
+  })();
+  var sample = 0, SAMPLES = ['Quanto tenho de bateria?', 'Como estão os pneus?', 'O carro está trancado?', 'Está carregando?'];
+  function carContext() {
+    var d = last;
+    return JSON.stringify({ bateria_pct: d.soc, autonomia_km: d.rangeKm, marcha: gearOf(d), velocidade_kmh: d.speed, portas_travadas: locked(d),
+      carregando: !!d.charging, cabo_conectado: !!d.plugged, potencia_kw: d.chargePower, minutos_para_completar: d.chargeRestMin,
+      pneus: [d.pFL, d.pFR, d.pRL, d.pRR], aviso_pneus: !!(d.tyre && d.tyre !== 0), temperatura_externa_c: d.outTemp,
+      ar_ligado: !!d.acOn, ar_temperatura_c: d.acSet, farois: d.dayLight === 1 || d.dayLight === 2 });
+  }
+  function localAnswer(q) {
+    var d = last, t = q.toLowerCase(), has = function () { return [].some.call(arguments, function (w) { return t.indexOf(w) >= 0; }); };
+    if (has('bateria', 'autonomia', 'quanto')) return 'Você está com ' + fmt(d.soc) + '% de bateria, cerca de ' + fmt(d.rangeKm) + ' km de autonomia.';
+    if (has('pneu')) return (d.tyre && d.tyre !== 0) ? 'O carro está avisando para verificar a pressão dos pneus.' : 'Os pneus estão em ordem: ' + [d.pFL, d.pFR, d.pRL, d.pRR].map(psi).join(', ') + '.';
+    if (has('tranc', 'trava', 'porta')) return locked(d) ? 'Sim, todas as portas estão travadas.' : 'Não, há porta destravada.';
+    if (has('carreg', 'recarga', 'cabo')) return d.charging ? 'Sim, a ' + fmt(d.chargePower, ' kW', 1).replace('.', ',') + '. Faltam ' + rest(d.chargeRestMin) + ' para completar.' : (d.plugged ? 'O cabo está conectado, mas a recarga está parada.' : 'Não, o cabo não está conectado.');
+    if (has('temperatura', 'calor', 'frio', 'clima')) return 'Lá fora está ' + fmt(d.outTemp, '°') + (d.acOn ? ' e o ar está em ' + fmt(d.acSet, '°', 1) + '.' : ' e o ar está desligado.');
+    return 'Sem conexão com o modelo agora. Consigo responder sobre bateria, pneus, portas, recarga e clima.';
+  }
+  window.onVoiceResult = function (text) { AI.heard(text); };
+  window.onAssistantReply = function (text) { AI.reply(text); };
+  $('dkVoice').addEventListener('click', function () { AI.listen(); });
+  $('aiX').addEventListener('click', function () { AI.close(); });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]'); if (!b) return;
+    if (!call(b.getAttribute('data-act'))) toast('Disponível no carro');
+  });
+
+  // ---------- cartões embaixo do carro ----------
+  var track = $('track'), cards = [].slice.call(track.children), dots = $('dots');
+  cards.forEach(function () { dots.appendChild(document.createElement('b')); });
+  function markDot() {
+    var i = Math.round(track.scrollLeft / (track.clientWidth || 1));
+    [].forEach.call(dots.children, function (d, k) { d.classList.toggle('on', k === i); });
+  }
+  track.addEventListener('scroll', function () { clearTimeout(markDot._t); markDot._t = setTimeout(markDot, 60); });
+  function showCard(name) {
+    var i = cards.findIndex(function (c) { return c.getAttribute('data-card') === name; });
+    if (i >= 0) { track.scrollTo({ left: cards[i].offsetLeft - cards[0].offsetLeft, behavior: 'smooth' }); setTimeout(markDot, 400); }
+  }
+
+  // ---------- folha de controles (abre sobre o mapa) ----------
+  var last = {}, tab = 'controls';
+  var TABS = [['controls', 'car', 'Controles'], ['nav', 'pin', 'Navegar'], ['charge', 'bolt', 'Recarga'], ['tyres', 'tyre', 'Pneus'], ['climate', 'fan', 'Clima'], ['system', 'gear', 'Sistema']];
+  TABS.forEach(function (t) {
+    var b = document.createElement('button'); b.innerHTML = '<i data-ic="' + t[1] + '"></i><span>' + t[2] + '</span>'; b.setAttribute('data-tab', t[0]);
+    b.addEventListener('click', function () { openSheet(t[0]); }); $('smenu').appendChild(b);
+  });
+  var fmt = function (v, u, n) { return v == null ? '--' : (typeof v === 'number' ? v.toFixed(n || 0) : v) + (u || ''); };
+  var psi = function (v) { return v == null ? '--' : (v > 50 ? '' + Math.round(v) : v.toFixed(1)); };
+  var locked = function (d) { return ['lockFL', 'lockFR', 'lockRL', 'lockRR'].every(function (k) { return d[k] !== 0; }); };
+  var rest = function (m) { if (m == null) return '--'; var h = Math.floor(m / 60), r = m % 60; return (h ? h + ' h ' : '') + r + ' min'; };
+  function tile(icon, title, sub, cls) { return '<div class="tile ' + (cls || '') + '"><i data-ic="' + icon + '"></i><b>' + title + '</b><small>' + sub + '</small></div>'; }
+  function row(a, b) { return '<div class="rowi"><span>' + a + '</span><span>' + b + '</span></div>'; }
+  var VIEWS = {
+    controls: function (d) {
+      var lk = locked(d), lights = d.dayLight === 1 || d.dayLight === 2;
+      return '<h2>Controles</h2><div class="tiles">' +
+        tile(lk ? 'lock' : 'unlock', 'Portas', lk ? 'Travadas' : 'Destravadas', lk ? '' : 'warn') +
+        tile('sun', 'Faróis', lights ? 'Ligados' : 'Desligados', lights ? 'on' : '') +
+        tile('belt', 'Cinto do motorista', d.beltDriver ? 'Solto' : 'Afivelado', d.beltDriver ? 'warn' : '') +
+        tile('drop', 'Limpador', d.wiper ? 'Ligado' : 'Desligado', d.wiper ? 'on' : '') +
+        tile('fan', 'Ar-condicionado', d.acOn ? fmt(d.acSet, '°', 1) : 'Desligado', d.acOn ? 'on' : '') +
+        tile('plug', 'Cabo de recarga', d.plugged ? 'Conectado' : 'Desconectado', d.plugged ? 'on' : '') +
+        '</div><p class="note">Esta tela mostra o estado do carro. Comandos (travas, vidros, ar) ainda não são enviados pelo MINI VISION.</p>';
+    },
+    nav: function () {
+      return '<h2>Navegar</h2><div class="rows">' +
+        '<button class="rowi" data-go="home"><span>Casa</span><span>Rua 3500, 97</span></button>' +
+        '<button class="rowi" data-go="maps"><span>Buscar no Google Maps</span><span>abrir</span></button></div>' +
+        '<p class="note">A busca por endereço dentro do MINI VISION entra na próxima parte.</p>';
+    },
+    charge: function (d) {
+      return '<h2>Recarga</h2><div class="big">' + fmt(d.soc) + '<small>%</small></div><div class="rows" style="margin-top:1.200em">' +
+        row('Autonomia', fmt(d.rangeKm, ' km')) + row('Estado', d.charging ? 'Carregando' : d.plugged ? 'Cabo conectado' : 'Desconectado') +
+        row('Potência', d.charging ? fmt(d.chargePower, ' kW', 1) : '--') + row('Tempo restante', d.charging ? rest(d.chargeRestMin) : '--') + '</div>';
+    },
+    tyres: function (d) {
+      var ok = !(d.tyre && d.tyre !== 0);
+      return '<h2>Pneus</h2><div class="rows">' + row('Dianteiro esquerdo', psi(d.pFL)) + row('Dianteiro direito', psi(d.pFR)) +
+        row('Traseiro esquerdo', psi(d.pRL)) + row('Traseiro direito', psi(d.pRR)) + row('Aviso do carro', ok ? 'Nenhum' : 'Verificar pressão') + '</div>' +
+        '<p class="note">Valores na unidade que o carro informa.</p>';
+    },
+    climate: function (d) {
+      return '<h2>Clima</h2><div class="big">' + (d.acOn ? fmt(d.acSet, '', 1) : '--') + '<small>°C</small></div><div class="rows" style="margin-top:1.200em">' +
+        row('Ar-condicionado', d.acOn ? 'Ligado' : 'Desligado') + row('Ventilação', d.fan ? 'Nível ' + d.fan : '--') + row('Temperatura externa', fmt(d.outTemp, '°')) +
+        '</div><p class="note">Somente leitura. Ajuste pelos botões físicos do carro; a tela acompanha.</p>';
+    },
+    system: function () {
+      return '<h2>Sistema</h2><div class="rows">' + row('MINI VISION', window.MV_VERSION || 'prévia') + row('Veículo', 'BYD Dolphin Mini') + '</div>' +
+        '<button class="btn" data-sys="checkUpdate">Procurar atualização</button> <button class="btn" data-sys="openDiagnostic">Diagnóstico</button> <button class="btn" data-sys="openSettings">Ajustes</button> <button class="btn" data-demo="1">Modo demonstração</button> <button class="btn" data-sys="oldPanel">Tela antiga</button>';
+    }
+  };
+  function renderSheet() {
+    [].forEach.call($('smenu').children, function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === tab); });
+    $('sbody').innerHTML = VIEWS[tab](last); paintIcons($('sbody'));
+  }
+  function openSheet(t) { tab = t || tab; renderSheet(); $('sheet').classList.add('on'); $('sheet').setAttribute('aria-hidden', 'false'); $('dkCar').classList.add('on'); }
+  function closeSheet() { $('sheet').classList.remove('on'); $('sheet').setAttribute('aria-hidden', 'true'); $('dkCar').classList.remove('on'); }
+  $('dkCar').addEventListener('click', function () { $('sheet').classList.contains('on') ? closeSheet() : openSheet('controls'); });
+  $('dkTemp').addEventListener('click', function () { openSheet('climate'); });
+  $('search').addEventListener('click', function () { openSheet('nav'); });
+  $('sclose').addEventListener('click', closeSheet);
+  $('chgMap').addEventListener('click', function () {
+    var sp = $('app').classList.toggle('split'); this.lastElementChild.textContent = sp ? 'Tela cheia' : 'Mapa';
+    setTimeout(function () { if (has3d) Car3D.resize(); if (window.mvMap) window.mvMap.invalidateSize(); markDot(); }, 60);
+  });
+  $('sbody').addEventListener('click', function (e) {
+    if (e.target.closest('[data-demo]')) { var on = window.MVDemo && window.MVDemo.toggle(); toast(on ? 'Modo demonstração ligado' : 'Modo demonstração desligado'); if (on) closeSheet(); return; }
+    var s = e.target.closest('[data-sys]'), g = e.target.closest('[data-go]');
+    if (s && !call(s.getAttribute('data-sys'))) toast('Disponível no carro');
+    if (g) {
+      var ok = g.getAttribute('data-go') === 'home' ? call('navigateTo', -26.9989, -48.6352, 'Casa') : call('openApp', 'com.google.android.apps.maps');
+      if (!ok) toast('Navegação disponível no carro'); else closeSheet();
+    }
+  });
+
+  // ---------- mapa ----------
+  var chargersOn = false;
+  function bootMap() { try { if (window.mapShow) window.mapShow(); } catch (e) {} }
+  $('mcCenter').addEventListener('click', function () { if (window.mvMap && window._gps) window.mvMap.setView([window._gps.lat, window._gps.lon], 16, { animate: true }); });
+  $('mcPlus').addEventListener('click', function () { if (window.mvMap) window.mvMap.zoomIn(); });
+  $('mcMinus').addEventListener('click', function () { if (window.mvMap) window.mvMap.zoomOut(); });
+  $('mcChargers').addEventListener('click', function () {
+    chargersOn = !chargersOn; this.classList.toggle('on', chargersOn);
+    if (window.setChargersVisible) window.setChargersVisible(chargersOn);
+    toast(chargersOn ? 'Eletropostos no mapa' : 'Eletropostos ocultos');
+  });
+
+  // ---------- carro 3D ----------
+  var has3d = false;
+  function boot3d() {
+    try { has3d = !!(window.Car3D && Car3D.init($('car3d'), MV().getInt ? MV().getInt('carModel', 0) : 0)); } catch (e) { has3d = false; }
+    if (has3d) Car3D.setMode('park');
+  }
+  window.addEventListener('resize', function () { if (has3d) Car3D.resize(); if (window.mvMap) window.mvMap.invalidateSize(); markDot(); });
+
+  // ---------- estado do carro ----------
+  var state = '', trip = { km: 0, t0: 0, last: 0 };
+  function gearOf(d) { if (d.reverse) return 'R'; if (d.gearRaw === 3 || d.gearRaw == null) return 'P'; return 'D'; }
+  function turnDir(t) { return t === 2 ? -1 : t === 3 ? 1 : 0; }
+  var blink = false;
+  setInterval(function () { blink = !blink; var dir = turnDir(last.turnLight); $('turnL').classList.toggle('on', blink && dir < 0); $('turnR').classList.toggle('on', blink && dir > 0); }, 430);
+
+  function setState(s) {
+    if (s === state) return; state = s; $('app').setAttribute('data-state', s);
+    if (has3d) { Car3D.setMode(s === 'drive' ? 'drive' : 'park'); setTimeout(function () { Car3D.resize(); }, 60); }
+    $('app').classList.remove('split'); $('chgMap').lastElementChild.textContent = 'Mapa';
+    setTimeout(function () { if (window.mvMap) window.mvMap.invalidateSize(); }, 80);
+    if (s === 'drive') { trip = { km: 0, t0: Date.now(), last: Date.now() }; closeSheet(); }
+    showCard(s === 'charge' ? 'charge' : s === 'drive' ? 'trip' : 'tyres');
+  }
+
+  window.updateCar = function (d) { if (!window._demoOn) applyCar(d); };
+  window._applyCar = applyCar;
+  function applyCar(d) {
+    if (!d) return; last = d;
+    var g = gearOf(d), sp = Math.max(0, Math.round(d.speed || 0));
+    setState(g !== 'P' ? 'drive' : (d.charging || d.plugged) ? 'charge' : 'park');
+    [].forEach.call($('gear').children, function (b) { b.classList.toggle('on', b.getAttribute('data-g') === g); });
+    $('speed').textContent = sp;
+    // bateria
+    var soc = d.soc == null ? null : Math.round(d.soc);
+    $('soc').textContent = soc == null ? '--' : soc;
+    $('battFill').setAttribute('width', soc == null ? 0 : Math.max(1.5, 24 * soc / 100));
+    var bt = $('soc').parentElement; bt.classList.toggle('chg', !!d.charging); bt.classList.toggle('low', !d.charging && soc != null && soc <= 25 && soc > 10); bt.classList.toggle('crit', !d.charging && soc != null && soc <= 10);
+    $('range').textContent = fmt(d.rangeKm);
+    // travas
+    var lk = locked(d);
+    $('tagLock').classList.toggle('open', !lk); $('tagLock').lastElementChild.textContent = lk ? 'Travado' : 'Destravado';
+    ic($('tagLock').firstElementChild, lk ? 'lock' : 'unlock'); ic($('stLock'), lk ? 'lock' : 'unlock'); $('stLock').classList.toggle('open', !lk);
+    $('outTemp').textContent = fmt(d.outTemp, '°');
+    // clima (só leitura)
+    $('acSet').textContent = d.acOn ? fmt(d.acSet, '', 1) : '--'; $('acState').textContent = d.acOn ? '°C' : 'desligado'; $('dkTemp').classList.toggle('on', !!d.acOn);
+    // recarga
+    $('chgPower').textContent = d.charging ? fmt(d.chargePower, ' kW', 1) : (d.plugged ? 'Cabo conectado' : 'Desconectado');
+    $('chgBar').style.width = (soc || 0) + '%';
+    $('chgRest').textContent = d.charging ? 'Faltam ' + rest(d.chargeRestMin) : fmt(soc, '%');
+    $('chgRange').textContent = fmt(d.rangeKm, ' km');
+    $('tagPlug').lastElementChild.textContent = d.charging ? 'Carregando' : 'Cabo conectado';
+    $('app').setAttribute('data-plug', d.charging ? 'on' : 'idle');
+    $('ciState').textContent = d.charging ? 'Carregando' : 'Cabo conectado'; $('ciSoc').textContent = soc == null ? '--' : soc;
+    $('ciRest').textContent = d.charging ? 'Faltam ' + rest(d.chargeRestMin) + ' para completar' : 'Recarga parada';
+    $('ciPower').textContent = d.charging ? fmt(d.chargePower, ' kW', 1).replace('.', ',') : '-- kW'; $('ciRange').textContent = fmt(d.rangeKm, ' km de autonomia');
+    // pneus
+    $('pFL').textContent = psi(d.pFL); $('pFR').textContent = psi(d.pFR); $('pRL').textContent = psi(d.pRL); $('pRR').textContent = psi(d.pRR);
+    var tyOk = !(d.tyre && d.tyre !== 0); $('tyreState').textContent = tyOk ? 'OK' : 'Verificar'; $('tyreState').style.color = tyOk ? '' : 'var(--amber)';
+    // viagem (contada aqui, pela velocidade)
+    if (state === 'drive') {
+      var now = Date.now(); trip.km += sp * (now - trip.last) / 3600000; trip.last = now;
+      $('tripKm').textContent = trip.km.toFixed(1).replace('.', ',') + ' km';
+      $('tripTime').textContent = Math.round((now - trip.t0) / 60000) + ' min';
+    }
+    // 3D
+    if (has3d) {
+      Car3D.setState(d); Car3D.setSpeed(sp); Car3D.setSignal(turnDir(d.turnLight));
+      Car3D.setSteer(d.steer != null ? Math.max(-1, Math.min(1, d.steer / 200)) : turnDir(d.turnLight) * 0.4);
+    }
+    if (window.mapSetSpeed && state === 'drive') window.mapSetSpeed(sp);
+    if ($('sheet').classList.contains('on')) renderSheet();
+  }
+  // música tocando (o app nativo avisa) e avisos do carro
+  window.updateMedia = function (m) {
+    var el = document.querySelector('[data-card=media] .sub span'), lab = document.querySelector('[data-card=media] .clabel');
+    if (!m || !m.have) { lab.textContent = 'Música'; el.textContent = 'Nada tocando'; return; }
+    lab.textContent = m.title || 'Música'; el.textContent = m.artist || 'Spotify';
+    ic(document.querySelector('[data-act=mediaToggle] i'), m.playing ? 'pause' : 'play');
+  };
+  window.alertBanner = function (text) { if (text) toast(text); };
+
+  function tick() { var n = new Date(); $('clock').textContent = ('0' + n.getHours()).slice(-2) + ':' + ('0' + n.getMinutes()).slice(-2); }
+  tick(); setInterval(tick, 15000);
+  paintIcons(); markDot(); boot3d(); bootMap();
+  if (window.MVDemo && window.MVDemo.auto) window.MVDemo.start();
+})();
