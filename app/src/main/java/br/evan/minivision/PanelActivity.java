@@ -384,6 +384,9 @@ public class PanelActivity extends Activity {
                 if (st != null && st.getState() == PlaybackState.STATE_PLAYING) tc.pause();
                 else tc.play();
                 break;
+            case "play":
+                if (st == null || st.getState() != PlaybackState.STATE_PLAYING) tc.play();
+                break;
             case "next": tc.skipToNext(); break;
             case "prev": tc.skipToPrevious(); break;
         }
@@ -769,8 +772,22 @@ public class PanelActivity extends Activity {
         public void mediaPrev() { ui.post(() -> mediaControl("prev")); }
 
         @android.webkit.JavascriptInterface
-        public void openSpotify() {
-            openApp("com.spotify.music");
+        public boolean openSpotify() {
+            boolean ok = openApp("com.spotify.music");
+            // abre já tocando: se o sistema deixa controlar a música, manda tocar logo depois de abrir
+            if (ok) ui.postDelayed(() -> mediaControl("play"), 1800);
+            return ok;
+        }
+
+        /** O app está instalado e pode ser aberto? A barra de baixo só mostra os que existem. */
+        @android.webkit.JavascriptInterface
+        public boolean hasApp(String pkg) {
+            try { return pkg != null && getPackageManager().getLaunchIntentForPackage(pkg) != null; } catch (Throwable t) { return false; }
+        }
+
+        @android.webkit.JavascriptInterface
+        public boolean canDial() {
+            try { return new Intent(Intent.ACTION_DIAL).resolveActivity(getPackageManager()) != null; } catch (Throwable t) { return false; }
         }
 
         @android.webkit.JavascriptInterface
@@ -821,10 +838,12 @@ public class PanelActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
-        public void dial() {
+        public boolean dial() {
             try {
                 startActivity(new Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return true;
             } catch (Throwable ignored) {
+                return false;
             }
         }
 

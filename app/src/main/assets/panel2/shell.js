@@ -49,73 +49,22 @@
   }
 
   // ---------- barra de baixo ----------
+  // Só entram na barra os apps que existem no aparelho. Cada botão abre o app de verdade; nada de botão de enfeite.
+  var has = function (pkg) { return MV().hasApp ? !!MV().hasApp(pkg) : true; };
   var APPS = [
-    { n: 'Google Maps', i: 'map', c: '#1f8a4c', run: function () { return call('openApp', 'com.google.android.apps.maps'); } },
-    { n: 'Spotify', i: 'music', c: '#1db954', run: function () { return call('openSpotify'); } },
-    { n: 'Telefone', i: 'phone', c: '#2f6fed', run: function () { return call('dial'); } },
-    { n: 'WhatsApp', i: 'chat', c: '#128c4a', run: function () { return call('openApp', 'com.whatsapp'); } },
-    { n: 'YouTube', i: 'video', c: '#c4302b', run: function () { return call('openApp', 'com.google.android.youtube'); } }
-  ];
+    { n: 'Google Maps', i: 'map', c: '#1f8a4c', pkg: 'com.google.android.apps.maps' },
+    { n: 'Waze', i: 'pin', c: '#2ba3d6', pkg: 'com.waze' },
+    { n: 'Spotify', i: 'music', c: '#1db954', pkg: 'com.spotify.music', run: function () { return call('openSpotify'); } },
+    { n: 'Telefone', i: 'phone', c: '#2f6fed', ok: function () { return MV().canDial ? !!MV().canDial() : true; }, run: function () { return call('dial'); } },
+    { n: 'WhatsApp', i: 'chat', c: '#128c4a', pkg: 'com.whatsapp' },
+    { n: 'YouTube', i: 'video', c: '#c4302b', pkg: 'com.google.android.youtube' }
+  ].filter(function (a) { return a.ok ? a.ok() : has(a.pkg); });
   APPS.forEach(function (a) {
     var b = document.createElement('button'); b.className = 'app'; b.style.background = a.c; b.setAttribute('aria-label', a.n);
     b.innerHTML = '<i data-ic="' + a.i + '"></i>';
-    b.addEventListener('click', function () { if (!a.run()) toast(a.n + ' não está disponível aqui'); });
+    b.addEventListener('click', function () { var ok = a.run ? a.run() : call('openApp', a.pkg); if (!ok) toast('Não consegui abrir o ' + a.n); });
     $('apps').appendChild(b);
   });
-  // ---------- assistente ----------
-  // Só lê o carro. O que ele sabe do veículo é o resumo de carContext(); não existe caminho daqui para um comando.
-  var AI = (function () {
-    var box = $('ai'), timer = null, typer = null;
-    function st(s, label) { box.setAttribute('data-s', s); $('aiState').textContent = label; }
-    function open() { box.classList.add('on'); $('dkVoice').classList.add('on'); clearTimeout(timer); }
-    function close() { box.classList.remove('on'); $('dkVoice').classList.remove('on'); clearInterval(typer); clearTimeout(timer); }
-    function listen() {
-      open(); $('aiQ').textContent = ''; $('aiA').textContent = ''; st('listen', 'Ouvindo'); snd('listen');
-      if (!call('startVoice')) { var q = SAMPLES[sample++ % SAMPLES.length]; timer = setTimeout(function () { heard(q); }, 1600); }
-    }
-    function heard(text) {
-      if (!text) { close(); return; }
-      open(); $('aiQ').textContent = text; $('aiA').textContent = ''; st('think', 'Pensando');
-      // no carro, a pergunta vai para o modelo escolhido junto com o estado do veículo; sem isso, responde daqui
-      if (!call('askAssistant', text, carContext())) timer = setTimeout(function () { reply(localAnswer(text)); }, 700);
-      else timer = setTimeout(function () { reply('Sem resposta do Claude agora.'); }, 28000);   // a resposta chega por onAssistantReply
-    }
-    function reply(text) {
-      clearTimeout(timer);
-      snd('reply'); st('speak', 'Respondendo'); var words = String(text || '').split(' '), i = 0; $('aiA').textContent = '';
-      clearInterval(typer); typer = setInterval(function () {
-        $('aiA').textContent = words.slice(0, ++i).join(' ');
-        if (i >= words.length) { clearInterval(typer); st('idle', 'Assistente'); timer = setTimeout(close, 9000); }
-      }, 70);
-      if (aiVoice) call('speak', text);
-    }
-    return { listen: listen, heard: heard, reply: reply, close: close };
-  })();
-  try { window._navVoice = localStorage.getItem('mvNavVoice') === '1'; } catch (e) {}
-  var aiVoice = false; try { aiVoice = localStorage.getItem('mvAiVoice') === '1'; } catch (e) {}
-  var sample = 0, SAMPLES = ['Quanto tenho de bateria?', 'Como estão os pneus?', 'O carro está trancado?', 'Está carregando?'];
-  function carContext() {
-    var d = last, si = window._demoRoad || (window.MVStreets ? MVStreets.info() : null), w = window.MVCopilot ? MVCopilot.wx() : null;
-    return JSON.stringify({ bateria_pct: d.soc, autonomia_km: d.rangeKm, marcha: gearOf(d), velocidade_kmh: d.speed, portas_travadas: locked(d),
-      carregando: !!d.charging, cabo_conectado: !!d.plugged, potencia_kw: d.chargePower, minutos_para_completar: d.chargeRestMin,
-      pneus: [d.pFL, d.pFR, d.pRL, d.pRR], aviso_pneus: !!(d.tyre && d.tyre !== 0), temperatura_externa_c: d.outTemp,
-      ar_ligado: !!d.acOn, ar_temperatura_c: d.acSet, farois: d.dayLight === 1 || d.dayLight === 2,
-      rua: si && si.name, limite_kmh: si && si.max, tipo_de_via: si && si.type, limpador_ligado: !!(d.wiper > 0),
-      chuva_mm_h: w ? w.mm : null, chuva_prevista_proxima_hora_mm: w ? w.next : null, rajada_vento_kmh: w ? w.gust : null,
-      hora: new Date().toTimeString().slice(0, 5), eletroposto_mais_proximo_km: (window._gps && window.nearestChargerKm) ? window.nearestChargerKm(window._gps.lat, window._gps.lon) : null });
-  }
-  function localAnswer(q) {
-    var d = last, t = q.toLowerCase(), has = function () { return [].some.call(arguments, function (w) { return t.indexOf(w) >= 0; }); };
-    if (has('bateria', 'autonomia', 'quanto')) return 'Você está com ' + fmt(d.soc) + '% de bateria, cerca de ' + fmt(d.rangeKm) + ' km de autonomia.';
-    if (has('pneu')) return (d.tyre && d.tyre !== 0) ? 'O carro está avisando para verificar a pressão dos pneus.' : 'Os pneus estão em ordem: ' + [d.pFL, d.pFR, d.pRL, d.pRR].map(psi).join(', ') + '.';
-    if (has('tranc', 'trava', 'porta')) return locked(d) ? 'Sim, todas as portas estão travadas.' : 'Não, há porta destravada.';
-    if (has('carreg', 'recarga', 'cabo')) return d.charging ? 'Sim, a ' + fmt(d.chargePower, ' kW', 1).replace('.', ',') + '. Faltam ' + rest(d.chargeRestMin) + ' para completar.' : (d.plugged ? 'O cabo está conectado, mas a recarga está parada.' : 'Não, o cabo não está conectado.');
-    if (has('temperatura', 'calor', 'frio', 'clima')) return 'Lá fora está ' + fmt(d.outTemp, '°') + (d.acOn ? ' e o ar está em ' + fmt(d.acSet, '°', 1) + '.' : ' e o ar está desligado.');
-    return 'Sem conexão com o modelo agora. Consigo responder sobre bateria, pneus, portas, recarga e clima.';
-  }
-  window.onVoiceResult = function (text) { AI.heard(text); };
-  window.onAssistantReply = function (text) { AI.reply(text); };
-  window.onAssistantKey = function () { if ($('sheet').classList.contains('on')) renderSheet(); };
   $('dkVoice').addEventListener('click', function () { AI.listen(); });
   $('aiX').addEventListener('click', function () { AI.close(); });
   document.addEventListener('click', function (e) {
@@ -417,8 +366,11 @@
   // música tocando (o app nativo avisa) e avisos do carro
   window.updateMedia = function (m) {
     var el = document.querySelector('[data-card=media] .sub span'), lab = document.querySelector('[data-card=media] .clabel');
-    if (!m || !m.have) { lab.textContent = 'Música'; el.textContent = 'Nada tocando'; return; }
+    if (!m || !m.have) { lab.textContent = 'Música'; el.textContent = (m && m.perm === false) ? 'Toque em Permitir para controlar a música daqui' : 'Nada tocando';
+      var pb = document.querySelector('[data-card=media] .link'); if (pb) { var need = !!(m && m.perm === false); pb.textContent = need ? 'Permitir' : 'Abrir'; pb.setAttribute('data-act', need ? 'openNotifAccess' : 'openSpotify'); }
+      return; }
     lab.textContent = m.title || 'Música'; el.textContent = m.artist || 'Spotify';
+    var pl = document.querySelector('[data-card=media] .link'); if (pl) { pl.textContent = 'Abrir'; pl.setAttribute('data-act', 'openSpotify'); }
     ic(document.querySelector('[data-act=mediaToggle] i'), m.playing ? 'pause' : 'play');
   };
   window.alertBanner = function () {};   // o copiloto desta tela já cobre esses avisos
