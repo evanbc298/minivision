@@ -2,6 +2,7 @@ package br.evan.minivision;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.ContextWrapper;
@@ -167,6 +168,7 @@ public class DiagnosticActivity extends Activity {
         actions.addView(button("1. Liberar dados do carro", false, v -> requestBydPermissions()));
         actions.addView(button("2. Rodar diagnóstico", true, v -> runAll()));
         actions.addView(button("Comandos de ar", false, v -> runCommandsOnly()));
+        actions.addView(button("Teste do ar (em P)", false, v -> acTestMenu()));
         actions.addView(button("Sensores ao vivo", false, v -> toggleSensors()));
         actions.addView(button("Câmeras BYD", false, v -> runCameraProbe()));
         actions.addView(button("Permissões do app", false, v -> openAppPermissions()));
@@ -654,6 +656,43 @@ public class DiagnosticActivity extends Activity {
     }
 
     /** Mostra SÓ os comandos de ar numa tela limpa, fácil de fotografar. Não executa nada. */
+    // ---------- Teste do ar-condicionado: o único ponto do app que envia comando, e só ao ar ----------
+    private CarReader acReader;
+
+    private void acTestMenu() {
+        final String[] items = {"Ventilação: subir 1 nível", "Ventilação: descer 1 nível", "Ligar o ar", "Desligar o ar"};
+        new AlertDialog.Builder(this)
+                .setTitle("Teste do ar-condicionado")
+                .setItems(items, (d, which) -> new AlertDialog.Builder(this)
+                        .setTitle(items[which])
+                        .setMessage("Isto ENVIA um comando ao ar-condicionado do carro. Só funciona com o carro em P. Confira no painel do ar se ele obedeceu.")
+                        .setPositiveButton("Enviar", (d2, w2) -> runAcTest(which, items[which]))
+                        .setNegativeButton("Cancelar", null)
+                        .show())
+                .setNegativeButton("Fechar", null)
+                .show();
+    }
+
+    private void runAcTest(int which, String label) {
+        statusView.setText("Enviando: " + label + "…");
+        new Thread(() -> {
+            if (acReader == null) { acReader = new CarReader(this); acReader.init(); }
+            section("Teste do ar · " + label);
+            if (!acReader.isReady()) { line("Sem acesso aos dados do carro. Toque em 1 e permita tudo."); }
+            else if (!acReader.inPark()) { line("RECUSADO: o carro precisa estar parado, em P."); }
+            else {
+                AcControl ac = new AcControl(acReader.acDevice());
+                if (!ac.available()) line("Não achei o aparelho de ar-condicionado nesta central.");
+                else {
+                    AcControl.Result r = which == 0 ? ac.fan(1) : which == 1 ? ac.fan(-1) : which == 2 ? ac.power(true) : ac.power(false);
+                    line((r.obeyed ? "OBEDECEU" : r.sent ? "ENVIADO, mas a leitura não confirmou" : "NÃO ENVIADO") + " · " + r.detail);
+                    if (which == 0 || which == 1 || !r.sent) { line("Comandos que este carro oferece no ar:"); for (String c : ac.commands()) line("    " + c); }
+                }
+            }
+            runOnUiThread(() -> { reportView.setText(report.toString()); statusView.setText("Teste feito. Tire uma foto desta tela e me mande."); });
+        }).start();
+    }
+
     private void runCommandsOnly() {
         statusView.setText("Listando comandos de ar… nada é enviado ao carro.");
         report.setLength(0);

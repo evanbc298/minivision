@@ -131,6 +131,8 @@ public class PanelActivity extends Activity {
                         if (v.getFeatures() != null && v.getFeatures().contains("notInstalled")) continue;
                         if (best == null || v.getQuality() > best.getQuality()) best = v;
                     }
+                    String saved = prefs.getString("ttsVoice", "");
+                    if (!saved.isEmpty()) for (android.speech.tts.Voice v : tts.getVoices()) if (saved.equals(v.getName())) best = v;
                     if (best != null) tts.setVoice(best);
                     tts.setSpeechRate(1.04f);
                 } catch (Throwable ignore) { }
@@ -740,6 +742,7 @@ public class PanelActivity extends Activity {
                 body.put("model", chain[attempt]);
                 body.put("max_tokens", 400);
                 body.put("system", "Você é o assistente de bordo do MINI VISION, no BYD Dolphin Mini do Evan. "
+                        + "Se o JSON trouxer nome_do_assistente, esse é o seu nome: atenda por ele. "
                         + "Converse em português do Brasil, de forma natural e direta. Ele costuma estar dirigindo e a resposta pode ser falada: "
                         + "use no máximo três frases curtas, sem listas e sem formatação. "
                         + "Você enxerga o estado do carro, onde ele está, a rota e a previsão do tempo no JSON abaixo. "
@@ -818,6 +821,37 @@ public class PanelActivity extends Activity {
             if (key.isEmpty() || question == null || question.trim().isEmpty()) return false;
             new Thread(() -> claudeChat(key, question, context, historyJson, model), "claude").start();
             return true;
+        }
+
+        /** Vozes em português instaladas no aparelho, para o dono escolher em Sistema. */
+        @android.webkit.JavascriptInterface
+        public String listVoices() {
+            JSONArray out = new JSONArray();
+            try {
+                if (!ttsReady) return "[]";
+                android.speech.tts.Voice cur = tts.getVoice();
+                for (android.speech.tts.Voice v : tts.getVoices()) {
+                    Locale l = v.getLocale();
+                    if (l == null || !"pt".equals(l.getLanguage()) || !"BR".equals(l.getCountry())) continue;
+                    if (v.getFeatures() != null && v.getFeatures().contains("notInstalled")) continue;
+                    out.put(new JSONObject().put("name", v.getName()).put("online", v.isNetworkConnectionRequired())
+                            .put("quality", v.getQuality()).put("on", cur != null && cur.getName().equals(v.getName())));
+                }
+            } catch (Throwable ignore) { }
+            return out.toString();
+        }
+
+        @android.webkit.JavascriptInterface
+        public void setVoice(String name) {
+            try {
+                for (android.speech.tts.Voice v : tts.getVoices()) {
+                    if (!v.getName().equals(name)) continue;
+                    tts.setVoice(v);
+                    prefs.edit().putString("ttsVoice", name).apply();
+                    tts.speak("Oi, Evan. Esta é a minha voz.", TextToSpeech.QUEUE_FLUSH, null, "sample");
+                    break;
+                }
+            } catch (Throwable ignore) { }
         }
 
         @android.webkit.JavascriptInterface

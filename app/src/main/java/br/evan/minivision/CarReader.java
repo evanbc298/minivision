@@ -81,6 +81,24 @@ public final class CarReader {
         return ready && !devices.isEmpty();
     }
 
+    /** O aparelho do ar-condicionado, para a classe AcControl (a única que comanda algo, e só o ar). */
+    public synchronized Object acDevice() {
+        for (Object dev : devices) {
+            String n = dev.getClass().getSimpleName().toLowerCase(Locale.ROOT);
+            if (n.contains("acdevice") || n.equals("bydautoacdevice")) return dev;
+        }
+        return null;
+    }
+
+    /** O carro está em P? (marcha 3 = P, confirmado no Dolphin Mini). Sem leitura, responde que não. */
+    public boolean inPark() {
+        Object rev = call("isInReverseGear");
+        if (rev instanceof Boolean && (Boolean) rev) return false;
+        Integer g = intOrNull("getCurrentGear");
+        Double sp = doubleOrNull("getCurrentSpeed", "getSpeedFromGateway", "getVehicleSpeed");
+        return g != null && g == 3 && (sp == null || sp < 1);
+    }
+
     public int deviceCount() {
         return devices.size();
     }

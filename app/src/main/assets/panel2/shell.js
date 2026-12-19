@@ -91,13 +91,14 @@
       snd('reply'); st('speak', 'Respondendo'); var words = String(text || '').split(' '), i = 0; $('aiA').textContent = '';
       clearInterval(typer); typer = setInterval(function () {
         $('aiA').textContent = words.slice(0, ++i).join(' ');
-        if (i >= words.length) { clearInterval(typer); st('idle', 'Assistente'); timer = setTimeout(close, 9000); }
+        if (i >= words.length) { clearInterval(typer); st('idle', aiName || 'Assistente'); timer = setTimeout(close, 9000); }
       }, 70);
       if (aiVoice) call('speak', text);
     }
     return { listen: listen, heard: heard, reply: reply, close: close, hold: function () { clearTimeout(timer); } };
   })();
   try { window._navVoice = localStorage.getItem('mvNavVoice') === '1'; } catch (e) {}
+  var aiName = ''; try { aiName = localStorage.getItem('mvAiName') || ''; } catch (e) {}
   var hist = [], lastQ = '', aiModel = 'claude-fable-5-2';
   try { aiModel = localStorage.getItem('mvModel') || aiModel; } catch (e) {}
   // o que o assistente pode fazer: música, abrir apps e rota. Nada daqui chega ao carro.
@@ -132,7 +133,7 @@
       rua: si && si.name, limite_kmh: si && si.max, tipo_de_via: si && si.type, limpador_ligado: !!(d.wiper > 0),
       chuva_mm_h: w ? w.mm : null, chuva_prevista_proxima_hora_mm: w ? w.next : null, rajada_vento_kmh: w ? w.gust : null,
       hora: new Date().toTimeString().slice(0, 5), dia_da_semana: ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][new Date().getDay()],
-      onde: whereTxt || null, latitude: window._gps ? +window._gps.lat.toFixed(5) : null, longitude: window._gps ? +window._gps.lon.toFixed(5) : null,
+      nome_do_assistente: aiName || null, onde: whereTxt || null, latitude: window._gps ? +window._gps.lat.toFixed(5) : null, longitude: window._gps ? +window._gps.lon.toFixed(5) : null,
       rota_ativa: !!(window.MVNav && MVNav.isActive()), rota_resumo: (window.MVNav && MVNav.isActive() && $('navEta')) ? $('navEta').textContent : null,
       musica: (document.querySelector('[data-card=media] .clabel') || {}).textContent || null, eletroposto_mais_proximo_km: (window._gps && window.nearestChargerKm) ? window.nearestChargerKm(window._gps.lat, window._gps.lon) : null });
   }
@@ -252,6 +253,9 @@
       return '<h2>Sistema</h2><div class="rows">' + row('MINI VISION', window.MV_VERSION || 'prévia') + row('Veículo', 'BYD Dolphin Mini') + '</div>' +
         '<div class="rowi"><span>Tomada de recarga</span><span class="seg"><button data-port="FR" class="' + (portSide === 'FR' ? 'on' : '') + '">Dianteira direita</button><button data-port="RL" class="' + (portSide === 'RL' ? 'on' : '') + '">Traseira esquerda</button></span></div>' +
         '<div class="rowi"><span>Assistente (Claude)</span><span class="seg"><button data-sys="setAssistantKey" class="' + (call('hasAssistantKey') && MV().hasAssistantKey ? 'on' : '') + '">' + (MV().hasAssistantKey && MV().hasAssistantKey() ? 'Conectado · trocar chave' : 'Configurar chave') + '</button></span></div>' +
+        '<div class="rowi"><span>Nome do assistente</span><span class="seg"><input id="aiNameIn" class="mini" type="text" maxlength="16" placeholder="Ex.: Luna" value="' + esc(aiName) + '"><button data-ainame="1">Salvar</button></span></div>' +
+        (function () { var vs = []; try { vs = JSON.parse((MV().listVoices && MV().listVoices()) || '[]'); } catch (e) {}
+          return vs.length ? '<div class="rowi"><span>Voz</span><span class="seg">' + vs.slice(0, 8).map(function (v, i) { return '<button data-voz="' + esc(v.name) + '" class="' + (v.on ? 'on' : '') + '">Voz ' + (i + 1) + (v.online ? ' (online)' : '') + '</button>'; }).join('') + '</span></div>' : ''; })() +
         '<div class="rowi"><span>Modelo do assistente</span><span class="seg">' + [['claude-fable-5-2', 'Mais capaz'], ['claude-sonnet-5-5', 'Equilibrado'], ['claude-haiku-5-5', 'Mais rápido']].map(function (m) { return '<button data-model="' + m[0] + '" class="' + (aiModel === m[0] ? 'on' : '') + '">' + m[1] + '</button>'; }).join('') + '</span></div>' +
         '<div class="rowi"><span>Assistente fala as respostas</span><span class="seg"><button data-aivoice="1" class="' + (aiVoice ? 'on' : '') + '">' + (aiVoice ? 'Ligado' : 'Desligado') + '</button></span></div>' +
         '<div class="rowi"><span>Voz na navegação</span><span class="seg"><button data-navvoice="1" class="' + (window._navVoice ? 'on' : '') + '">' + (window._navVoice ? 'Ligada' : 'Desligada') + '</button></span></div>' +
@@ -283,6 +287,8 @@
   $('sbody').addEventListener('click', function (e) {
     if (e.target.closest('[data-demo]')) { var on = window.MVDemo && window.MVDemo.toggle(); toast(on ? 'Modo demonstração ligado' : 'Modo demonstração desligado'); if (on) closeSheet(); return; }
     var po = e.target.closest('[data-port]'), fo = e.target.closest('[data-force]');
+    if (e.target.closest('[data-ainame]')) { aiName = ($('aiNameIn').value || '').trim(); try { localStorage.setItem('mvAiName', aiName); } catch (e9) {} $('aiNameIn').blur(); toast(aiName ? 'Agora ela se chama ' + aiName : 'Nome removido'); renderSheet(); return; }
+    var vz = e.target.closest('[data-voz]'); if (vz) { call('setVoice', vz.getAttribute('data-voz')); setTimeout(renderSheet, 300); return; }
     var mo = e.target.closest('[data-model]'); if (mo) { aiModel = mo.getAttribute('data-model'); try { localStorage.setItem('mvModel', aiModel); } catch (e8) {} renderSheet(); return; }
     if (e.target.closest('[data-aivoice]')) { aiVoice = !aiVoice; try { localStorage.setItem('mvAiVoice', aiVoice ? '1' : '0'); } catch (e6) {} renderSheet(); return; }
     if (e.target.closest('[data-navvoice]')) { window._navVoice = !window._navVoice; try { localStorage.setItem('mvNavVoice', window._navVoice ? '1' : '0'); } catch (e7) {} renderSheet(); return; }
