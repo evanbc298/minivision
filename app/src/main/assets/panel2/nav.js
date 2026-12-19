@@ -77,7 +77,7 @@ var MVNav = (function () {
   }
   function arrow(step) {
     var m = step.maneuver || {}, t = m.type || 'turn', mod = m.modifier || '';
-    if (t === 'arrive') return '📍';
+    if (t === 'arrive') return '●';
     if (t === 'roundabout' || t === 'rotary') return '⟳';
     if (t === 'depart' || t === 'continue' || t === 'new name' || mod === 'straight') return '↑';
     switch (mod) {
@@ -100,6 +100,7 @@ var MVNav = (function () {
     c.className = 'navcard';
     c.id = 'navCard';
     c.innerHTML =
+      '<div class="nav-head" id="navHead">Rota do MINI VISION</div>' +
       '<div class="nav-main">' +
         '<div class="nav-arrow" id="navArrow">↑</div>' +
         '<div class="nav-txt"><div class="nav-dist" id="navDist">--</div>' +
@@ -108,7 +109,7 @@ var MVNav = (function () {
       '<div class="nav-foot">' +
         '<span id="navEta">--</span>' +
         '<span class="nav-btns">' +
-          '<button id="navGoogle" class="nav-gbtn">Google Maps</button>' +
+          '<button id="navGoogle" class="nav-gbtn">Abrir no Maps</button>' +
           '<button id="navStop" class="nav-sbtn">Encerrar</button>' +
         '</span>' +
       '</div>';
@@ -130,10 +131,12 @@ var MVNav = (function () {
 
   // -------- busca da rota (OSRM) --------
   function fetchRoute(from, to) {
-    var u = 'https://router.project-osrm.org/route/v1/driving/' +
-      from.lon + ',' + from.lat + ';' + to.lon + ',' + to.lat +
-      '?overview=full&geometries=geojson&steps=true&annotations=false';
-    return fetch(u).then(function (r) { return r.json(); }).then(function (j) {
+    var q = from.lon + ',' + from.lat + ';' + to.lon + ',' + to.lat + '?overview=full&geometries=geojson&steps=true&annotations=false';
+    var hosts = ['https://router.project-osrm.org/route/v1/driving/', 'https://routing.openstreetmap.de/routed-car/route/v1/driving/'];
+    function get(i) { return fetch(hosts[i] + q).then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      .then(function (j) { if (!j || !j.routes || !j.routes[0]) throw 0; return j; })
+      .catch(function (e) { if (i + 1 < hosts.length) return get(i + 1); throw e; }); }
+    return get(0).then(function (j) {
       if (!j || !j.routes || !j.routes[0]) throw 0;
       var r0 = j.routes[0], leg = r0.legs[0];
       return {
@@ -169,6 +172,11 @@ var MVNav = (function () {
     }
     var ready = opts.route ? Promise.resolve(opts.route) : fetchRoute(from, dest);
     ready.then(function (r) {
+      var hd = document.getElementById('navHead'); if (hd) hd.textContent = 'Rota do MINI VISION · ' + dest.label;
+      if (!opts.route && r.distance != null && r.distance < 80) {   // já está no endereço: não abre uma rota de zero metros
+        showCard(false); try { if (window.mvToast) mvToast('Você já está neste endereço.'); } catch (e) {}
+        return;
+      }
       route = r; curStep = 1; offCount = 0; active = true; startedAt = Date.now();
       try { if (window.navDrawRoute) navDrawRoute(route.coords); } catch (e) {}
       var first = route.steps[Math.min(curStep, route.steps.length - 1)];
@@ -176,7 +184,7 @@ var MVNav = (function () {
       if (opts.simulate) startSim();
       if (from) onGps(from.lat, from.lon, window._heading);
     }).catch(function () {
-      document.getElementById('navRoad').textContent = 'Não consegui traçar a rota (internet do carro?).';
+      document.getElementById('navRoad').textContent = 'Não consegui traçar a rota agora. Tente de novo ou abra no Maps.';
       say('Não consegui traçar a rota. Verifique a internet do carro.');
     });
   }

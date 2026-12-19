@@ -287,3 +287,6 @@ button.rowi span:last-child{flex:none;font-size:.85em}
 
 .nav-gbtn,.nav-sbtn{white-space:nowrap}
 .nav-foot>span:first-child{min-width:0}
+
+.nav-head{font-size:.75em;color:var(--tx3);margin-bottom:.6em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav-gbtn{background:none!important;color:var(--tx2)!important;text-decoration:underline;padding-left:.2em!important;padding-right:.2em!important}

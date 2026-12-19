@@ -42,6 +42,7 @@
     b.classList.add('on'); clearTimeout(alertT); alertT = setTimeout(function () { b.classList.remove('on'); }, level >= 3 ? 9000 : 6000);
   }
   if (window.MVCopilot) MVCopilot.hook({ show: alertBar, say: function (t) { call('speak', t); }, sound: function (n) { snd(n); } });
+  window.mvToast = function (m) { toast(m); };
   function toast(msg) {
     var t = $('toast'); t.textContent = msg; t.classList.add('on');
     clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('on'); }, 2600);
@@ -161,6 +162,7 @@
   function goTo(dest) { if (!window.MVNav) return; closeSheet(); MVNav.start(dest); }
   function runFind() {
     var el = $('finderIn'); finderQ = el ? el.value.trim() : finderQ; if (!finderQ) return;
+    if (el) el.blur();   // recolhe o teclado para a lista aparecer inteira
     finderMsg = 'Buscando…'; finderRes = []; renderSheet();
     geocode(finderQ, function (res) { finderRes = res || []; finderMsg = res == null ? 'Sem conexão para buscar.' : (res.length ? '' : 'Nada encontrado. Tente com a cidade junto.'); if (tab === 'nav') renderSheet(); });
   }

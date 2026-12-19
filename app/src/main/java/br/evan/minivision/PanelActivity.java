@@ -85,7 +85,12 @@ public class PanelActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         fullscreen();
+        // se o sistema mostrar as barras de novo (teclado, toque na borda), some com elas depois de um instante
+        getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(vis -> {
+            if ((vis & View.SYSTEM_UI_FLAG_FULLSCREEN) == 0) ui.postDelayed(this::fullscreen, 1500);
+        });
 
         prefs = getSharedPreferences("minivision", MODE_PRIVATE);
         engine = new AutomationEngine(prefs);
@@ -146,6 +151,13 @@ public class PanelActivity extends Activity {
             reader.init();
             ui.post(this::startLoop);
         });
+    }
+
+    /** Voltou o foco (fechou o teclado, um aviso, outro app): esconde de novo as barras do sistema. */
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) fullscreen();
     }
 
     private void fullscreen() {
