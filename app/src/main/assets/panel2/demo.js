@@ -8,7 +8,7 @@
       mediaToggle: noop, mediaNext: noop, mediaPrev: noop, speak: noop }; }
   var d = { ok: true, soc: 75, rangeKm: 303, speed: 0, gearRaw: 3, reverse: false, outTemp: 26, lockFL: 1, lockFR: 1, lockRL: 1, lockRR: 1,
     beltDriver: 0, dayLight: 0, plugged: false, charging: false, pFL: 36, pFR: 36, pRL: 35, pRR: 35, acOn: 1, acSet: 22, fan: 2, tyre: 0, turnLight: 0, wiper: 0 };
-  var mode = 'P', t = 0, fastDemo = false;
+  var mode = 'P', t = 0, fastDemo = false, slowDemo = false;
   // ruas de exemplo para a prévia (uma malha de quarteirões em volta do trajeto), usadas quando não há carro
   function demoWays() {
     var o = [-26.9895, -48.6310], w = [], dLat = 0.00105, dLon = 0.00118, i;
@@ -23,7 +23,7 @@
     return { lat: a[0] + (b[0] - a[0]) * f, lon: a[1] + (b[1] - a[1]) * f, h: Math.atan2((b[1] - a[1]) * 0.89, b[0] - a[0]) * 180 / Math.PI }; }
   function push() {
     d.gearRaw = mode === 'D' ? 4 : 3; d.charging = d.plugged = mode === 'C';
-    if (mode === 'D') { t += 0.028; d.speed = fastDemo ? 84 + Math.round(4 * Math.sin(t * 6)) : 48 + Math.round(14 * Math.sin(t * 6)); } else d.speed = 0;
+    if (mode === 'D') { t += slowDemo ? 0.008 : 0.028; d.speed = slowDemo ? 18 + Math.round(4 * Math.sin(t * 20)) : fastDemo ? 84 + Math.round(4 * Math.sin(t * 6)) : 48 + Math.round(14 * Math.sin(t * 6)); } else d.speed = 0;
     if (mode === 'C') { d.chargePower = 6.6; d.chargeRestMin = 100; } else { d.chargePower = null; d.chargeRestMin = null; }
     if (window._applyCar) window._applyCar(d);
     var p = pos(t); if (window.updateGps) window.updateGps(p.lat, p.lon, p.h);
@@ -51,6 +51,7 @@
       b('P', function () { mode = 'P'; }, function () { return mode === 'P'; }), b('D', function () { mode = 'D'; }, function () { return mode === 'D'; }),
       b('Carregando', function () { mode = 'C'; }, function () { return mode === 'C'; }),
       b('Seta', function () { d.turnLight = d.turnLight === 2 ? 3 : d.turnLight === 3 ? 0 : 2; }, function () { return d.turnLight !== 0; }),
+      b('Trânsito lento + seta', function () { slowDemo = !slowDemo; if (slowDemo) { mode = 'D'; d.turnLight = 0; setTimeout(function () { d.turnLight = 2; push(); }, 1500); } else d.turnLight = 0; }, function () { return slowDemo; }),
       b('Chuva forte em via rápida', function () { fastDemo = !fastDemo; d.wiper = fastDemo ? 2 : 0; if (fastDemo) mode = 'D';
         window._demoWx = fastDemo ? { mm: 9, gust: 30, day: true, next: 9, vis: 9000 } : { mm: 0, gust: 10, day: true, next: 0, vis: 20000 };
         window._demoRoad = fastDemo ? { name: 'BR-101', max: 80, type: 'trunk', curve: 0 } : null; }, function () { return fastDemo; }),

@@ -274,6 +274,7 @@
 
   window.updateCar = function (d) { if (!window._demoOn) applyCar(d); };
   window._applyCar = applyCar;
+  var prevTurn = 0, prevBelt = false, drove = false, corrDone = false;
   var noCar = false, forceDrive = false, rainOn = false, rainSaid = 0;
   try { forceDrive = localStorage.getItem('mvForceDrive') === '1'; } catch (e) {}
   function applyCar(d) {
@@ -335,10 +336,20 @@
     $('speedBox').classList.toggle('over', over);
     var doorOpen = state === 'drive' && sp > 5 && !lk;
     if (doorOpen && !doorSaid && window.MVCopilot) MVCopilot.fire('door', 3, 'Porta destravada com o carro andando.', 1); doorSaid = doorOpen;
+    // atenção a motos e ciclistas (sem câmera: é um lembrete de hábito, não uma detecção)
+    var td = turnDir(d.turnLight);
+    if (window.MVCopilot) {
+      if (td === 0) corrDone = false;   // o lembrete não se perde se outro aviso estiver na tela: tenta até sair, uma vez por seta
+      else if (!corrDone && state === 'drive' && sp < 40) corrDone = MVCopilot.fire('corredor', 1, 'Seta à ' + (td < 0 ? 'esquerda' : 'direita') + ': confira o retrovisor, moto no corredor.', 0.4);
+      if (state === 'drive' && sp > 8) drove = true;
+      if (state !== 'drive' && drove && d.beltDriver) { if (MVCopilot.fire('saida', 2, 'Olhe o retrovisor antes de abrir a porta.', 1)) drove = false; }
+    }
+    prevTurn = td; prevBelt = !!d.beltDriver;
+    if (has3d && Car3D.setSignalStrong) Car3D.setSignalStrong(state === 'drive' && sp < 40);
     if (window.MVCopilot) {
       var g = window._gps; if (g) MVCopilot.weather(g.lat, g.lon);
       MVCopilot.tick({ drive: state === 'drive', speed: sp, limit: lim, road: inf && inf.type, rain: rain, wiper: d.wiper || 0,
-        lights: d.dayLight == null ? null : (d.dayLight === 1 || d.dayLight === 2), soc: soc, charging: !!d.charging,
+        lights: null, soc: soc, charging: !!d.charging,
         curve: (inf && inf.curve) || 0, chargerKm: (g && window.nearestChargerKm) ? window.nearestChargerKm(g.lat, g.lon) : null });
     }
     $('street').textContent = (inf && inf.name) || '';

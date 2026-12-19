@@ -11,7 +11,7 @@ window.Car3D = (function(){
   var paused = false, lastFrame = 0;
   var hemi = null, keyLight = null, skyDay = null, skyNight = null, lightPool = null;
   var lightsOn = false;
-  var pathMesh = null, sigLeft = null, sigRight = null, signalDir = 0, sigBlink = 0;
+  var sigStrong = false, pathMesh = null, sigLeft = null, sigRight = null, signalDir = 0, sigBlink = 0;
   // posições da câmera: parado (3/4 de cima) e andando (atrás, olhando a via)
   var camPos = null, camLook = null, camPosTarget = null, camLookTarget = null;
   var CAM_PARK = { p: [3.5, 2.7, -6.1], l: [0, 0.55, 0] };
@@ -479,7 +479,9 @@ window.Car3D = (function(){
     }
     // faixa da seta piscando
     sigBlink += 0.12;
-    var sigOp = driveMode ? (0.18 + 0.14 * Math.abs(Math.sin(sigBlink))) : 0;
+    // em trânsito lento a faixa fica mais forte e colada no carro: é o corredor por onde vem a moto
+    var sigOp = driveMode ? ((sigStrong ? 0.34 : 0.18) + (sigStrong ? 0.26 : 0.14) * Math.abs(Math.sin(sigBlink))) : 0;
+    if (sigLeft){ sigLeft.position.x += ((sigStrong ? 2.4 : 3.6) - sigLeft.position.x) * 0.2; sigRight.position.x = -sigLeft.position.x; }
     if (sigLeft) sigLeft.material.opacity += (((signalDir < 0) ? sigOp : 0) - sigLeft.material.opacity) * 0.3;
     if (sigRight) sigRight.material.opacity += (((signalDir > 0) ? sigOp : 0) - sigRight.material.opacity) * 0.3;
     renderer.render(scene, camera);
@@ -499,6 +501,7 @@ window.Car3D = (function(){
     setSteer: function(x){ steer = Math.max(-1, Math.min(1, x || 0)); },
     setSpeed: function(kmh){ roadSpeed = Math.max(0, kmh || 0); },
     setSignal: function(dir){ signalDir = dir || 0; },
+    setSignalStrong: function(on){ sigStrong = !!on; },
     setStreets: setStreets,
     setWet: function(on){ wet = !!on; applyWet(); },
     setPathAhead: setPathAhead,
