@@ -6,7 +6,7 @@ window.MVStreets = (function () {
   var origin = null, fetchAt = null, busy = false, lastTry = 0, kmh = 0, prev = null;
   function meters(lat, lon) { return [(lon - origin.lon) * 111320 * Math.cos(origin.lat * Math.PI / 180), (lat - origin.lat) * 110540]; }
   function load(ways) {   // ways: [{type, pts:[[lat,lon],...]}]
-    var out = ways.map(function (w) { return { name: w.name || '', max: w.max || null, w: WIDTH[String(w.type).replace('_link', '')] || 6, pts: w.pts.map(function (p) { return meters(p[0], p[1]); }) }; });
+    var out = ways.map(function (w) { return { name: w.name || '', max: w.max || null, type: String(w.type || '').replace('_link', ''), w: WIDTH[String(w.type).replace('_link', '')] || 6, pts: w.pts.map(function (p) { return meters(p[0], p[1]); }) }; });
     if (window.Car3D && Car3D.setStreets) Car3D.setStreets(out);
     W = out; ends = {};
     W.forEach(function (w, wi) { [0, w.pts.length - 1].forEach(function (ix) { var kk = ek(w.pts[ix]); (ends[kk] = ends[kk] || []).push({ wi: wi, ix: ix }); }); });
@@ -79,9 +79,13 @@ window.MVStreets = (function () {
     for (k = 1; k < pts.length; k++) { var A = out[out.length - 1], B = pts[k], L = Math.sqrt(Math.pow(B[0] - A[0], 2) + Math.pow(B[1] - A[1], 2)), n2 = Math.max(1, Math.round(L / 3));
       for (var s2 = 1; s2 <= n2; s2++) out.push([A[0] + (B[0] - A[0]) * s2 / n2, A[1] + (B[1] - A[1]) * s2 / n2]); }
     for (var pass = 0; pass < 2; pass++) { var sm = [out[0]]; for (k = 1; k < out.length - 1; k++) sm.push([(out[k - 1][0] + 2 * out[k][0] + out[k + 1][0]) / 4, (out[k - 1][1] + 2 * out[k][1] + out[k + 1][1]) / 4]); sm.push(out[out.length - 1]); out = sm; }
+    curve = 0;
+    if (out.length > 3) { var a0 = Math.atan2(out[1][0] - out[0][0], out[1][1] - out[0][1]);
+      for (k = 2; k < out.length; k++) { var a1 = Math.atan2(out[k][0] - out[k - 1][0], out[k][1] - out[k - 1][1]), dd2 = Math.abs(a1 - a0); if (dd2 > Math.PI) dd2 = 2 * Math.PI - dd2; if (dd2 > curve) curve = dd2; } }
+    curve = curve * 180 / Math.PI;
     return out;
   }
-  var lastH = null, current = null;
+  var lastH = null, current = null, curve = 0;
   function dist(a, b) { var x = (b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180), y = (b.lat - a.lat) * 110540; return Math.sqrt(x * x + y * y); }
-  return { info: function () { return current ? { name: current.name, max: current.max } : null; }, setAerial: function (on) { aerial = !!on; if (!on && window.Car3D && Car3D.setOverhead) Car3D.setOverhead(0); }, onGps: onGps, speed: function () { return kmh; } };
+  return { info: function () { return current ? { name: current.name, max: current.max, type: current.type, curve: curve } : null; }, setAerial: function (on) { aerial = !!on; if (!on && window.Car3D && Car3D.setOverhead) Car3D.setOverhead(0); }, onGps: onGps, speed: function () { return kmh; } };
 })();

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>MINI VISION</title>
 <link rel="stylesheet" href="../panel/vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="shell.css?v=72">
+<link rel="stylesheet" href="shell.css?v=73">
 </head>
 <body>
 <div id="app" data-state="park">
@@ -19,6 +19,7 @@
       </div>
     </header>
 
+    <div class="alertbar" id="alertBar" role="status"><i data-ic="info"></i><span></span></div>
     <div class="stage">
       <canvas id="car3d"></canvas>
       <div class="rain" id="rain"><i></i><i></i></div>
@@ -104,15 +105,16 @@
 
   <div class="toast" id="toast"></div>
 </div>
-<script>window.MV_GLB="../panel/models/mini.glb";window.MV_VERSION="4.4 (72)";</script>
+<script>window.MV_GLB="../panel/models/mini.glb";window.MV_VERSION="4.5 (73)";</script>
 <script src="../panel/vendor/leaflet/leaflet.js"></script>
-<script src="map.js?v=72"></script>
+<script src="map.js?v=73"></script>
 <script src="../panel/vendor/three/three.min.js"></script>
 <script src="../panel/vendor/three/GLTFLoader.js"></script>
-<script src="car3d.js?v=72"></script>
-<script src="streets.js?v=72"></script>
-<script src="sounds.js?v=72"></script>
-<script src="demo.js?v=72"></script>
-<script src="shell.js?v=72"></script>
+<script src="car3d.js?v=73"></script>
+<script src="streets.js?v=73"></script>
+<script src="sounds.js?v=73"></script>
+<script src="copilot.js?v=73"></script>
+<script src="demo.js?v=73"></script>
+<script src="shell.js?v=73"></script>
 </body>
 </html>

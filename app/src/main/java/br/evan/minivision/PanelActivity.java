@@ -614,7 +614,99 @@ public class PanelActivity extends Activity {
         }
     }
 
+    // ---------- Assistente (Claude) ----------
+    // A chave é digitada pelo dono do carro e fica só nas preferências privadas deste app.
+    private void askClaudeKey() {
+        final android.widget.EditText in = new android.widget.EditText(this);
+        in.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        in.setHint("sk-ant-...");
+        new AlertDialog.Builder(this)
+                .setTitle("Chave da API do Claude")
+                .setMessage("Cole a chave criada em platform.claude.com. Ela fica guardada só neste aparelho.")
+                .setView(in)
+                .setPositiveButton("Salvar", (d, w) -> {
+                    String k = in.getText().toString().trim();
+                    if (!k.isEmpty()) prefs.edit().putString("claudeKey", k).apply();
+                    web.evaluateJavascript("window.onAssistantKey && window.onAssistantKey();", null);
+                })
+                .setNeutralButton("Remover", (d, w) -> {
+                    prefs.edit().remove("claudeKey").apply();
+                    web.evaluateJavascript("window.onAssistantKey && window.onAssistantKey();", null);
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void assistantReply(String text) {
+        ui.post(() -> web.evaluateJavascript(
+                "window.onAssistantReply && window.onAssistantReply(" + JSONObject.quote(text) + ");", null));
+    }
+
+    /** Uma pergunta, uma resposta curta. O assistente só informa: daqui não sai nenhum comando para o carro. */
+    private void claudeAsk(String key, String question, String context) {
+        HttpURLConnection c = null;
+        try {
+            JSONObject body = new JSONObject();
+            body.put("model", "claude-haiku-5-5");
+            body.put("max_tokens", 220);
+            body.put("system", "Você é o assistente de bordo do MINI VISION, no BYD Dolphin Mini do motorista. "
+                    + "Responda em português do Brasil, em no máximo duas frases curtas: ele está dirigindo e a resposta será falada. "
+                    + "Você só informa. Não controla o carro e nunca diga que fez alguma ação nele. "
+                    + "Se a resposta não estiver nos dados, diga que não sabe. Sem listas e sem formatação. "
+                    + "Estado atual do carro e do trajeto (JSON): " + (context == null ? "{}" : context));
+            JSONArray msgs = new JSONArray();
+            msgs.put(new JSONObject().put("role", "user").put("content", question));
+            body.put("messages", msgs);
+
+            c = (HttpURLConnection) new URL("https://api.anthropic.com/v1/messages").openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(20000);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("content-type", "application/json");
+            c.setRequestProperty("x-api-key", key);
+            c.setRequestProperty("anthropic-version", "2023-06-01");
+            try (OutputStream os = c.getOutputStream()) {
+                os.write(body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            int code = c.getResponseCode();
+            InputStream is = code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream();
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while (is != null && (n = is.read(buf)) > 0) bo.write(buf, 0, n);
+            if (code == 401 || code == 403) { assistantReply("A chave do Claude não foi aceita. Confira em Sistema."); return; }
+            if (code < 200 || code >= 300) { assistantReply("O Claude não respondeu agora. Tente de novo em instantes."); return; }
+            JSONArray content = new JSONObject(bo.toString("UTF-8")).optJSONArray("content");
+            String text = "";
+            for (int i = 0; content != null && i < content.length(); i++) {
+                JSONObject part = content.optJSONObject(i);
+                if (part != null && "text".equals(part.optString("type"))) { text = part.optString("text"); break; }
+            }
+            assistantReply(text.isEmpty() ? "Não consegui uma resposta agora." : text.trim());
+        } catch (Throwable t) {
+            assistantReply("Sem conexão com o Claude agora.");
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     private final class Bridge {
+        @android.webkit.JavascriptInterface
+        public boolean hasAssistantKey() { return !prefs.getString("claudeKey", "").isEmpty(); }
+
+        @android.webkit.JavascriptInterface
+        public void setAssistantKey() { ui.post(PanelActivity.this::askClaudeKey); }
+
+        /** Devolve false quando não há chave: a tela então responde sozinha, só com os dados do carro. */
+        @android.webkit.JavascriptInterface
+        public boolean askAssistant(String question, String context) {
+            final String key = prefs.getString("claudeKey", "");
+            if (key.isEmpty() || question == null || question.trim().isEmpty()) return false;
+            new Thread(() -> claudeAsk(key, question, context), "claude").start();
+            return true;
+        }
+
         @android.webkit.JavascriptInterface
         public void openDiagnostic() {
             startActivity(new Intent(PanelActivity.this, DiagnosticActivity.class));
