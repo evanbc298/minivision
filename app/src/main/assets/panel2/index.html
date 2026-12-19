@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>MINI VISION</title>
 <link rel="stylesheet" href="../panel/vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="shell.css?v=74">
+<link rel="stylesheet" href="shell.css?v=75">
 </head>
 <body>
 <div id="app" data-state="park">
@@ -22,6 +22,7 @@
     <div class="alertbar" id="alertBar" role="status"><i data-ic="info"></i><span></span></div>
     <div class="stage">
       <canvas id="car3d"></canvas>
+      <div class="nocar" id="nocar"><span>Sem carro conectado</span><button id="ncDemo">Demonstração</button><button id="ncVia">Ver a via</button></div>
       <div class="rain" id="rain"><i></i><i></i></div>
       <div class="tag tag-lock" id="tagLock"><i data-ic="lock"></i><span>Travado</span></div>
       <div class="tag tag-range"><span id="range">--</span> km</div>
@@ -105,16 +106,16 @@
 
   <div class="toast" id="toast"></div>
 </div>
-<script>window.MV_GLB="../panel/models/mini.glb";window.MV_VERSION="4.6 (74)";</script>
+<script>window.MV_GLB="../panel/models/mini.glb";window.MV_VERSION="4.7 (75)";</script>
 <script src="../panel/vendor/leaflet/leaflet.js"></script>
-<script src="map.js?v=74"></script>
+<script src="map.js?v=75"></script>
 <script src="../panel/vendor/three/three.min.js"></script>
 <script src="../panel/vendor/three/GLTFLoader.js"></script>
-<script src="car3d.js?v=74"></script>
-<script src="streets.js?v=74"></script>
-<script src="sounds.js?v=74"></script>
-<script src="copilot.js?v=74"></script>
-<script src="demo.js?v=74"></script>
-<script src="shell.js?v=74"></script>
+<script src="car3d.js?v=75"></script>
+<script src="streets.js?v=75"></script>
+<script src="sounds.js?v=75"></script>
+<script src="copilot.js?v=75"></script>
+<script src="demo.js?v=75"></script>
+<script src="shell.js?v=75"></script>
 </body>
 </html>

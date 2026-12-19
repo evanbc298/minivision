@@ -25,21 +25,10 @@ function initMap(){
     boxZoom: false, keyboard: false, touchZoom: false, tap: false
   });
   mvMap.attributionControl.setPrefix('');
-  var carto = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    subdomains: 'abcd', maxZoom: 19, attribution: '© OpenStreetMap · © CARTO'
+  // Mapa do OpenStreetMap, escurecido por estilo (sem chave de API). O CARTO passou a exigir chave.
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© OpenStreetMap', className: 'mv-tiles'
   }).addTo(mvMap);
-  // se o CARTO falhar na rede do carro, cai pro OpenStreetMap padrão
-  var cartoFails = 0;
-  carto.on('tileerror', function(){
-    cartoFails++;
-    if (cartoFails === 4 && !window._mapFallback){
-      window._mapFallback = true;
-      mvMap.removeLayer(carto);
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19, attribution: '© OpenStreetMap'
-      }).addTo(mvMap);
-    }
-  });
   mvMarker = L.marker(HOME, { icon: carIcon(0) }).addTo(mvMap);
   window.mvMap = mvMap;
 }

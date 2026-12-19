@@ -3,8 +3,8 @@
    Junta chuva (limpador + previsão), tipo de via, velocidade, limite, curva à frente, faróis, bateria e tempo ao volante.
    Três níveis: 1 = som leve + texto; 2 = som de atenção + texto; 3 = alerta + texto + voz. */
 window.MVCopilot = (function () {
-  var on = true, voice = 'serio', wx = null, wxAt = 0, wxPos = null, last = {}, driveSince = 0, show = null, say = null, sound = null;
-  try { on = localStorage.getItem('mvCopilot') !== '0'; voice = localStorage.getItem('mvVoice') || 'serio'; } catch (e) {}
+  var on = true, voice = 'nunca', wx = null, wxAt = 0, wxPos = null, last = {}, driveSince = 0, show = null, say = null, sound = null;
+  try { on = localStorage.getItem('mvCopilot') !== '0'; voice = localStorage.getItem('mvVoice') || 'nunca'; } catch (e) {}
   var busyUntil = 0, busyLevel = 0;
   var MIN = 60000, FAST = { motorway: 1, trunk: 1, primary: 1 };
 

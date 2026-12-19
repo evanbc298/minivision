@@ -11,6 +11,7 @@ window.Car3D = (function(){
   var paused = false, lastFrame = 0;
   var hemi = null, keyLight = null, skyDay = null, skyNight = null, lightPool = null;
   var lightsOn = false;
+  var userYaw = 0, dragging = false, dragAt = 0;
   var sigStrong = false, pathMesh = null, sigLeft = null, sigRight = null, signalDir = 0, sigBlink = 0;
   // posições da câmera: parado (3/4 de cima) e andando (atrás, olhando a via)
   var camPos = null, camLook = null, camPosTarget = null, camLookTarget = null;
@@ -446,7 +447,8 @@ window.Car3D = (function(){
     steerCur += (steer - steerCur) * 0.08;
     baseYaw += (baseYawTarget - baseYaw) * 0.06;
     if (carGroup){
-      carGroup.rotation.y = baseYaw + Math.sin(idle) * 0.04 + steerCur * 0.25;
+      if (!dragging && Date.now() - dragAt > 3500) userYaw += (0 - userYaw) * 0.04;   // solta e ele volta sozinho
+      carGroup.rotation.y = baseYaw + (driveMode ? 0 : userYaw) + Math.sin(idle) * 0.04 + steerCur * 0.25;
       carGroup.rotation.z = -steerCur * 0.06;
       // no modo andando o carro desliza um pouco na faixa com o volante
       carGroup.position.x += ((driveMode ? -steerCur * 0.5 : 0) - carGroup.position.x) * 0.08;   // +X é a esquerda da tela
@@ -501,6 +503,8 @@ window.Car3D = (function(){
     setSteer: function(x){ steer = Math.max(-1, Math.min(1, x || 0)); },
     setSpeed: function(kmh){ roadSpeed = Math.max(0, kmh || 0); },
     setSignal: function(dir){ signalDir = dir || 0; },
+    drag: function(dx){ dragging = true; dragAt = Date.now(); userYaw += dx; },
+    dragEnd: function(){ dragging = false; dragAt = Date.now(); },
     setSignalStrong: function(on){ sigStrong = !!on; },
     setStreets: setStreets,
     setWet: function(on){ wet = !!on; applyWet(); },

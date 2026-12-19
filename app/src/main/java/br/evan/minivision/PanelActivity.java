@@ -118,6 +118,17 @@ public class PanelActivity extends Activity {
             if (status == TextToSpeech.SUCCESS) {
                 int r = tts.setLanguage(new Locale("pt", "BR"));
                 ttsReady = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED;
+                try {   // escolhe a melhor voz em português instalada no aparelho
+                    android.speech.tts.Voice best = null;
+                    for (android.speech.tts.Voice v : tts.getVoices()) {
+                        Locale l = v.getLocale();
+                        if (l == null || !"pt".equals(l.getLanguage()) || !"BR".equals(l.getCountry())) continue;
+                        if (v.getFeatures() != null && v.getFeatures().contains("notInstalled")) continue;
+                        if (best == null || v.getQuality() > best.getQuality()) best = v;
+                    }
+                    if (best != null) tts.setVoice(best);
+                    tts.setSpeechRate(1.04f);
+                } catch (Throwable ignore) { }
                 maybeWelcome();
             }
         });
@@ -372,15 +383,13 @@ public class PanelActivity extends Activity {
         if (!prefs.getBoolean("welcome", true) || !prefs.getBoolean("voice", true)) return;
         int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
         String g = h >= 5 && h < 12 ? "Bom dia" : (h >= 12 && h < 18 ? "Boa tarde" : "Boa noite");
-        tts.speak(g + ", Evan. Bem-vindo ao Mini Vision.", TextToSpeech.QUEUE_ADD, null, "welcome");
+        // sem fala de boas-vindas: a tela nova recebe o motorista com som próprio, não com a voz do sistema
     }
 
     private void showAlert(AutomationEngine.Alert a) {
         String t = a.text.replace("'", " ");
         web.evaluateJavascript("window.alertBanner && window.alertBanner('" + t + "','" + a.level + "');", null);
-        if (ttsReady && prefs.getBoolean("voice", true)) {
-            tts.speak(a.speak, TextToSpeech.QUEUE_ADD, null, "mv");
-        }
+        // a voz dos avisos agora é decidida pela tela (Sistema > Voz nos avisos)
     }
 
     @Override
