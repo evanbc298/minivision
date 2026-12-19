@@ -154,7 +154,7 @@ html.framed #app{position:absolute;inset:auto;left:50%;top:0;width:1280px;height
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* ---------- recarga: tela cheia, carro no estúdio ---------- */
-.spot,.chginfo,.charger,.chip{display:none}
+.spot,.chginfo,.chip{display:none}
 #app[data-state=charge]:not(.split){grid-template-columns:100% 0}
 [data-state=charge]:not(.split) #right{visibility:hidden}
 [data-state=charge]:not(.split) #left{background:#0a0b0d}
@@ -169,12 +169,6 @@ html.framed #app{position:absolute;inset:auto;left:50%;top:0;width:1280px;height
 .ci-big small{font-size:.3em;color:var(--tx2);margin-left:.15em;letter-spacing:0}
 .ci-line{font-size:1.05em}
 .ci-list{display:flex;flex-direction:column;gap:.3em;font-size:.88em;color:var(--tx2);margin-top:.3em;font-variant-numeric:tabular-nums}
-[data-state=charge]:not(.split) .charger{display:block;position:absolute;left:66%;top:30%;height:46%;z-index:1}
-.charger .post{fill:#e8e9ec}.charger .base{fill:#2a2d32}.charger .lamp{fill:#12151a;stroke:var(--green);stroke-width:3}
-.charger .cable{fill:none;stroke:#1d2025;stroke-width:5;stroke-linecap:round}
-.charger .flow{stroke:var(--green);stroke-width:2.2;stroke-dasharray:10 14;animation:flow 1.6s linear infinite}
-[data-plug=idle] .charger .flow{animation:none;stroke:var(--tx3)} [data-plug=idle] .charger .lamp{stroke:var(--tx3)} [data-plug=idle] .ci-top{color:var(--tx2)}
-@keyframes flow{to{stroke-dashoffset:-48}}
 [data-state=charge] .chip{display:flex;align-items:center;gap:.5em;position:absolute;left:1.6em;bottom:1.1em;z-index:3;
   padding:.65em 1em;border-radius:.7em;background:rgba(255,255,255,.07);font-size:.88em;color:var(--tx)}
 [data-state=charge].split .chip{left:auto;right:1.4em;bottom:auto;top:16%}
@@ -182,7 +176,6 @@ html.framed #app{position:absolute;inset:auto;left:50%;top:0;width:1280px;height
 #app[data-state=charge]:not(.split) .lhead{position:absolute;left:0;right:0;top:0}
 #app[data-state=charge]:not(.split) .stage{grid-row:1/4}
 #app[data-state=charge]:not(.split) .chginfo{top:4.6em}
-#app[data-state=charge]:not(.split) .charger{left:63%;top:34%}
 
 /* ---------- assistente: cartão com aurora, discreto, no pé do painel esquerdo ---------- */
 .ai{position:absolute;left:1.4em;bottom:5.5em;width:calc(40% - 2.8em);min-height:6.4em;z-index:700;border-radius:1em;overflow:hidden;
@@ -214,3 +207,12 @@ html.framed #app{position:absolute;inset:auto;left:50%;top:0;width:1280px;height
 .ai-q:empty,.ai-a:empty{display:none}
 .ai-a{font-size:1em;line-height:1.4}
 @media (orientation:portrait){html:not(.framed) .ai{width:calc(100% - 2.8em)}}
+
+.sw{display:flex;gap:.6em}
+.sw button{width:1.9em;height:1.9em;border-radius:50%;border:2px solid transparent}
+.sw button.on{border-color:#fff}
+
+[data-plug=idle] .ci-top{color:var(--tx2)}
+.seg{display:flex;gap:.4em}
+.seg button{padding:.5em .8em;border-radius:.6em;background:rgba(255,255,255,.06);color:var(--tx2);font-size:.9em}
+.seg button.on{background:var(--blue);color:#fff}

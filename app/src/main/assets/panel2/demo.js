@@ -9,12 +9,23 @@
   var d = { ok: true, soc: 75, rangeKm: 303, speed: 0, gearRaw: 3, reverse: false, outTemp: 26, lockFL: 1, lockFR: 1, lockRL: 1, lockRR: 1,
     beltDriver: 0, dayLight: 0, plugged: false, charging: false, pFL: 36, pFR: 36, pRL: 35, pRR: 35, acOn: 1, acSet: 22, fan: 2, tyre: 0, turnLight: 0, wiper: 0 };
   var mode = 'P', t = 0;
-  var LOOP = [[-26.9906, -48.6349], [-26.9872, -48.6338], [-26.9858, -48.6290], [-26.9896, -48.6272], [-26.9930, -48.6301]];
+  // ruas de exemplo para a prévia (uma malha de quarteirões em volta do trajeto), usadas quando não há carro
+  function demoWays() {
+    var o = [-26.9895, -48.6310], w = [], dLat = 0.00105, dLon = 0.00118, i;
+    for (i = -5; i <= 5; i++) {
+      w.push({ type: i % 3 === 0 ? 'secondary' : 'residential', pts: [[o[0] + i * dLat, o[1] - 6 * dLon], [o[0] + i * dLat, o[1] + 6 * dLon]] });
+      w.push({ type: i % 2 === 0 ? 'tertiary' : 'residential', pts: [[o[0] - 6 * dLat, o[1] + i * dLon], [o[0] + 6 * dLat, o[1] + i * dLon]] });
+    }
+    return w;
+  }
+  if (!hasCar) window._demoWays = demoWays();
+  var O = [-26.9895, -48.6310], A = 0.00105, B = 0.00118;
+  var LOOP = [[O[0] - 2 * A, O[1] - 2 * B], [O[0] + 2 * A, O[1] - 2 * B], [O[0] + 2 * A, O[1] + 3 * B], [O[0] - 2 * A, O[1] + 3 * B]];
   function pos(u) { var n = LOOP.length, i = Math.floor(u) % n, f = u - Math.floor(u), a = LOOP[i], b = LOOP[(i + 1) % n];
-    return { lat: a[0] + (b[0] - a[0]) * f, lon: a[1] + (b[1] - a[1]) * f, h: Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI }; }
+    return { lat: a[0] + (b[0] - a[0]) * f, lon: a[1] + (b[1] - a[1]) * f, h: Math.atan2((b[1] - a[1]) * 0.89, b[0] - a[0]) * 180 / Math.PI }; }
   function push() {
     d.gearRaw = mode === 'D' ? 4 : 3; d.charging = d.plugged = mode === 'C';
-    if (mode === 'D') { t += 0.02; d.speed = 48 + Math.round(14 * Math.sin(t * 6)); } else d.speed = 0;
+    if (mode === 'D') { t += 0.028; d.speed = 48 + Math.round(14 * Math.sin(t * 6)); } else d.speed = 0;
     if (mode === 'C') { d.chargePower = 6.6; d.chargeRestMin = 100; } else { d.chargePower = null; d.chargeRestMin = null; }
     if (window._applyCar) window._applyCar(d);
     var p = pos(t); if (window.updateGps) window.updateGps(p.lat, p.lon, p.h);

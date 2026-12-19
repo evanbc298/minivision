@@ -121,6 +121,9 @@
 
   // ---------- folha de controles (abre sobre o mapa) ----------
   var last = {}, tab = 'controls';
+  var PATHS = ['#3e6ae1', '#19b6a6', '#f2f3f5', '#f0a030', '#8a5cf6'], pathColor = PATHS[0];
+  try { pathColor = localStorage.getItem('mvPath') || pathColor; } catch (e) {}
+  var portSide = 'FR'; try { portSide = localStorage.getItem('mvPort') || 'FR'; } catch (e) {}
   var TABS = [['controls', 'car', 'Controles'], ['nav', 'pin', 'Navegar'], ['charge', 'bolt', 'Recarga'], ['tyres', 'tyre', 'Pneus'], ['climate', 'fan', 'Clima'], ['system', 'gear', 'Sistema']];
   TABS.forEach(function (t) {
     var b = document.createElement('button'); b.innerHTML = '<i data-ic="' + t[1] + '"></i><span>' + t[2] + '</span>'; b.setAttribute('data-tab', t[0]);
@@ -168,6 +171,9 @@
     },
     system: function () {
       return '<h2>Sistema</h2><div class="rows">' + row('MINI VISION', window.MV_VERSION || 'prévia') + row('Veículo', 'BYD Dolphin Mini') + '</div>' +
+        '<div class="rowi"><span>Tomada de recarga</span><span class="seg"><button data-port="FR" class="' + (portSide === 'FR' ? 'on' : '') + '">Dianteira direita</button><button data-port="RL" class="' + (portSide === 'RL' ? 'on' : '') + '">Traseira esquerda</button></span></div>' +
+        '<div class="rowi"><span>Ver a via agora (sem engatar)</span><span class="seg"><button data-force="1" class="' + (forceDrive ? 'on' : '') + '">' + (forceDrive ? 'Ligado' : 'Desligado') + '</button></span></div>' +
+        '<div class="rowi"><span>Cor do caminho na via</span><span class="sw">' + PATHS.map(function (p) { return '<button data-path="' + p + '" style="background:' + p + '" class="' + (p === pathColor ? 'on' : '') + '" aria-label="Cor ' + p + '"></button>'; }).join('') + '</span></div>' +
         '<button class="btn" data-sys="checkUpdate">Procurar atualização</button> <button class="btn" data-sys="openDiagnostic">Diagnóstico</button> <button class="btn" data-sys="openSettings">Ajustes</button> <button class="btn" data-demo="1">Modo demonstração</button> <button class="btn" data-sys="oldPanel">Tela antiga</button>';
     }
   };
@@ -187,6 +193,11 @@
   });
   $('sbody').addEventListener('click', function (e) {
     if (e.target.closest('[data-demo]')) { var on = window.MVDemo && window.MVDemo.toggle(); toast(on ? 'Modo demonstração ligado' : 'Modo demonstração desligado'); if (on) closeSheet(); return; }
+    var po = e.target.closest('[data-port]'), fo = e.target.closest('[data-force]');
+    if (po) { portSide = po.getAttribute('data-port'); try { localStorage.setItem('mvPort', portSide); } catch (e3) {} if (has3d) Car3D.setPort(portSide); renderSheet(); return; }
+    if (fo) { forceDrive = !forceDrive; try { localStorage.setItem('mvForceDrive', forceDrive ? '1' : '0'); } catch (e4) {} applyCar(last); renderSheet(); return; }
+    var pc = e.target.closest('[data-path]');
+    if (pc) { pathColor = pc.getAttribute('data-path'); try { localStorage.setItem('mvPath', pathColor); } catch (e2) {} if (has3d) Car3D.setPathColor(pathColor); renderSheet(); return; }
     var s = e.target.closest('[data-sys]'), g = e.target.closest('[data-go]');
     if (s && !call(s.getAttribute('data-sys'))) toast('Disponível no carro');
     if (g) {
@@ -211,7 +222,7 @@
   var has3d = false;
   function boot3d() {
     try { has3d = !!(window.Car3D && Car3D.init($('car3d'), MV().getInt ? MV().getInt('carModel', 0) : 0)); } catch (e) { has3d = false; }
-    if (has3d) Car3D.setMode('park');
+    if (has3d) { Car3D.setMode('park'); Car3D.setPathColor(pathColor); Car3D.setPort(portSide); }
   }
   window.addEventListener('resize', function () { if (has3d) Car3D.resize(); if (window.mvMap) window.mvMap.invalidateSize(); markDot(); });
 
@@ -224,7 +235,7 @@
 
   function setState(s) {
     if (s === state) return; state = s; $('app').setAttribute('data-state', s);
-    if (has3d) { Car3D.setMode(s === 'drive' ? 'drive' : 'park'); setTimeout(function () { Car3D.resize(); }, 60); }
+    if (has3d) { Car3D.setMode(s === 'drive' ? 'drive' : 'park'); Car3D.setCharge(s === 'charge', !!last.charging); setTimeout(function () { Car3D.resize(); }, 60); }
     $('app').classList.remove('split'); $('chgMap').lastElementChild.textContent = 'Mapa';
     setTimeout(function () { if (window.mvMap) window.mvMap.invalidateSize(); }, 80);
     if (s === 'drive') { trip = { km: 0, t0: Date.now(), last: Date.now() }; closeSheet(); }
@@ -233,8 +244,15 @@
 
   window.updateCar = function (d) { if (!window._demoOn) applyCar(d); };
   window._applyCar = applyCar;
+  var noCar = false, forceDrive = false;
+  try { forceDrive = localStorage.getItem('mvForceDrive') === '1'; } catch (e) {}
   function applyCar(d) {
     if (!d) return; last = d;
+    noCar = d.ok === false || (d.gearRaw == null && d.soc == null);
+    if (noCar || forceDrive) {   // celular, ou "ver a via agora": anda pela velocidade do GPS, sem inventar dados do carro
+      var gk = window.MVStreets ? Math.round(MVStreets.speed()) : 0, o = {}; for (var kk in d) o[kk] = d[kk];
+      o.speed = d.speed || gk; o.gearRaw = (forceDrive || gk > 6) ? 4 : 3; d = o;
+    }
     var g = gearOf(d), sp = Math.max(0, Math.round(d.speed || 0));
     setState(g !== 'P' ? 'drive' : (d.charging || d.plugged) ? 'charge' : 'park');
     [].forEach.call($('gear').children, function (b) { b.classList.toggle('on', b.getAttribute('data-g') === g); });
@@ -273,7 +291,7 @@
     }
     // 3D
     if (has3d) {
-      Car3D.setState(d); Car3D.setSpeed(sp); Car3D.setSignal(turnDir(d.turnLight));
+      Car3D.setState(d); Car3D.setSpeed(sp); if (state === 'charge') Car3D.setCharge(true, !!d.charging); Car3D.setSignal(turnDir(d.turnLight));
       Car3D.setSteer(d.steer != null ? Math.max(-1, Math.min(1, d.steer / 200)) : turnDir(d.turnLight) * 0.4);
     }
     if (window.mapSetSpeed && state === 'drive') window.mapSetSpeed(sp);
@@ -288,6 +306,9 @@
   };
   window.alertBanner = function (text) { if (text) toast(text); };
 
+  var gpsHook = window.updateGps;
+  window.updateGps = function (lat, lon, h) { if (gpsHook) gpsHook(lat, lon, h); if (window.MVStreets) MVStreets.onGps(lat, lon, h);
+    if (noCar || forceDrive) applyCar(last); };
   function tick() { var n = new Date(); $('clock').textContent = ('0' + n.getHours()).slice(-2) + ':' + ('0' + n.getMinutes()).slice(-2); }
   tick(); setInterval(tick, 15000);
   paintIcons(); markDot(); boot3d(); bootMap();

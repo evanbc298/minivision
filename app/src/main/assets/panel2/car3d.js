@@ -11,11 +11,11 @@ window.Car3D = (function(){
   var paused = false, lastFrame = 0;
   var hemi = null, keyLight = null, skyDay = null, skyNight = null, lightPool = null;
   var lightsOn = false;
-  var sigLeft = null, sigRight = null, signalDir = 0, sigBlink = 0;
+  var pathMesh = null, sigLeft = null, sigRight = null, signalDir = 0, sigBlink = 0;
   // posições da câmera: parado (3/4 de cima) e andando (atrás, olhando a via)
   var camPos = null, camLook = null, camPosTarget = null, camLookTarget = null;
   var CAM_PARK = { p: [3.5, 2.7, -6.1], l: [0, 0.55, 0] };
-  var CAM_DRIVE = { p: [0, 3.5, -8.4], l: [0, 1.0, 12] };
+  var CAM_DRIVE = { p: [0, 7.0, -13.0], l: [0, 0.4, 8] };   // mais alta e afastada: dá para ver o entorno
 
   function roundedRectShape(w, l, r){
     var s = new THREE.Shape();
@@ -143,7 +143,7 @@ window.Car3D = (function(){
     resize();
 
     scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x131517, 14, 58);
+    scene.fog = new THREE.Fog(0x131517, 30, 120);
     camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
     camPos = new THREE.Vector3(CAM_PARK.p[0], CAM_PARK.p[1], CAM_PARK.p[2]);
     camLook = new THREE.Vector3(CAM_PARK.l[0], CAM_PARK.l[1], CAM_PARK.l[2]);
@@ -151,7 +151,7 @@ window.Car3D = (function(){
     camLookTarget = camLook.clone();
     camera.position.copy(camPos);
     camera.lookAt(camLook);
-    buildRoad();
+    buildRoad(); buildCharger();
 
     hemi = new THREE.HemisphereLight(0x9bb6ff, 0x0a0d12, 0.9);
     scene.add(hemi);
@@ -219,12 +219,12 @@ window.Car3D = (function(){
   function buildRoad(){
     var c = document.createElement('canvas'); c.width = 256; c.height = 512;
     var x = c.getContext('2d');
-    x.fillStyle = '#15181d'; x.fillRect(0, 0, 256, 512);
+    x.fillStyle = '#25282c'; x.fillRect(0, 0, 256, 512);   // asfalto cinza neutro
     // bordas sólidas
-    x.fillStyle = 'rgba(255,255,255,0.28)';
-    x.fillRect(28, 0, 5, 512); x.fillRect(223, 0, 5, 512);
+    x.fillStyle = 'rgba(255,255,255,0.20)';
+    x.fillRect(28, 0, 4, 512); x.fillRect(224, 0, 4, 512);
     // faixas tracejadas (duas, delimitando a faixa do meio)
-    x.fillStyle = 'rgba(255,255,255,0.75)';
+    x.fillStyle = 'rgba(255,255,255,0.50)';
     for (var yy = 0; yy < 512; yy += 90){
       x.fillRect(93, yy, 6, 48); x.fillRect(157, yy, 6, 48);
     }
@@ -238,6 +238,15 @@ window.Car3D = (function(){
     roadMesh.visible = false;
     roadGroup = new THREE.Group();
     roadGroup.add(roadMesh);
+    // o caminho à frente do carro: uma faixa de cor que some ao longe (a cor é escolhida pelo motorista)
+    var pc2 = document.createElement('canvas'); pc2.width = 32; pc2.height = 256;
+    var p2 = pc2.getContext('2d'), pg2 = p2.createLinearGradient(0, 256, 0, 0);
+    pg2.addColorStop(0, 'rgba(255,255,255,0.85)'); pg2.addColorStop(0.6, 'rgba(255,255,255,0.35)'); pg2.addColorStop(1, 'rgba(255,255,255,0)');
+    p2.fillStyle = pg2; p2.fillRect(0, 0, 32, 256);
+    pathMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 46),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(pc2), color: 0x3e6ae1, transparent: true, depthWrite: false }));
+    pathMesh.rotation.x = -Math.PI / 2; pathMesh.position.set(0, 0.0, 25.5); pathMesh.visible = false;
+    roadGroup.add(pathMesh);
     scene.add(roadGroup);
 
     // silhueta de cidade no horizonte
@@ -308,6 +317,88 @@ window.Car3D = (function(){
     if (camera){ camera.aspect = w / h; camera.updateProjectionMatrix(); }
   }
 
+  // ---------- carregador 3D: fica ao lado da tomada do carro (dianteira direita ou traseira esquerda) ----------
+  var chargeGroup = null, chargeCurve = null, chargeDots = [], chargeLamp = null, chargeShown = false, chargeActive = false, portSide = 'FR';
+  function buildCharger(){
+    if (!scene) return;
+    if (chargeGroup) scene.remove(chargeGroup);
+    chargeGroup = new THREE.Group(); chargeDots = [];
+    var rear = portSide === 'RL', m = rear ? -1 : 1;
+    // carro parado mostra a frente (giro de 180°): a direita do carro fica em +X do mundo, a frente em -Z
+    var port = new THREE.Vector3(0.86 * m, 0.82, rear ? 1.18 : -1.02);
+    var base = new THREE.Vector3(2.75 * m, 0, rear ? 2.3 : 0.5);
+    var white = new THREE.MeshStandardMaterial({ color: 0xf2f3f5, emissive: 0x4a4b4e, metalness: 0.0, roughness: 0.6 });
+    var post = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.55, 0.3), white); post.position.set(base.x, 0.775, base.z); chargeGroup.add(post);
+    var foot = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.08, 0.5), new THREE.MeshStandardMaterial({ color: 0x2a2d32, roughness: 0.8 }));
+    foot.position.set(base.x, 0.04, base.z); chargeGroup.add(foot);
+    chargeLamp = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.62), new THREE.MeshBasicMaterial({ color: 0x2fbf71, transparent: true }));
+    chargeLamp.position.set(base.x, 1.05, base.z - 0.156); chargeLamp.rotation.y = Math.PI; chargeGroup.add(chargeLamp);
+    chargeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(base.x - 0.2 * m, 0.95, base.z - 0.1),
+      new THREE.Vector3((base.x + port.x) / 2 + 0.25 * m, 0.22, (base.z + port.z) / 2 - 0.25),
+      new THREE.Vector3(port.x + 0.22 * m, 0.7, port.z), port ]);
+    chargeGroup.add(new THREE.Mesh(new THREE.TubeGeometry(chargeCurve, 28, 0.035, 6, false), new THREE.MeshStandardMaterial({ color: 0x1b1e23, roughness: 0.7 })));
+    var plug = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.14), new THREE.MeshStandardMaterial({ color: 0x1b1e23, roughness: 0.6 }));
+    plug.position.copy(port); plug.position.x += 0.06 * m; chargeGroup.add(plug);
+    for (var i = 0; i < 4; i++){
+      var dot = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), new THREE.MeshBasicMaterial({ color: 0x2fbf71 }));
+      chargeDots.push(dot); chargeGroup.add(dot);
+    }
+    chargeGroup.visible = chargeShown; scene.add(chargeGroup);
+  }
+  function tickCharger(){
+    if (!chargeGroup || !chargeGroup.visible) return;
+    for (var i = 0; i < chargeDots.length; i++){
+      chargeDots[i].visible = chargeActive;
+      if (chargeActive) chargeDots[i].position.copy(chargeCurve.getPoint((idle * 9 + i / chargeDots.length) % 1));
+    }
+    chargeLamp.material.opacity = chargeActive ? 0.65 + 0.35 * Math.sin(idle * 40) : 0.25;
+  }
+
+  // ---------- ruas reais em volta do carro (traçado do OpenStreetMap), em cinza neutro ----------
+  // Geometria em metros: x = -leste, z = norte. O grupo de fora gira com o rumo; o de dentro anda com a posição.
+  var streetsSpin = null, streetsMove = null, streetsMesh = null, streetsLine = null, hasStreets = false;
+  var pose = { e: 0, n: 0, h: 0 }, poseT = { e: 0, n: 0, h: 0 }, poseInit = false;
+  function ribbon(ways, scale, y){
+    var pos = [], idx = [], v = 0;
+    ways.forEach(function(w){
+      var half = (w.w || 6) * scale / 2, p = w.pts;
+      for (var i = 0; i < p.length - 1; i++){
+        var ax = -p[i][0], az = p[i][1], bx = -p[i + 1][0], bz = p[i + 1][1];
+        var dx = bx - ax, dz = bz - az, len = Math.sqrt(dx * dx + dz * dz); if (len < 0.5) continue;
+        dx /= len; dz /= len; var nx = -dz * half, nz = dx * half, ex = dx * half * (scale === 1 ? 1 : 0), ez = dz * half * (scale === 1 ? 1 : 0);
+        ax -= ex; az -= ez; bx += ex; bz += ez;   // estica um pouco para fechar as esquinas
+        pos.push(ax + nx, y, az + nz, ax - nx, y, az - nz, bx + nx, y, bz + nz, bx - nx, y, bz - nz);
+        idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3); v += 4;
+      }
+    });
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    return g;
+  }
+  function setStreets(ways){
+    if (!scene) return;
+    if (!streetsSpin){ streetsSpin = new THREE.Group(); streetsMove = new THREE.Group(); streetsSpin.add(streetsMove); scene.add(streetsSpin); }
+    [streetsMesh, streetsLine].forEach(function(m){ if (m){ streetsMove.remove(m); m.geometry.dispose(); } });
+    hasStreets = !!(ways && ways.length);
+    if (hasStreets){
+      streetsMesh = new THREE.Mesh(ribbon(ways, 1, -0.05), new THREE.MeshBasicMaterial({ color: 0x2b2e33, side: THREE.DoubleSide }));
+      streetsLine = new THREE.Mesh(ribbon(ways.filter(function(w){ return (w.w || 6) >= 7; }), 0.03, -0.03), new THREE.MeshBasicMaterial({ color: 0x565b63, side: THREE.DoubleSide }));
+      streetsMove.add(streetsMesh); streetsMove.add(streetsLine);
+    } else { streetsMesh = streetsLine = null; }
+    applyStreetVis();
+  }
+  function applyStreetVis(){
+    if (streetsSpin) streetsSpin.visible = driveMode && hasStreets;
+    if (roadMesh) roadMesh.visible = driveMode && !hasStreets;   // sem dados de rua, vale a pista genérica
+  }
+  function tickStreets(){
+    if (!streetsSpin || !streetsSpin.visible) return;
+    var k = 0.12; pose.e += (poseT.e - pose.e) * k; pose.n += (poseT.n - pose.n) * k;
+    var dh = poseT.h - pose.h; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI; pose.h += dh * 0.08;
+    streetsSpin.rotation.y = pose.h; streetsMove.position.set(pose.e, 0, -pose.n);
+  }
+
   function animate(ts){
     if (!ok || paused) return;
     requestAnimationFrame(animate);
@@ -344,6 +435,7 @@ window.Car3D = (function(){
       var curveTarget = driveMode ? (-steerCur * 0.22 - roadCurveExtra * 0.22) : 0;
       roadGroup.rotation.y += (curveTarget - roadGroup.rotation.y) * 0.05;
     }
+    tickCharger(); tickStreets();
     // faixa da seta piscando
     sigBlink += 0.12;
     var sigOp = driveMode ? (0.18 + 0.14 * Math.abs(Math.sin(sigBlink))) : 0;
@@ -366,6 +458,13 @@ window.Car3D = (function(){
     setSteer: function(x){ steer = Math.max(-1, Math.min(1, x || 0)); },
     setSpeed: function(kmh){ roadSpeed = Math.max(0, kmh || 0); },
     setSignal: function(dir){ signalDir = dir || 0; },
+    setStreets: setStreets,
+    setPose: function(e, n, headingRad){ poseT.e = e; poseT.n = n; if (headingRad != null) poseT.h = headingRad;
+      if (!poseInit){ poseInit = true; pose.e = e; pose.n = n; pose.h = poseT.h; } },
+    setCharge: function(show, active){ chargeShown = !!show; chargeActive = !!active; if (chargeGroup) chargeGroup.visible = chargeShown;
+      if (camPosTarget && !driveMode) camPosTarget.x = (chargeShown && portSide === 'RL') ? -CAM_PARK.p[0] : CAM_PARK.p[0]; },
+    setPort: function(side){ portSide = side === 'RL' ? 'RL' : 'FR'; buildCharger(); },
+    setPathColor: function(hex){ if (pathMesh) pathMesh.material.color.set(hex); },
     setRoadCurve: function(x){ roadCurveExtra = Math.max(-1, Math.min(1, x || 0)); },
     setPaused: function(p){
       p = !!p;
@@ -380,7 +479,8 @@ window.Car3D = (function(){
       baseYawTarget = driveMode ? 0 : Math.PI;
       var cam = driveMode ? CAM_DRIVE : CAM_PARK;
       if (camPosTarget){ camPosTarget.set(cam.p[0], cam.p[1], cam.p[2]); camLookTarget.set(cam.l[0], cam.l[1], cam.l[2]); }
-      if (roadMesh) roadMesh.visible = driveMode;
+      applyStreetVis();
+      if (pathMesh) pathMesh.visible = driveMode;
       if (skyline) skyline.visible = false;   // fundo neutro, sem cenário
       if (!driveMode && scene) scene.background = null;   // parado: fundo transparente
       applyTimeOfDay();

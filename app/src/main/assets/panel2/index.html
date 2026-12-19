@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>MINI VISION</title>
 <link rel="stylesheet" href="../panel/vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="shell.css?v=68">
+<link rel="stylesheet" href="shell.css?v=69">
 </head>
 <body>
 <div id="app" data-state="park">
@@ -31,13 +31,6 @@
         <div class="ci-line" id="ciRest">--</div>
         <div class="ci-list"><span id="ciPower">--</span><span id="ciRange">--</span><span id="ciLimit">Limite 100%</span></div>
       </div>
-      <svg class="charger" viewBox="0 0 120 200" aria-hidden="true">
-        <path class="cable" d="M4 118 C 20 150, 46 150, 62 112"/>
-        <path class="cable flow" d="M4 118 C 20 150, 46 150, 62 112"/>
-        <rect x="56" y="30" width="44" height="150" rx="10" class="post"/>
-        <rect x="64" y="44" width="28" height="74" rx="14" class="lamp"/>
-        <rect x="48" y="178" width="60" height="10" rx="4" class="base"/>
-      </svg>
       <button class="chip" id="chgMap"><i data-ic="map"></i><span>Mapa</span></button>
       <div class="turn turn-l" id="turnL"><i data-ic="arrowL"></i></div>
       <div class="turn turn-r" id="turnR"><i data-ic="arrowR"></i></div>
@@ -110,13 +103,14 @@
 
   <div class="toast" id="toast"></div>
 </div>
-<script>window.MV_GLB="../panel/models/mini.glb";window.MV_VERSION="4.0 (68)";</script>
+<script>window.MV_GLB="../panel/models/mini.glb";window.MV_VERSION="4.1 (69)";</script>
 <script src="../panel/vendor/leaflet/leaflet.js"></script>
-<script src="map.js?v=68"></script>
+<script src="map.js?v=69"></script>
 <script src="../panel/vendor/three/three.min.js"></script>
 <script src="../panel/vendor/three/GLTFLoader.js"></script>
-<script src="car3d.js?v=68"></script>
-<script src="demo.js?v=68"></script>
-<script src="shell.js?v=68"></script>
+<script src="car3d.js?v=69"></script>
+<script src="streets.js?v=69"></script>
+<script src="demo.js?v=69"></script>
+<script src="shell.js?v=69"></script>
 </body>
 </html>
