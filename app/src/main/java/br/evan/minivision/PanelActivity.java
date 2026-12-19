@@ -387,6 +387,9 @@ public class PanelActivity extends Activity {
             case "play":
                 if (st == null || st.getState() != PlaybackState.STATE_PLAYING) tc.play();
                 break;
+            case "pause":
+                if (st != null && st.getState() == PlaybackState.STATE_PLAYING) tc.pause();
+                break;
             case "next": tc.skipToNext(); break;
             case "prev": tc.skipToPrevious(); break;
         }
@@ -715,7 +718,114 @@ public class PanelActivity extends Activity {
         }
     }
 
+    /** Ferramentas que o assistente pode pedir. São só do aplicativo (música, apps, rota): nenhuma toca no carro. */
+    private static final String ASSISTANT_TOOLS = "["
+            + "{\"name\":\"controlar_musica\",\"description\":\"Controla a música que está tocando no aparelho (Spotify e outros).\","
+            + "\"input_schema\":{\"type\":\"object\",\"properties\":{\"acao\":{\"type\":\"string\",\"enum\":[\"tocar\",\"pausar\",\"proxima\",\"anterior\"]}},\"required\":[\"acao\"]}},"
+            + "{\"name\":\"abrir_app\",\"description\":\"Abre um aplicativo instalado.\","
+            + "\"input_schema\":{\"type\":\"object\",\"properties\":{\"app\":{\"type\":\"string\",\"enum\":[\"spotify\",\"maps\",\"waze\",\"youtube\",\"whatsapp\",\"telefone\"]}},\"required\":[\"app\"]}},"
+            + "{\"name\":\"navegar_para\",\"description\":\"Traça uma rota no mapa do MINI VISION até um endereço ou lugar. Use o nome do lugar com a cidade quando souber.\","
+            + "\"input_schema\":{\"type\":\"object\",\"properties\":{\"destino\":{\"type\":\"string\"}},\"required\":[\"destino\"]}},"
+            + "{\"name\":\"encerrar_rota\",\"description\":\"Encerra a rota em andamento.\",\"input_schema\":{\"type\":\"object\",\"properties\":{}}}"
+            + "]";
+
+    /** Conversa com memória curta e ferramentas. Se o modelo pedido não estiver disponível, tenta o seguinte. */
+    private void claudeChat(String key, String question, String context, String historyJson, String model) {
+        String[] chain = { model == null || model.isEmpty() ? "claude-fable-5-2" : model, "claude-sonnet-5-5", "claude-haiku-5-5" };
+        for (int attempt = 0; attempt < chain.length; attempt++) {
+            if (attempt > 0 && chain[attempt].equals(chain[0])) continue;
+            HttpURLConnection c = null;
+            try {
+                JSONObject body = new JSONObject();
+                body.put("model", chain[attempt]);
+                body.put("max_tokens", 400);
+                body.put("system", "Você é o assistente de bordo do MINI VISION, no BYD Dolphin Mini do Evan. "
+                        + "Converse em português do Brasil, de forma natural e direta. Ele costuma estar dirigindo e a resposta pode ser falada: "
+                        + "use no máximo três frases curtas, sem listas e sem formatação. "
+                        + "Você enxerga o estado do carro, onde ele está, a rota e a previsão do tempo no JSON abaixo. "
+                        + "Você pode controlar a música, abrir aplicativos e traçar rotas pelas ferramentas; ao usar uma, diga também em uma frase o que fez. "
+                        + "Você não controla o carro (ar, travas, vidros, direção) e nunca diga que fez algo nele. "
+                        + "Você não tem dados de trânsito ao vivo: se perguntarem, diga isso e ofereça abrir o Maps ou o Waze. "
+                        + "Se a resposta não estiver nos dados, diga que não sabe em vez de supor. "
+                        + "Estado atual (JSON): " + (context == null ? "{}" : context));
+                JSONArray msgs = new JSONArray();
+                try {
+                    JSONArray h = historyJson == null ? new JSONArray() : new JSONArray(historyJson);
+                    for (int i = 0; i < h.length(); i++) {
+                        JSONObject m = h.optJSONObject(i);
+                        if (m == null) continue;
+                        String role = m.optString("role"), text = m.optString("content");
+                        if (text.isEmpty() || !("user".equals(role) || "assistant".equals(role))) continue;
+                        msgs.put(new JSONObject().put("role", role).put("content", text));
+                    }
+                } catch (Throwable ignore) { }
+                msgs.put(new JSONObject().put("role", "user").put("content", question));
+                body.put("messages", msgs);
+                body.put("tools", new JSONArray(ASSISTANT_TOOLS));
+
+                c = (HttpURLConnection) new URL("https://api.anthropic.com/v1/messages").openConnection();
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(45000);
+                c.setRequestMethod("POST");
+                c.setDoOutput(true);
+                c.setRequestProperty("content-type", "application/json");
+                c.setRequestProperty("x-api-key", key);
+                c.setRequestProperty("anthropic-version", "2023-06-01");
+                try (OutputStream os = c.getOutputStream()) {
+                    os.write(body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                int code = c.getResponseCode();
+                InputStream is = code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream();
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while (is != null && (n = is.read(buf)) > 0) bo.write(buf, 0, n);
+                String raw = bo.toString("UTF-8");
+                if (code == 401) { assistantReply("A chave do Claude não foi aceita. Confira em Sistema."); return; }
+                if (code == 404 || code == 403 || (code == 400 && raw.contains("model"))) continue;   // modelo indisponível: tenta o próximo
+                if (code == 400 && raw.contains("credit")) { assistantReply("O saldo da API do Claude acabou. Veja o Console."); return; }
+                if (code == 429 || code == 529) { if (attempt + 1 < chain.length) continue; assistantReply("O Claude está ocupado agora. Tente de novo em instantes."); return; }
+                if (code < 200 || code >= 300) { assistantReply("O Claude não respondeu agora. Tente de novo em instantes."); return; }
+                JSONArray content = new JSONObject(raw).optJSONArray("content");
+                StringBuilder text = new StringBuilder();
+                JSONArray tools = new JSONArray();
+                for (int i = 0; content != null && i < content.length(); i++) {
+                    JSONObject part = content.optJSONObject(i);
+                    if (part == null) continue;
+                    if ("text".equals(part.optString("type"))) text.append(part.optString("text")).append(' ');
+                    else if ("tool_use".equals(part.optString("type")))
+                        tools.put(new JSONObject().put("name", part.optString("name")).put("input", part.optJSONObject("input")));
+                }
+                final String js = "window.onAssistantResult && window.onAssistantResult("
+                        + new JSONObject().put("text", text.toString().trim()).put("tools", tools).put("model", chain[attempt]).toString() + ");";
+                ui.post(() -> web.evaluateJavascript(js, null));
+                return;
+            } catch (Throwable t) {
+                assistantReply("Sem conexão com o Claude agora.");
+                return;
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }
+        assistantReply("Nenhum modelo do Claude respondeu agora.");
+    }
+
     private final class Bridge {
+
+        @android.webkit.JavascriptInterface
+        public boolean askAssistant2(String question, String context, String historyJson, String model) {
+            final String key = prefs.getString("claudeKey", "");
+            if (key.isEmpty() || question == null || question.trim().isEmpty()) return false;
+            new Thread(() -> claudeChat(key, question, context, historyJson, model), "claude").start();
+            return true;
+        }
+
+        @android.webkit.JavascriptInterface
+        public void mediaPlay() { ui.post(() -> mediaControl("play")); }
+
+        @android.webkit.JavascriptInterface
+        public void mediaPause() { ui.post(() -> mediaControl("pause")); }
+
         @android.webkit.JavascriptInterface
         public boolean hasAssistantKey() { return !prefs.getString("claudeKey", "").isEmpty(); }
 

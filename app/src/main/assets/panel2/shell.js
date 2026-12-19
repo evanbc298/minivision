@@ -65,8 +65,93 @@
     b.addEventListener('click', function () { var ok = a.run ? a.run() : call('openApp', a.pkg); if (!ok) toast('Não consegui abrir o ' + a.n); });
     $('apps').appendChild(b);
   });
+  // ---------- assistente ----------
+  // Só lê o carro. O que ele sabe do veículo é o resumo de carContext(); não existe caminho daqui para um comando.
+  var AI = (function () {
+    var box = $('ai'), timer = null, typer = null;
+    function st(s, label) { box.setAttribute('data-s', s); $('aiState').textContent = label; }
+    function open() { box.classList.add('on'); $('dkVoice').classList.add('on'); clearTimeout(timer); }
+    function close() { box.classList.remove('on'); $('dkVoice').classList.remove('on'); clearInterval(typer); clearTimeout(timer); }
+    function listen() {
+      open(); $('aiQ').textContent = ''; $('aiA').textContent = ''; st('listen', 'Ouvindo'); snd('listen');
+      if (!call('startVoice')) { var q = SAMPLES[sample++ % SAMPLES.length]; timer = setTimeout(function () { heard(q); }, 1600); }
+    }
+    function heard(text) {
+      if (!text) { close(); return; }
+      open(); $('aiQ').textContent = text; $('aiA').textContent = ''; st('think', 'Pensando');
+      // no carro, a pergunta vai para o modelo escolhido junto com o estado do veículo; sem isso, responde daqui
+      lastQ = text;
+      var sent = MV().askAssistant2 ? call('askAssistant2', text, carContext(), JSON.stringify(hist), aiModel) : call('askAssistant', text, carContext());
+      if (!sent) timer = setTimeout(function () { reply(localAnswer(text)); }, 700);
+      else timer = setTimeout(function () { reply('Sem resposta do Claude agora.'); }, 50000);   // a resposta chega por onAssistantResult
+    }
+    function reply(text) {
+      clearTimeout(timer);
+      if (lastQ) { hist.push({ role: 'user', content: lastQ }, { role: 'assistant', content: String(text || '') }); while (hist.length > 12) hist.shift(); lastQ = ''; }
+      snd('reply'); st('speak', 'Respondendo'); var words = String(text || '').split(' '), i = 0; $('aiA').textContent = '';
+      clearInterval(typer); typer = setInterval(function () {
+        $('aiA').textContent = words.slice(0, ++i).join(' ');
+        if (i >= words.length) { clearInterval(typer); st('idle', 'Assistente'); timer = setTimeout(close, 9000); }
+      }, 70);
+      if (aiVoice) call('speak', text);
+    }
+    return { listen: listen, heard: heard, reply: reply, close: close, hold: function () { clearTimeout(timer); } };
+  })();
+  try { window._navVoice = localStorage.getItem('mvNavVoice') === '1'; } catch (e) {}
+  var hist = [], lastQ = '', aiModel = 'claude-fable-5-2';
+  try { aiModel = localStorage.getItem('mvModel') || aiModel; } catch (e) {}
+  // o que o assistente pode fazer: música, abrir apps e rota. Nada daqui chega ao carro.
+  var APPS_BY_NAME = { spotify: function () { return call('openSpotify'); }, maps: function () { return call('openApp', 'com.google.android.apps.maps'); }, waze: function () { return call('openApp', 'com.waze'); },
+    youtube: function () { return call('openApp', 'com.google.android.youtube'); }, whatsapp: function () { return call('openApp', 'com.whatsapp'); }, telefone: function () { return call('dial'); } };
+  function runTool(t) {
+    var a = t.input || {};
+    if (t.name === 'controlar_musica') { var m = { tocar: 'mediaPlay', pausar: 'mediaPause', proxima: 'mediaNext', anterior: 'mediaPrev' }[a.acao]; if (m) call(m); }
+    else if (t.name === 'abrir_app') { var f = APPS_BY_NAME[a.app]; if (f && !f()) toast('Não consegui abrir o ' + a.app); }
+    else if (t.name === 'encerrar_rota') { if (window.MVNav && MVNav.isActive()) MVNav.stop(true); }
+    else if (t.name === 'navegar_para' && a.destino) geocode(a.destino, function (res) {
+      if (res && res.length) { if (window.MVNav) MVNav.start({ lat: res[0].lat, lon: res[0].lon, label: res[0].label }); } else toast(res == null ? 'Sem conexão para achar o destino.' : 'Não achei "' + a.destino + '" no mapa.'); });
+  }
+  window.onAssistantResult = function (r) { r = r || {}; (r.tools || []).forEach(function (t) { try { runTool(t); } catch (e) {} }); AI.reply(r.text || ((r.tools || []).length ? 'Feito.' : 'Não consegui uma resposta agora.')); };
+  // onde o carro está, em palavras (bairro e cidade), para o assistente
+  var whereTxt = '', whereAt = null;
+  function whereAmI() {
+    var g = window._gps; if (!g) return;
+    if (whereAt && Math.abs(g.lat - whereAt.lat) < 0.015 && Math.abs(g.lon - whereAt.lon) < 0.015) return; whereAt = { lat: g.lat, lon: g.lon };
+    fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=pt-BR&lat=' + g.lat + '&lon=' + g.lon).then(function (r) { return r.json(); })
+      .then(function (x) { var a = x.address || {}; whereTxt = [a.suburb || a.neighbourhood, a.city || a.town || a.village, a.state].filter(Boolean).join(', '); }).catch(function () { whereAt = null; });
+  }
+  setInterval(whereAmI, 20000); setTimeout(whereAmI, 6000);
+  var aiVoice = false; try { aiVoice = localStorage.getItem('mvAiVoice') === '1'; } catch (e) {}
+  var sample = 0, SAMPLES = ['Quanto tenho de bateria?', 'Como estão os pneus?', 'O carro está trancado?', 'Está carregando?'];
+  function carContext() {
+    var d = last, si = window._demoRoad || (window.MVStreets ? MVStreets.info() : null), w = window.MVCopilot ? MVCopilot.wx() : null;
+    return JSON.stringify({ bateria_pct: d.soc, autonomia_km: d.rangeKm, marcha: gearOf(d), velocidade_kmh: d.speed, portas_travadas: locked(d),
+      carregando: !!d.charging, cabo_conectado: !!d.plugged, potencia_kw: d.chargePower, minutos_para_completar: d.chargeRestMin,
+      pneus: [d.pFL, d.pFR, d.pRL, d.pRR], aviso_pneus: !!(d.tyre && d.tyre !== 0), temperatura_externa_c: d.outTemp,
+      ar_ligado: !!d.acOn, ar_temperatura_c: d.acSet, farois: d.dayLight === 1 || d.dayLight === 2,
+      rua: si && si.name, limite_kmh: si && si.max, tipo_de_via: si && si.type, limpador_ligado: !!(d.wiper > 0),
+      chuva_mm_h: w ? w.mm : null, chuva_prevista_proxima_hora_mm: w ? w.next : null, rajada_vento_kmh: w ? w.gust : null,
+      hora: new Date().toTimeString().slice(0, 5), dia_da_semana: ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][new Date().getDay()],
+      onde: whereTxt || null, latitude: window._gps ? +window._gps.lat.toFixed(5) : null, longitude: window._gps ? +window._gps.lon.toFixed(5) : null,
+      rota_ativa: !!(window.MVNav && MVNav.isActive()), rota_resumo: (window.MVNav && MVNav.isActive() && $('navEta')) ? $('navEta').textContent : null,
+      musica: (document.querySelector('[data-card=media] .clabel') || {}).textContent || null, eletroposto_mais_proximo_km: (window._gps && window.nearestChargerKm) ? window.nearestChargerKm(window._gps.lat, window._gps.lon) : null });
+  }
+  function localAnswer(q) {
+    var d = last, t = q.toLowerCase(), has = function () { return [].some.call(arguments, function (w) { return t.indexOf(w) >= 0; }); };
+    if (has('bateria', 'autonomia', 'quanto')) return 'Você está com ' + fmt(d.soc) + '% de bateria, cerca de ' + fmt(d.rangeKm) + ' km de autonomia.';
+    if (has('pneu')) return (d.tyre && d.tyre !== 0) ? 'O carro está avisando para verificar a pressão dos pneus.' : 'Os pneus estão em ordem: ' + [d.pFL, d.pFR, d.pRL, d.pRR].map(psi).join(', ') + '.';
+    if (has('tranc', 'trava', 'porta')) return locked(d) ? 'Sim, todas as portas estão travadas.' : 'Não, há porta destravada.';
+    if (has('carreg', 'recarga', 'cabo')) return d.charging ? 'Sim, a ' + fmt(d.chargePower, ' kW', 1).replace('.', ',') + '. Faltam ' + rest(d.chargeRestMin) + ' para completar.' : (d.plugged ? 'O cabo está conectado, mas a recarga está parada.' : 'Não, o cabo não está conectado.');
+    if (has('temperatura', 'calor', 'frio', 'clima')) return 'Lá fora está ' + fmt(d.outTemp, '°') + (d.acOn ? ' e o ar está em ' + fmt(d.acSet, '°', 1) + '.' : ' e o ar está desligado.');
+    return 'Sem conexão com o modelo agora. Consigo responder sobre bateria, pneus, portas, recarga e clima.';
+  }
+  window.onVoiceResult = function (text) { AI.heard(text); };
+  window.onAssistantReply = function (text) { AI.reply(text); };
+  window.onAssistantKey = function () { if ($('sheet').classList.contains('on')) renderSheet(); };
   $('dkVoice').addEventListener('click', function () { AI.listen(); });
   $('aiX').addEventListener('click', function () { AI.close(); });
+  $('aiForm').addEventListener('submit', function (e) { e.preventDefault(); var v = $('aiIn').value.trim(); if (!v) return; $('aiIn').value = ''; $('aiIn').blur(); AI.heard(v); });
+  $('aiIn').addEventListener('focus', function () { AI.hold(); });
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-act]'); if (!b) return;
     if (!call(b.getAttribute('data-act'))) toast('Disponível no carro');
@@ -164,6 +249,7 @@
       return '<h2>Sistema</h2><div class="rows">' + row('MINI VISION', window.MV_VERSION || 'prévia') + row('Veículo', 'BYD Dolphin Mini') + '</div>' +
         '<div class="rowi"><span>Tomada de recarga</span><span class="seg"><button data-port="FR" class="' + (portSide === 'FR' ? 'on' : '') + '">Dianteira direita</button><button data-port="RL" class="' + (portSide === 'RL' ? 'on' : '') + '">Traseira esquerda</button></span></div>' +
         '<div class="rowi"><span>Assistente (Claude)</span><span class="seg"><button data-sys="setAssistantKey" class="' + (call('hasAssistantKey') && MV().hasAssistantKey ? 'on' : '') + '">' + (MV().hasAssistantKey && MV().hasAssistantKey() ? 'Conectado · trocar chave' : 'Configurar chave') + '</button></span></div>' +
+        '<div class="rowi"><span>Modelo do assistente</span><span class="seg">' + [['claude-fable-5-2', 'Mais capaz'], ['claude-sonnet-5-5', 'Equilibrado'], ['claude-haiku-5-5', 'Mais rápido']].map(function (m) { return '<button data-model="' + m[0] + '" class="' + (aiModel === m[0] ? 'on' : '') + '">' + m[1] + '</button>'; }).join('') + '</span></div>' +
         '<div class="rowi"><span>Assistente fala as respostas</span><span class="seg"><button data-aivoice="1" class="' + (aiVoice ? 'on' : '') + '">' + (aiVoice ? 'Ligado' : 'Desligado') + '</button></span></div>' +
         '<div class="rowi"><span>Voz na navegação</span><span class="seg"><button data-navvoice="1" class="' + (window._navVoice ? 'on' : '') + '">' + (window._navVoice ? 'Ligada' : 'Desligada') + '</button></span></div>' +
         '<div class="rowi"><span>Copiloto de segurança</span><span class="seg"><button data-cop="toggle" class="' + (CP && CP.isOn() ? 'on' : '') + '">' + (CP && CP.isOn() ? 'Ligado' : 'Desligado') + '</button></span></div>' +
@@ -194,6 +280,7 @@
   $('sbody').addEventListener('click', function (e) {
     if (e.target.closest('[data-demo]')) { var on = window.MVDemo && window.MVDemo.toggle(); toast(on ? 'Modo demonstração ligado' : 'Modo demonstração desligado'); if (on) closeSheet(); return; }
     var po = e.target.closest('[data-port]'), fo = e.target.closest('[data-force]');
+    var mo = e.target.closest('[data-model]'); if (mo) { aiModel = mo.getAttribute('data-model'); try { localStorage.setItem('mvModel', aiModel); } catch (e8) {} renderSheet(); return; }
     if (e.target.closest('[data-aivoice]')) { aiVoice = !aiVoice; try { localStorage.setItem('mvAiVoice', aiVoice ? '1' : '0'); } catch (e6) {} renderSheet(); return; }
     if (e.target.closest('[data-navvoice]')) { window._navVoice = !window._navVoice; try { localStorage.setItem('mvNavVoice', window._navVoice ? '1' : '0'); } catch (e7) {} renderSheet(); return; }
     var cp = e.target.closest('[data-cop]'), vo = e.target.closest('[data-voice]');

@@ -290,3 +290,9 @@ button.rowi span:last-child{flex:none;font-size:.85em}
 
 .nav-head{font-size:.75em;color:var(--tx3);margin-bottom:.6em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nav-gbtn{background:none!important;color:var(--tx2)!important;text-decoration:underline;padding-left:.2em!important;padding-right:.2em!important}
+
+.ai-form{display:flex;gap:.4em;margin-top:.3em}
+.ai-form input{flex:1;min-width:0;height:2.4em;border-radius:.6em;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.28);color:#fff;padding:0 .8em;font:inherit;font-size:.85em;outline:none}
+.ai-form input::placeholder{color:rgba(255,255,255,.45)}
+.ai-form button{width:2.4em;height:2.4em;flex:none;border-radius:.6em;background:rgba(255,255,255,.12);display:grid;place-items:center;color:#fff}
+.ai-form button i{width:1.1em;height:1.1em}
