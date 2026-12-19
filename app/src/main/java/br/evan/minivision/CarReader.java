@@ -194,6 +194,9 @@ public final class CarReader {
         put(m, "lockRL", intOrNull("getLRDoorLockState"));
         put(m, "lockRR", intOrNull("getRRDoorLockState"));
         put(m, "beltDriver", intOrNull("getSafetyBeltMsrState", "getSafetyBeltReminder"));
+        // Porta aberta (para o desenho 3D abrir a porta). Leitura experimental: nomes e áreas a confirmar no carro.
+        put(m, "doorFL", doorOpen(1, "getLFDoorState", "getLeftFrontDoorState"));
+        put(m, "doorFR", doorOpen(2, "getRFDoorState", "getRightFrontDoorState"));
 
         // --- Luzes ---
         put(m, "turnLight", intOrNull("getTurnLightState"));
@@ -235,6 +238,26 @@ public final class CarReader {
                 "getRudderAngle", "getSteerAngle", "getWheelAngle"));
 
         return m;
+    }
+
+    /** 1 = aberta, 0 = fechada, null = o carro não informa. Tenta o getter direto e depois getDoorState(área). */
+    private Integer doorOpen(int area, String... direct) {
+        Integer v = intOrNull(direct);
+        if (v == null) {
+            for (Object dev : devices) {
+                try {
+                    Method me = dev.getClass().getMethod("getDoorState", int.class);
+                    Object r = me.invoke(dev, area);
+                    if (r instanceof Number) { v = ((Number) r).intValue(); break; }
+                } catch (NoSuchMethodException e) {
+                    // este aparelho não tem: tenta o próximo
+                } catch (Throwable t) {
+                    return null;
+                }
+            }
+        }
+        if (v == null || v < 0 || v > 2) return null;
+        return v == 1 ? 1 : 0;
     }
 
     private static boolean plausiblePress(int v) {

@@ -141,6 +141,9 @@ window.Car3D = (function(){
           var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: g[3], transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
           sp.position.set(g[0], g[1], g[2]); sp.scale.set(g[4], g[4], 1); sp.userData.k = g[5]; m.add(sp); glows.push(sp);
         });
+        // peças móveis do modelo: quatro rodas e as duas portas da frente
+        parts = {}; ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR', 'door_FL', 'door_FR'].forEach(function(k){
+          var o = m.getObjectByName(k); if (o){ parts[k] = o; if (k.indexOf('wheel') === 0) o.rotation.order = 'YXZ'; } });
         applyLamps();
         holder.add(m);
       }, undefined, function(){ /* sem arquivo: fica o estilizado */ });
@@ -488,6 +491,14 @@ window.Car3D = (function(){
       roadGroup.rotation.y += (curveTarget - roadGroup.rotation.y) * 0.05;
     }
     tickCharger(); tickStreets();
+    // rodas giram com a velocidade e as da frente esterçam; portas abrem e fecham suaves
+    if (parts.wheel_FL){
+      wheelSpin += (roadSpeed / 3.6) / 0.31 * (interval / 1000);
+      ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'].forEach(function(k){ var w = parts[k]; if (!w) return; w.rotation.x = wheelSpin; if (k.charAt(6) === 'F') w.rotation.y = -steerCur * 0.55; });
+    }
+    doorCur.L += (doorT.L - doorCur.L) * 0.08; doorCur.R += (doorT.R - doorCur.R) * 0.08;
+    if (parts.door_FL) parts.door_FL.rotation.y = -doorCur.L * 1.08;
+    if (parts.door_FR) parts.door_FR.rotation.y = doorCur.R * 1.08;
     if (driveMode && camPosTarget){   // a câmera sobe ao chegar num cruzamento e desce depois dele
       overheadCur += (overhead - overheadCur) * 0.035;
       var k = overheadCur * overheadCur * (3 - 2 * overheadCur);
@@ -504,6 +515,7 @@ window.Car3D = (function(){
     renderer.render(scene, camera);
   }
 
+  var parts = {}, wheelSpin = 0, doorCur = { L: 0, R: 0 }, doorT = { L: 0, R: 0 };
   var glows = [], lampsOn = false, brakeOn = false, glowT = null;
   function glowTex(){
     if (glowT) return glowT;
@@ -529,6 +541,7 @@ window.Car3D = (function(){
     drag: function(dx){ dragging = true; dragAt = Date.now(); userYaw += dx; },
     dragEnd: function(){ dragging = false; dragAt = Date.now(); },
     setSignalStrong: function(on){ sigStrong = !!on; },
+    setDoors: function(l, r){ doorT.L = l ? 1 : 0; doorT.R = r ? 1 : 0; },
     setStreets: setStreets,
     setWet: function(on){ wet = !!on; applyWet(); },
     setPathAhead: setPathAhead,

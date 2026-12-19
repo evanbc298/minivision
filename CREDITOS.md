@@ -33,4 +33,5 @@ Nenhum código de aplicativo comercial fechado foi copiado.
 - "2024 BYD Dolphin Mini" por tonielpro520 (Sketchfab)
 - Licença: CC Attribution (CC-BY) — exige crédito ao autor.
 - Fonte: https://sketchfab.com/3d-models/2024-byd-dolphin-mini-c4a97baaadda487faa7ed90ecd1b057d
+- Alteração: remontado a partir do arquivo de origem (OBJ) com rodas e portas dianteiras como peças separadas.
 - Alteração: malha reduzida de 250 mil para 130 mil triângulos (25 MB -> 3,2 MB) para rodar na central; aparência mantida.

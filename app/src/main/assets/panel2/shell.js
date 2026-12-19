@@ -380,7 +380,7 @@
     }
     // 3D
     if (has3d) {
-      Car3D.setState(d); Car3D.setSpeed(sp); if (state === 'charge') Car3D.setCharge(true, !!d.charging); Car3D.setSignal(turnDir(d.turnLight));
+      Car3D.setState(d); Car3D.setSpeed(sp); if (Car3D.setDoors) Car3D.setDoors(d.doorFL === 1 && sp < 8, d.doorFR === 1 && sp < 8); if (state === 'charge') Car3D.setCharge(true, !!d.charging); Car3D.setSignal(turnDir(d.turnLight));
       Car3D.setSteer(d.steer != null ? Math.max(-1, Math.min(1, d.steer / 200)) : turnDir(d.turnLight) * 0.4);
     }
     // chuva: vale o limpador do carro, que é instantâneo

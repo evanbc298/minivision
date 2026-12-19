@@ -59,7 +59,7 @@
       b('Chuva', function () { d.wiper = d.wiper ? 0 : 1; }, function () { return !!d.wiper; }),
       b('Faróis', function () { d.dayLight = d.dayLight ? 0 : 1; }, function () { return !!d.dayLight; }),
       b('Bateria 9%', function () { d.soc = d.soc === 9 ? 75 : 9; d.rangeKm = d.soc === 9 ? 34 : 303; }, function () { return d.soc === 9; }),
-      b('Porta', function () { d.lockFL = d.lockFL ? 0 : 1; }, function () { return d.lockFL === 0; }),
+      b('Porta', function () { d.doorFL = d.doorFL ? 0 : 1; d.lockFL = d.doorFL ? 0 : 1; }, function () { return d.doorFL === 1; }),
       b('Assistente', function () { document.getElementById('dkVoice').click(); }, function () { return false; })];
     function paint() { bs.forEach(function (e) { e.classList.toggle('on', e._k()); });
       hint.textContent = auto ? 'Demonstração automática: P, andando, seta, recarga e assistente. Toque em qualquer botão para controlar você mesmo.' : 'Modo manual: use os botões para simular o carro.'; }
