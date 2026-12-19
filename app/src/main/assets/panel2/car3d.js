@@ -15,7 +15,8 @@ window.Car3D = (function(){
   var sigStrong = false, pathMesh = null, sigLeft = null, sigRight = null, signalDir = 0, sigBlink = 0;
   // posições da câmera: parado (3/4 de cima) e andando (atrás, olhando a via)
   var camPos = null, camLook = null, camPosTarget = null, camLookTarget = null;
-  var CAM_PARK = { p: [3.5, 2.7, -6.1], l: [0, 0.55, 0] };
+  var CAM_PARK = { p: [2.7, 2.05, -4.75], l: [0, 0.62, 0] };   // parado: o Mini grande, ocupando o painel
+  var CAM_CHG = { p: [3.5, 2.7, -6.1], l: [0, 0.55, 0] };        // recarga: mais aberto, para caber o carregador
   var CAM_TOP = { p: [0, 30, -9.5], l: [0, 0, 6.5] };   // vista de cima: cruzamentos e rotatórias
   var overhead = 0, overheadCur = 0;
   var CAM_DRIVE = { p: [0, 7.0, -13.0], l: [0, 0.4, 8] };   // mais alta e afastada: dá para ver o entorno
@@ -126,7 +127,21 @@ window.Car3D = (function(){
         m.position.x -= c.x; m.position.z -= c.z; m.position.y -= box.min.y;
         m.rotation.y = MODEL_YAW;
         if (fallback){ holder.remove(fallback); }
-        head = []; tail = [];
+        head = []; tail = []; glows = [];
+        // faróis e lanternas do próprio modelo: acendem pelo material; mais um brilho suave em cada um
+        var seenMat = {};
+        m.traverse(function(o){
+          if (!o.isMesh || !o.material || seenMat[o.material.uuid]) return; seenMat[o.material.uuid] = 1;
+          var nm = o.material.name || '';
+          if (/Metal_Farol/.test(nm)) head.push(o);
+          else if (/Lanterna|Vidro_Vermelho/.test(nm)) tail.push(o);
+        });
+        [[-0.6, 0.82, 1.64, 0xfff1cf, 0.55, 'h'], [0.6, 0.82, 1.64, 0xfff1cf, 0.55, 'h'],
+         [-0.62, 1.1, -1.72, 0xff2a1c, 0.42, 't'], [0.62, 1.1, -1.72, 0xff2a1c, 0.42, 't']].forEach(function(g){
+          var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: g[3], transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+          sp.position.set(g[0], g[1], g[2]); sp.scale.set(g[4], g[4], 1); sp.userData.k = g[5]; m.add(sp); glows.push(sp);
+        });
+        applyLamps();
         holder.add(m);
       }, undefined, function(){ /* sem arquivo: fica o estilizado */ });
     } catch(e){}
@@ -489,12 +504,20 @@ window.Car3D = (function(){
     renderer.render(scene, camera);
   }
 
-  function setLights(on){
-    head.forEach(function(h){ h.material.emissive.setHex(on ? 0xfff0c0 : 0x000000); });
+  var glows = [], lampsOn = false, brakeOn = false, glowT = null;
+  function glowTex(){
+    if (glowT) return glowT;
+    var gc = document.createElement('canvas'); gc.width = gc.height = 64; var gx = gc.getContext('2d'), gg = gx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    gg.addColorStop(0, 'rgba(255,255,255,1)'); gg.addColorStop(0.35, 'rgba(255,255,255,0.35)'); gg.addColorStop(1, 'rgba(255,255,255,0)');
+    gx.fillStyle = gg; gx.fillRect(0, 0, 64, 64); glowT = new THREE.CanvasTexture(gc); return glowT;
   }
-  function setBrake(on){
-    tail.forEach(function(t){ t.material.emissive.setHex(on ? 0xff3020 : 0x000000); });
+  function applyLamps(){
+    head.forEach(function(h){ if (h.material.emissive) h.material.emissive.setHex(lampsOn ? 0xfff0c0 : 0x000000); });
+    tail.forEach(function(t){ if (t.material.emissive){ t.material.emissive.setHex((lampsOn || brakeOn) ? 0xff2a1c : 0x000000); t.material.emissiveIntensity = brakeOn ? 1 : 0.45; } });
+    glows.forEach(function(g){ g.material.opacity = g.userData.k === 'h' ? (lampsOn ? 0.9 : 0) : (brakeOn ? 0.85 : 0); });
   }
+  function setLights(on){ lampsOn = !!on; applyLamps(); }
+  function setBrake(on){ brakeOn = !!on; applyLamps(); }
 
   return {
     init: init,
@@ -513,7 +536,7 @@ window.Car3D = (function(){
     setPose: function(e, n, headingRad){ poseT.e = e; poseT.n = n; if (headingRad != null) poseT.h = headingRad;
       if (!poseInit){ poseInit = true; pose.e = e; pose.n = n; pose.h = poseT.h; } },
     setCharge: function(show, active){ chargeShown = !!show; chargeActive = !!active; if (chargeGroup) chargeGroup.visible = chargeShown;
-      if (camPosTarget && !driveMode) camPosTarget.x = (chargeShown && portSide === 'RL') ? -CAM_PARK.p[0] : CAM_PARK.p[0]; },
+      if (camPosTarget && !driveMode){ var cc = chargeShown ? CAM_CHG : CAM_PARK; camPosTarget.set((chargeShown && portSide === 'RL') ? -cc.p[0] : cc.p[0], cc.p[1], cc.p[2]); camLookTarget.set(cc.l[0], cc.l[1], cc.l[2]); } },
     setPort: function(side){ portSide = side === 'RL' ? 'RL' : 'FR'; buildCharger(); },
     setPathColor: function(hex){ if (pathMesh) pathMesh.material.color.set(hex); },
     setRoadCurve: function(x){ roadCurveExtra = Math.max(-1, Math.min(1, x || 0)); },
@@ -539,7 +562,7 @@ window.Car3D = (function(){
       if (!ok || !d) return;
       var beamOn = d.dayLight === 1 || d.dayLight === 2;
       setLights(beamOn);
-      setBrake(beamOn || d.reverse);
+      setBrake(!!d.reverse);
       charging = !!d.plugged;
       lightsOn = beamOn;
       if (lightPool) lightPool.visible = driveMode && nightFactor() > 0.5 && beamOn;
