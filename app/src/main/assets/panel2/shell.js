@@ -70,7 +70,7 @@
   var AI = (function () {
     var box = $('ai'), timer = null, typer = null;
     function st(s, label) { box.setAttribute('data-s', s); $('aiState').textContent = label; }
-    function open() { box.classList.add('on'); $('dkVoice').classList.add('on'); clearTimeout(timer); }
+    function open() { try { paintKey(); } catch (e) {} box.classList.add('on'); $('dkVoice').classList.add('on'); clearTimeout(timer); }
     function close() { box.classList.remove('on'); $('dkVoice').classList.remove('on'); clearInterval(typer); clearTimeout(timer); }
     function listen() {
       open(); $('aiQ').textContent = ''; $('aiA').textContent = ''; st('listen', 'Ouvindo'); snd('listen');
@@ -147,9 +147,12 @@
   }
   window.onVoiceResult = function (text) { AI.heard(text); };
   window.onAssistantReply = function (text) { AI.reply(text); };
-  window.onAssistantKey = function () { if ($('sheet').classList.contains('on')) renderSheet(); };
+  window.onAssistantKey = function () { paintKey(); if ($('sheet').classList.contains('on')) renderSheet(); if (MV().hasAssistantKey && MV().hasAssistantKey()) toast('Claude conectado'); };
   $('dkVoice').addEventListener('click', function () { AI.listen(); });
   $('aiX').addEventListener('click', function () { AI.close(); });
+  // sem chave do Claude: o próprio cartão oferece o atalho para colar, sem precisar achar no menu
+  function paintKey() { $('ai').classList.toggle('nokey', !!MV().hasAssistantKey && !MV().hasAssistantKey()); }
+  $('aiKey').addEventListener('click', function () { AI.hold(); if (!call('setAssistantKey')) toast('Disponível no aplicativo instalado'); });
   $('aiForm').addEventListener('submit', function (e) { e.preventDefault(); var v = $('aiIn').value.trim(); if (!v) return; $('aiIn').value = ''; $('aiIn').blur(); AI.heard(v); });
   $('aiIn').addEventListener('focus', function () { AI.hold(); });
   document.addEventListener('click', function (e) {

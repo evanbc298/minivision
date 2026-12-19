@@ -296,3 +296,6 @@ button.rowi span:last-child{flex:none;font-size:.85em}
 .ai-form input::placeholder{color:rgba(255,255,255,.45)}
 .ai-form button{width:2.4em;height:2.4em;flex:none;border-radius:.6em;background:rgba(255,255,255,.12);display:grid;place-items:center;color:#fff}
 .ai-form button i{width:1.1em;height:1.1em}
+
+.ai-key{display:none;align-self:flex-start;margin-top:.2em;padding:.6em 1em;border-radius:.6em;background:#fff;color:#111;font-size:.85em}
+.ai.nokey .ai-key{display:block}
