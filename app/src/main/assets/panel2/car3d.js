@@ -15,6 +15,8 @@ window.Car3D = (function(){
   // posições da câmera: parado (3/4 de cima) e andando (atrás, olhando a via)
   var camPos = null, camLook = null, camPosTarget = null, camLookTarget = null;
   var CAM_PARK = { p: [3.5, 2.7, -6.1], l: [0, 0.55, 0] };
+  var CAM_TOP = { p: [0, 30, -9.5], l: [0, 0, 6.5] };   // vista de cima: cruzamentos e rotatórias
+  var overhead = 0, overheadCur = 0;
   var CAM_DRIVE = { p: [0, 7.0, -13.0], l: [0, 0.4, 8] };   // mais alta e afastada: dá para ver o entorno
 
   function roundedRectShape(w, l, r){
@@ -436,6 +438,12 @@ window.Car3D = (function(){
       roadGroup.rotation.y += (curveTarget - roadGroup.rotation.y) * 0.05;
     }
     tickCharger(); tickStreets();
+    if (driveMode && camPosTarget){   // a câmera sobe ao chegar num cruzamento e desce depois dele
+      overheadCur += (overhead - overheadCur) * 0.035;
+      var k = overheadCur * overheadCur * (3 - 2 * overheadCur);
+      camPosTarget.set(0, CAM_DRIVE.p[1] + (CAM_TOP.p[1] - CAM_DRIVE.p[1]) * k, CAM_DRIVE.p[2] + (CAM_TOP.p[2] - CAM_DRIVE.p[2]) * k);
+      camLookTarget.set(0, CAM_DRIVE.l[1] + (CAM_TOP.l[1] - CAM_DRIVE.l[1]) * k, CAM_DRIVE.l[2] + (CAM_TOP.l[2] - CAM_DRIVE.l[2]) * k);
+    }
     // faixa da seta piscando
     sigBlink += 0.12;
     var sigOp = driveMode ? (0.18 + 0.14 * Math.abs(Math.sin(sigBlink))) : 0;
@@ -459,6 +467,7 @@ window.Car3D = (function(){
     setSpeed: function(kmh){ roadSpeed = Math.max(0, kmh || 0); },
     setSignal: function(dir){ signalDir = dir || 0; },
     setStreets: setStreets,
+    setOverhead: function(k){ overhead = Math.max(0, Math.min(1, k || 0)); },
     setPose: function(e, n, headingRad){ poseT.e = e; poseT.n = n; if (headingRad != null) poseT.h = headingRad;
       if (!poseInit){ poseInit = true; pose.e = e; pose.n = n; pose.h = poseT.h; } },
     setCharge: function(show, active){ chargeShown = !!show; chargeActive = !!active; if (chargeGroup) chargeGroup.visible = chargeShown;

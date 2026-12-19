@@ -123,6 +123,7 @@
   var last = {}, tab = 'controls';
   var PATHS = ['#3e6ae1', '#19b6a6', '#f2f3f5', '#f0a030', '#8a5cf6'], pathColor = PATHS[0];
   try { pathColor = localStorage.getItem('mvPath') || pathColor; } catch (e) {}
+  var aerial = true; try { aerial = localStorage.getItem('mvAerial') !== '0'; } catch (e) {}
   var portSide = 'FR'; try { portSide = localStorage.getItem('mvPort') || 'FR'; } catch (e) {}
   var TABS = [['controls', 'car', 'Controles'], ['nav', 'pin', 'Navegar'], ['charge', 'bolt', 'Recarga'], ['tyres', 'tyre', 'Pneus'], ['climate', 'fan', 'Clima'], ['system', 'gear', 'Sistema']];
   TABS.forEach(function (t) {
@@ -172,6 +173,7 @@
     system: function () {
       return '<h2>Sistema</h2><div class="rows">' + row('MINI VISION', window.MV_VERSION || 'prévia') + row('Veículo', 'BYD Dolphin Mini') + '</div>' +
         '<div class="rowi"><span>Tomada de recarga</span><span class="seg"><button data-port="FR" class="' + (portSide === 'FR' ? 'on' : '') + '">Dianteira direita</button><button data-port="RL" class="' + (portSide === 'RL' ? 'on' : '') + '">Traseira esquerda</button></span></div>' +
+        '<div class="rowi"><span>Câmera de cima nos cruzamentos</span><span class="seg"><button data-aerial="1" class="' + (aerial ? 'on' : '') + '">' + (aerial ? 'Ligado' : 'Desligado') + '</button></span></div>' +
         '<div class="rowi"><span>Ver a via agora (sem engatar)</span><span class="seg"><button data-force="1" class="' + (forceDrive ? 'on' : '') + '">' + (forceDrive ? 'Ligado' : 'Desligado') + '</button></span></div>' +
         '<div class="rowi"><span>Cor do caminho na via</span><span class="sw">' + PATHS.map(function (p) { return '<button data-path="' + p + '" style="background:' + p + '" class="' + (p === pathColor ? 'on' : '') + '" aria-label="Cor ' + p + '"></button>'; }).join('') + '</span></div>' +
         '<button class="btn" data-sys="checkUpdate">Procurar atualização</button> <button class="btn" data-sys="openDiagnostic">Diagnóstico</button> <button class="btn" data-sys="openSettings">Ajustes</button> <button class="btn" data-demo="1">Modo demonstração</button> <button class="btn" data-sys="oldPanel">Tela antiga</button>';
@@ -194,6 +196,7 @@
   $('sbody').addEventListener('click', function (e) {
     if (e.target.closest('[data-demo]')) { var on = window.MVDemo && window.MVDemo.toggle(); toast(on ? 'Modo demonstração ligado' : 'Modo demonstração desligado'); if (on) closeSheet(); return; }
     var po = e.target.closest('[data-port]'), fo = e.target.closest('[data-force]');
+    if (e.target.closest('[data-aerial]')) { aerial = !aerial; try { localStorage.setItem('mvAerial', aerial ? '1' : '0'); } catch (e5) {} if (window.MVStreets) MVStreets.setAerial(aerial); renderSheet(); return; }
     if (po) { portSide = po.getAttribute('data-port'); try { localStorage.setItem('mvPort', portSide); } catch (e3) {} if (has3d) Car3D.setPort(portSide); renderSheet(); return; }
     if (fo) { forceDrive = !forceDrive; try { localStorage.setItem('mvForceDrive', forceDrive ? '1' : '0'); } catch (e4) {} applyCar(last); renderSheet(); return; }
     var pc = e.target.closest('[data-path]');
@@ -311,6 +314,6 @@
     if (noCar || forceDrive) applyCar(last); };
   function tick() { var n = new Date(); $('clock').textContent = ('0' + n.getHours()).slice(-2) + ':' + ('0' + n.getMinutes()).slice(-2); }
   tick(); setInterval(tick, 15000);
-  paintIcons(); markDot(); boot3d(); bootMap();
+  paintIcons(); markDot(); boot3d(); bootMap(); if (window.MVStreets) MVStreets.setAerial(aerial);
   if (window.MVDemo && window.MVDemo.auto) window.MVDemo.start();
 })();

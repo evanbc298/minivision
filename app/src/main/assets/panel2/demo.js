@@ -12,10 +12,8 @@
   // ruas de exemplo para a prévia (uma malha de quarteirões em volta do trajeto), usadas quando não há carro
   function demoWays() {
     var o = [-26.9895, -48.6310], w = [], dLat = 0.00105, dLon = 0.00118, i;
-    for (i = -5; i <= 5; i++) {
-      w.push({ type: i % 3 === 0 ? 'secondary' : 'residential', pts: [[o[0] + i * dLat, o[1] - 6 * dLon], [o[0] + i * dLat, o[1] + 6 * dLon]] });
-      w.push({ type: i % 2 === 0 ? 'tertiary' : 'residential', pts: [[o[0] - 6 * dLat, o[1] + i * dLon], [o[0] + 6 * dLat, o[1] + i * dLon]] });
-    }
+    function line(fix, vert, type) { var p = [], k; for (k = -6; k <= 6; k++) p.push(vert ? [o[0] + k * dLat, o[1] + fix * dLon] : [o[0] + fix * dLat, o[1] + k * dLon]); return { type: type, pts: p }; }
+    for (i = -5; i <= 5; i++) { w.push(line(i, false, i % 3 === 0 ? 'secondary' : 'residential')); w.push(line(i, true, i % 2 === 0 ? 'tertiary' : 'residential')); }
     return w;
   }
   if (!hasCar) window._demoWays = demoWays();
