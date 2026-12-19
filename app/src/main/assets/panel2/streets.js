@@ -2,12 +2,14 @@
 /* Ruas em volta do carro para a via 3D. Busca o traçado no OpenStreetMap (Overpass) e entrega ao Car3D em metros. */
 window.MVStreets = (function () {
   var WIDTH = { motorway: 14, trunk: 12, primary: 10, secondary: 9, tertiary: 8, residential: 6.5, unclassified: 6.5, living_street: 5.5, service: 4 };
-  var junctions = [], aerial = true;
+  var junctions = [], aerial = true, W = [], ends = {};
   var origin = null, fetchAt = null, busy = false, lastTry = 0, kmh = 0, prev = null;
   function meters(lat, lon) { return [(lon - origin.lon) * 111320 * Math.cos(origin.lat * Math.PI / 180), (lat - origin.lat) * 110540]; }
   function load(ways) {   // ways: [{type, pts:[[lat,lon],...]}]
     var out = ways.map(function (w) { return { w: WIDTH[String(w.type).replace('_link', '')] || 6, pts: w.pts.map(function (p) { return meters(p[0], p[1]); }) }; });
     if (window.Car3D && Car3D.setStreets) Car3D.setStreets(out);
+    W = out; ends = {};
+    W.forEach(function (w, wi) { [0, w.pts.length - 1].forEach(function (ix) { var kk = ek(w.pts[ix]); (ends[kk] = ends[kk] || []).push({ wi: wi, ix: ix }); }); });
     // cruzamentos: pontos que aparecem em duas ou mais ruas; rotatórias contam inteiras
     var seen = {}; junctions = [];
     ways.forEach(function (w, wi) { w.pts.forEach(function (p) {
@@ -37,12 +39,48 @@ window.MVStreets = (function () {
     if (!fetchAt || dist(fetchAt, { lat: lat, lon: lon }) > 200) fetchAround(lat, lon);
     var m = meters(lat, lon);
     if (window.Car3D && Car3D.setPose) Car3D.setPose(m[0], m[1], headingDeg == null ? null : headingDeg * Math.PI / 180);
+    if (headingDeg != null) lastH = headingDeg * Math.PI / 180;
+    if (window.Car3D && Car3D.setPathAhead) Car3D.setPathAhead(lastH == null ? null : ahead(m, lastH));
     // quanto mais perto de um cruzamento, mais a câmera sobe (0 = atrás do carro, 1 = de cima)
     var best = 0;
     if (aerial) junctions.forEach(function (j) { var dx = j.e - m[0], dy = j.n - m[1], d = Math.sqrt(dx * dx + dy * dy);
       var k = d >= j.r ? 0 : Math.min(1, (j.r - d) / (j.r * 0.45)); if (k > best) best = k; });
     if (window.Car3D && Car3D.setOverhead) Car3D.setOverhead(best);
   }
+  function ek(p) { return Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2); }
+  // a rua à frente: acha o trecho em que o carro está e segue por ele uns 50 m, continuando na rua que dá sequência
+  function ahead(m, h) {
+    var hx = Math.sin(h), hy = Math.cos(h), best = null;
+    W.forEach(function (w, wi) { for (var i = 0; i < w.pts.length - 1; i++) {
+      var a = w.pts[i], b = w.pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy; if (l2 < 0.25) continue;
+      var t = Math.max(0, Math.min(1, ((m[0] - a[0]) * dx + (m[1] - a[1]) * dy) / l2)), qx = a[0] + dx * t, qy = a[1] + dy * t;
+      var d = Math.sqrt(Math.pow(m[0] - qx, 2) + Math.pow(m[1] - qy, 2)), al = (dx * hx + dy * hy) / Math.sqrt(l2);
+      if (d < 14 && Math.abs(al) > 0.55 && (!best || d < best.d)) best = { d: d, wi: wi, i: i, q: [qx, qy], fwd: al > 0 };
+    } });
+    if (!best) return null;
+    var pts = [best.q], left = 42, cur = best.q, w = W[best.wi], step = best.fwd ? 1 : -1, i = best.fwd ? best.i + 1 : best.i, dir = [hx, hy], guard = 0;
+    while (left > 0 && guard++ < 80) {
+      if (i < 0 || i >= w.pts.length) {
+        var cand = null, score = 0.6;
+        (ends[ek(cur)] || []).forEach(function (e) { var ww = W[e.wi]; if (ww === w) return;
+          var st = e.ix === 0 ? 1 : -1, n = ww.pts[e.ix + st], p0 = ww.pts[e.ix], l = Math.sqrt(Math.pow(n[0] - p0[0], 2) + Math.pow(n[1] - p0[1], 2)) || 1;
+          var sc = ((n[0] - p0[0]) * dir[0] + (n[1] - p0[1]) * dir[1]) / l; if (sc > score) { score = sc; cand = { w: ww, i: e.ix + st, step: st }; } });
+        if (!cand) break; w = cand.w; i = cand.i; step = cand.step; continue;
+      }
+      var nx = w.pts[i], dd = Math.sqrt(Math.pow(nx[0] - cur[0], 2) + Math.pow(nx[1] - cur[1], 2));
+      if (dd < 0.05) { i += step; continue; }
+      dir = [(nx[0] - cur[0]) / dd, (nx[1] - cur[1]) / dd];
+      if (dd >= left) { pts.push([cur[0] + dir[0] * left, cur[1] + dir[1] * left]); left = 0; } else { pts.push(nx); left -= dd; cur = nx; i += step; }
+    }
+    if (left > 0) { var ex = Math.min(left, 8); pts.push([cur[0] + dir[0] * ex, cur[1] + dir[1] * ex]); }
+    // reamostra a cada ~3 m e arredonda as quinas
+    var out = [pts[0]], k;
+    for (k = 1; k < pts.length; k++) { var A = out[out.length - 1], B = pts[k], L = Math.sqrt(Math.pow(B[0] - A[0], 2) + Math.pow(B[1] - A[1], 2)), n2 = Math.max(1, Math.round(L / 3));
+      for (var s2 = 1; s2 <= n2; s2++) out.push([A[0] + (B[0] - A[0]) * s2 / n2, A[1] + (B[1] - A[1]) * s2 / n2]); }
+    for (var pass = 0; pass < 2; pass++) { var sm = [out[0]]; for (k = 1; k < out.length - 1; k++) sm.push([(out[k - 1][0] + 2 * out[k][0] + out[k + 1][0]) / 4, (out[k - 1][1] + 2 * out[k][1] + out[k + 1][1]) / 4]); sm.push(out[out.length - 1]); out = sm; }
+    return out;
+  }
+  var lastH = null;
   function dist(a, b) { var x = (b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180), y = (b.lat - a.lat) * 110540; return Math.sqrt(x * x + y * y); }
   return { setAerial: function (on) { aerial = !!on; if (!on && window.Car3D && Car3D.setOverhead) Car3D.setOverhead(0); }, onGps: onGps, speed: function () { return kmh; } };
 })();

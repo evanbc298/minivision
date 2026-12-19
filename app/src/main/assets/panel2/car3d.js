@@ -243,11 +243,11 @@ window.Car3D = (function(){
     // o caminho à frente do carro: uma faixa de cor que some ao longe (a cor é escolhida pelo motorista)
     var pc2 = document.createElement('canvas'); pc2.width = 32; pc2.height = 256;
     var p2 = pc2.getContext('2d'), pg2 = p2.createLinearGradient(0, 256, 0, 0);
-    pg2.addColorStop(0, 'rgba(255,255,255,0.85)'); pg2.addColorStop(0.6, 'rgba(255,255,255,0.35)'); pg2.addColorStop(1, 'rgba(255,255,255,0)');
+    pg2.addColorStop(0, 'rgba(255,255,255,0.72)'); pg2.addColorStop(0.5, 'rgba(255,255,255,0.30)'); pg2.addColorStop(1, 'rgba(255,255,255,0)');
     p2.fillStyle = pg2; p2.fillRect(0, 0, 32, 256);
     pathMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 46),
-      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(pc2), color: 0x3e6ae1, transparent: true, depthWrite: false }));
-    pathMesh.rotation.x = -Math.PI / 2; pathMesh.position.set(0, 0.0, 25.5); pathMesh.visible = false;
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(pc2), color: 0x3e6ae1, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    pathMesh.rotation.x = Math.PI / 2; pathMesh.position.set(0, 0.0, 25.5); pathMesh.visible = false;
     roadGroup.add(pathMesh);
     scene.add(roadGroup);
 
@@ -393,6 +393,37 @@ window.Car3D = (function(){
   function applyStreetVis(){
     if (streetsSpin) streetsSpin.visible = driveMode && hasStreets;
     if (roadMesh) roadMesh.visible = driveMode && !hasStreets;   // sem dados de rua, vale a pista genérica
+    if (pathMesh) pathMesh.visible = driveMode && !(hasStreets && aheadPts);   // idem para a luz reta
+    if (aheadMesh) aheadMesh.visible = driveMode;
+  }
+  // a luz à frente do carro: segue a rua que vem (curvas e esquinas) e entorta junto com o volante
+  var aheadMesh = null, aheadPts = null;
+  function setPathAhead(pts){ aheadPts = (pts && pts.length > 1) ? pts : null; rebuildAhead(); }
+  function rebuildAhead(){
+    if (!streetsMove) return;
+    if (aheadMesh){ streetsMove.remove(aheadMesh); aheadMesh.geometry.dispose(); aheadMesh = null; }
+    if (aheadPts && pathMesh){
+      // começa embaixo do carro como ele está na tela agora (a posição mostrada vem um pouco atrás do GPS)
+      var gap = Math.sqrt(Math.pow(aheadPts[0][0] - pose.e, 2) + Math.pow(aheadPts[0][1] - pose.n, 2));
+      if (gap > 0.5 && gap < 45) aheadPts = [[pose.e, pose.n]].concat(aheadPts);
+      var rx = Math.cos(poseT.h), rn = -Math.sin(poseT.h), acc = 0, P = [], i;
+      for (i = 0; i < aheadPts.length; i++){
+        if (i) acc += Math.sqrt(Math.pow(aheadPts[i][0] - aheadPts[i - 1][0], 2) + Math.pow(aheadPts[i][1] - aheadPts[i - 1][1], 2));
+        var o = steerCur * acc * acc * 0.007;   // volante virado: a ponta da luz vai para o lado da curva
+        P.push([-(aheadPts[i][0] + rx * o), aheadPts[i][1] + rn * o, acc]);
+      }
+      var pos = [], uv = [], idx = [], half = 1.0;
+      for (i = 0; i < P.length; i++){
+        var a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.sqrt(dx * dx + dz * dz) || 1;
+        var nx = -dz / l * half, nz = dx / l * half;
+        pos.push(P[i][0] + nx, 0.0, P[i][1] + nz, P[i][0] - nx, 0.0, P[i][1] - nz); uv.push(0, P[i][2] / acc, 1, P[i][2] / acc);
+        if (i){ var v = i * 2; idx.push(v - 2, v, v - 1, v - 1, v, v + 1); }
+      }
+      var g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+      aheadMesh = new THREE.Mesh(g, pathMesh.material); aheadMesh.frustumCulled = false; streetsMove.add(aheadMesh);
+    }
+    applyStreetVis();
   }
   function tickStreets(){
     if (!streetsSpin || !streetsSpin.visible) return;
@@ -416,7 +447,7 @@ window.Car3D = (function(){
       carGroup.rotation.y = baseYaw + Math.sin(idle) * 0.04 + steerCur * 0.25;
       carGroup.rotation.z = -steerCur * 0.06;
       // no modo andando o carro desliza um pouco na faixa com o volante
-      carGroup.position.x += ((driveMode ? steerCur * 1.4 : 0) - carGroup.position.x) * 0.08;
+      carGroup.position.x += ((driveMode ? -steerCur * 0.5 : 0) - carGroup.position.x) * 0.08;   // +X é a esquerda da tela
     }
     if (underglow){
       var target = 0;   // sem brilho no chão: a recarga é mostrada pelo cabo e pelo carregador
@@ -467,6 +498,7 @@ window.Car3D = (function(){
     setSpeed: function(kmh){ roadSpeed = Math.max(0, kmh || 0); },
     setSignal: function(dir){ signalDir = dir || 0; },
     setStreets: setStreets,
+    setPathAhead: setPathAhead,
     setOverhead: function(k){ overhead = Math.max(0, Math.min(1, k || 0)); },
     setPose: function(e, n, headingRad){ poseT.e = e; poseT.n = n; if (headingRad != null) poseT.h = headingRad;
       if (!poseInit){ poseInit = true; pose.e = e; pose.n = n; pose.h = poseT.h; } },
@@ -489,7 +521,6 @@ window.Car3D = (function(){
       var cam = driveMode ? CAM_DRIVE : CAM_PARK;
       if (camPosTarget){ camPosTarget.set(cam.p[0], cam.p[1], cam.p[2]); camLookTarget.set(cam.l[0], cam.l[1], cam.l[2]); }
       applyStreetVis();
-      if (pathMesh) pathMesh.visible = driveMode;
       if (skyline) skyline.visible = false;   // fundo neutro, sem cenário
       if (!driveMode && scene) scene.background = null;   // parado: fundo transparente
       applyTimeOfDay();
