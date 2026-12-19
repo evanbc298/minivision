@@ -388,8 +388,10 @@ window.Car3D = (function(){
       streetsLine = new THREE.Mesh(ribbon(ways.filter(function(w){ return (w.w || 6) >= 7; }), 0.03, -0.03), new THREE.MeshBasicMaterial({ color: 0x565b63, side: THREE.DoubleSide }));
       streetsMove.add(streetsMesh); streetsMove.add(streetsLine);
     } else { streetsMesh = streetsLine = null; }
-    applyStreetVis();
+    applyWet(); applyStreetVis();
   }
+  var wet = false;
+  function applyWet(){ if (streetsMesh) streetsMesh.material.color.set(wet ? 0x1f2226 : 0x2b2e33); if (streetsLine) streetsLine.material.color.set(wet ? 0x6b717a : 0x565b63); }
   function applyStreetVis(){
     if (streetsSpin) streetsSpin.visible = driveMode && hasStreets;
     if (roadMesh) roadMesh.visible = driveMode && !hasStreets;   // sem dados de rua, vale a pista genérica
@@ -498,6 +500,7 @@ window.Car3D = (function(){
     setSpeed: function(kmh){ roadSpeed = Math.max(0, kmh || 0); },
     setSignal: function(dir){ signalDir = dir || 0; },
     setStreets: setStreets,
+    setWet: function(on){ wet = !!on; applyWet(); },
     setPathAhead: setPathAhead,
     setOverhead: function(k){ overhead = Math.max(0, Math.min(1, k || 0)); },
     setPose: function(e, n, headingRad){ poseT.e = e; poseT.n = n; if (headingRad != null) poseT.h = headingRad;

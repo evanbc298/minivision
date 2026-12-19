@@ -216,3 +216,26 @@ html.framed #app{position:absolute;inset:auto;left:50%;top:0;width:1280px;height
 .seg{display:flex;gap:.4em}
 .seg button{padding:.5em .8em;border-radius:.6em;background:rgba(255,255,255,.06);color:var(--tx2);font-size:.9em}
 .seg button.on{background:var(--blue);color:#fff}
+
+/* ---------- limite de velocidade e nome da rua ---------- */
+.srow{display:flex;align-items:flex-start;gap:.7em}
+.limit{display:none;width:2.5em;height:2.5em;margin-top:.5em;border-radius:50%;background:#f4f5f6;border:.26em solid #d9363e;color:#111;
+  font-size:.95em;font-weight:500;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;flex:none}
+.limit.on{display:flex}
+.speed.over span{color:var(--amber)}
+.street{font-style:normal;font-size:.82em;color:var(--tx2);margin-top:.5em;white-space:nowrap;max-width:14em;overflow:hidden;text-overflow:ellipsis}
+.street:empty{display:none}
+/* ---------- chuva: riscos finos caindo sobre a via (só transform, leve para a central) ---------- */
+.rain{position:absolute;inset:0;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .8s}
+#app[data-rain=on] .rain{opacity:1}
+#app[data-state=charge] .rain{opacity:0}
+.rain i{position:absolute;left:-10%;top:-100%;width:120%;height:200%;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cg stroke='%23cfd8e6' stroke-width='1' stroke-linecap='round' opacity='.45'%3E%3Cpath d='M20 10l-5 22M95 40l-5 22M150 5l-5 22M60 95l-5 22M130 110l-5 22M30 150l-5 22M170 150l-4 18M100 160l-4 18'/%3E%3C/g%3E%3C/svg%3E");
+  will-change:transform;animation:none}
+#app[data-rain=on] .rain i{animation:fall .55s linear infinite}
+#app[data-rain=on] .rain i+i{animation-duration:.8s;background-size:260px 260px;opacity:.6}
+@keyframes fall{from{transform:translate3d(0,0,0)}to{transform:translate3d(-12px,180px,0)}}
+#app[data-rain=on] .rain i+i{animation-name:fall2}
+@keyframes fall2{from{transform:translate3d(0,0,0)}to{transform:translate3d(-17px,260px,0)}}
+.strain{display:none!important;color:#8fb4ff}
+#app[data-rain=on] .strain{display:inline-flex!important}

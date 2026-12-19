@@ -94,6 +94,7 @@ public class PanelActivity extends Activity {
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setMediaPlaybackRequiresUserGesture(false);   // os sons de aviso tocam sem precisar de toque
         web.setBackgroundColor(0xFF0B0D11);
         // Serve os assets por https interno, para o carro 3D (fetch) poder ler o .glb local.
         final WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()

@@ -12,7 +12,7 @@
   // ruas de exemplo para a prévia (uma malha de quarteirões em volta do trajeto), usadas quando não há carro
   function demoWays() {
     var o = [-26.9895, -48.6310], w = [], dLat = 0.00105, dLon = 0.00118, i;
-    function line(fix, vert, type) { var p = [], k; for (k = -6; k <= 6; k++) p.push(vert ? [o[0] + k * dLat, o[1] + fix * dLon] : [o[0] + fix * dLat, o[1] + k * dLon]); return { type: type, pts: p }; }
+    function line(fix, vert, type) { var p = [], k; for (k = -6; k <= 6; k++) p.push(vert ? [o[0] + k * dLat, o[1] + fix * dLon] : [o[0] + fix * dLat, o[1] + k * dLon]); return { type: type, pts: p, name: (vert ? 'Rua ' + (3100 + (fix + 6) * 100) : (type === 'secondary' ? 'Av. Brasil' : type === 'tertiary' ? 'Av. Atlântica' : 'Rua ' + (900 + (fix + 6) * 10))), max: type === 'residential' ? 40 : 60 }; }
     for (i = -5; i <= 5; i++) { w.push(line(i, false, i % 3 === 0 ? 'secondary' : 'residential')); w.push(line(i, true, i % 2 === 0 ? 'tertiary' : 'residential')); }
     return w;
   }
@@ -51,6 +51,7 @@
       b('P', function () { mode = 'P'; }, function () { return mode === 'P'; }), b('D', function () { mode = 'D'; }, function () { return mode === 'D'; }),
       b('Carregando', function () { mode = 'C'; }, function () { return mode === 'C'; }),
       b('Seta', function () { d.turnLight = d.turnLight === 2 ? 3 : d.turnLight === 3 ? 0 : 2; }, function () { return d.turnLight !== 0; }),
+      b('Chuva', function () { d.wiper = d.wiper ? 0 : 1; }, function () { return !!d.wiper; }),
       b('Faróis', function () { d.dayLight = d.dayLight ? 0 : 1; }, function () { return !!d.dayLight; }),
       b('Bateria 9%', function () { d.soc = d.soc === 9 ? 75 : 9; d.rangeKm = d.soc === 9 ? 34 : 303; }, function () { return d.soc === 9; }),
       b('Porta', function () { d.lockFL = d.lockFL ? 0 : 1; }, function () { return d.lockFL === 0; }),
@@ -59,7 +60,7 @@
       hint.textContent = auto ? 'Demonstração automática: P, andando, seta, recarga e assistente. Toque em qualquer botão para controlar você mesmo.' : 'Modo manual: use os botões para simular o carro.'; }
     function stopTour() { auto = false; clearTimeout(tourT); }
     var TOUR = [[function () { mode = 'P'; d.turnLight = 0; }, 4500], [function () { mode = 'D'; }, 6000], [function () { d.turnLight = 2; }, 3500],
-      [function () { d.turnLight = 0; }, 2500], [function () { mode = 'C'; }, 5000], [function () { document.getElementById('dkVoice').click(); }, 7000]];
+      [function () { d.turnLight = 0; d.wiper = 1; }, 5000], [function () { d.wiper = 0; }, 1500], [function () { mode = 'C'; }, 5000], [function () { document.getElementById('dkVoice').click(); }, 7000]];
     function tour() { if (!auto) return; var s = TOUR[step++ % TOUR.length]; s[0](); paint(); push(); tourT = setTimeout(tour, s[1]); }
     document.body.appendChild(bar); paint(); push(); setInterval(push, 900); tour();
   } };

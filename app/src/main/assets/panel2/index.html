@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>MINI VISION</title>
 <link rel="stylesheet" href="../panel/vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="shell.css?v=71">
+<link rel="stylesheet" href="shell.css?v=72">
 </head>
 <body>
 <div id="app" data-state="park">
 
   <section id="left" aria-label="Estado do carro">
     <header class="lhead">
-      <div class="speed" id="speedBox"><span id="speed">0</span><small>km/h</small></div>
+      <div class="speed" id="speedBox"><div class="srow"><span id="speed">0</span><b class="limit" id="limit" aria-label="Limite da via"></b></div><small>km/h</small><em class="street" id="street"></em></div>
       <div class="gear" id="gear" aria-label="Marcha"><b data-g="P">P</b><b data-g="R">R</b><b data-g="N">N</b><b data-g="D">D</b></div>
       <div class="batt"><span id="soc">--</span><small>%</small>
         <svg class="battico" viewBox="0 0 34 16" aria-hidden="true"><rect x="1" y="1" width="28" height="14" rx="3.5" class="bo"/><rect x="30.5" y="5" width="2.5" height="6" rx="1" class="bn"/><rect id="battFill" x="3" y="3" width="24" height="10" rx="2"/></svg>
@@ -21,6 +21,7 @@
 
     <div class="stage">
       <canvas id="car3d"></canvas>
+      <div class="rain" id="rain"><i></i><i></i></div>
       <div class="tag tag-lock" id="tagLock"><i data-ic="lock"></i><span>Travado</span></div>
       <div class="tag tag-range"><span id="range">--</span> km</div>
       <div class="tag tag-plug" id="tagPlug"><i data-ic="bolt"></i><span>Carregando</span></div>
@@ -76,7 +77,7 @@
   <section id="right" aria-label="Mapa">
     <div id="map"></div>
     <div class="status" id="status">
-      <span class="st-l"><i data-ic="lock" id="stLock"></i><span id="clock">--:--</span><span id="outTemp">--°</span></span>
+      <span class="st-l"><i data-ic="lock" id="stLock"></i><span id="clock">--:--</span><span id="outTemp">--°</span><i data-ic="drop" id="stRain" class="strain"></i></span>
       <span class="st-r"><i data-ic="user"></i><span>Evan</span></span>
     </div>
     <button class="search" id="search"><i data-ic="search"></i><span>Para onde?</span></button>
@@ -103,14 +104,15 @@
 
   <div class="toast" id="toast"></div>
 </div>
-<script>window.MV_GLB="../panel/models/mini.glb";window.MV_VERSION="4.3 (71)";</script>
+<script>window.MV_GLB="../panel/models/mini.glb";window.MV_VERSION="4.4 (72)";</script>
 <script src="../panel/vendor/leaflet/leaflet.js"></script>
-<script src="map.js?v=71"></script>
+<script src="map.js?v=72"></script>
 <script src="../panel/vendor/three/three.min.js"></script>
 <script src="../panel/vendor/three/GLTFLoader.js"></script>
-<script src="car3d.js?v=71"></script>
-<script src="streets.js?v=71"></script>
-<script src="demo.js?v=71"></script>
-<script src="shell.js?v=71"></script>
+<script src="car3d.js?v=72"></script>
+<script src="streets.js?v=72"></script>
+<script src="sounds.js?v=72"></script>
+<script src="demo.js?v=72"></script>
+<script src="shell.js?v=72"></script>
 </body>
 </html>
