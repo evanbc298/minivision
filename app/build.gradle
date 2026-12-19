@@ -11,8 +11,8 @@ android {
         // A central do Mini roda Android 10 (API 29).
         minSdk 28
         targetSdk 29
-        versionCode 76
-        versionName '4.8-mini-maior-farois'
+        versionCode 77
+        versionName '4.9-navegacao'
     }
 
     // Chave fixa: assim cada versão nova instala por cima da anterior, sem precisar desinstalar.

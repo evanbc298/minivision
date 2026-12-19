@@ -90,6 +90,7 @@
     }
     return { listen: listen, heard: heard, reply: reply, close: close };
   })();
+  try { window._navVoice = localStorage.getItem('mvNavVoice') === '1'; } catch (e) {}
   var aiVoice = false; try { aiVoice = localStorage.getItem('mvAiVoice') === '1'; } catch (e) {}
   var sample = 0, SAMPLES = ['Quanto tenho de bateria?', 'Como estão os pneus?', 'O carro está trancado?', 'Está carregando?'];
   function carContext() {
@@ -145,6 +146,24 @@
     var b = document.createElement('button'); b.innerHTML = '<i data-ic="' + t[1] + '"></i><span>' + t[2] + '</span>'; b.setAttribute('data-tab', t[0]);
     b.addEventListener('click', function () { openSheet(t[0]); }); $('smenu').appendChild(b);
   });
+  var finderQ = '', finderRes = [], finderMsg = '';
+  var esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  // busca de endereço no OpenStreetMap (Nominatim), priorizando o que fica perto do carro
+  function geocode(q, done) {
+    var g = window._gps, u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=br&accept-language=pt-BR&q=' + encodeURIComponent(q);
+    if (g) u += '&viewbox=' + (g.lon - 0.6) + ',' + (g.lat + 0.6) + ',' + (g.lon + 0.6) + ',' + (g.lat - 0.6);
+    fetch(u).then(function (r) { return r.json(); }).then(function (a) {
+      done((a || []).map(function (x) { var la = parseFloat(x.lat), lo = parseFloat(x.lon), km = '';
+        if (g) { var dx = (lo - g.lon) * 111.32 * Math.cos(g.lat * Math.PI / 180), dy = (la - g.lat) * 110.54, d = Math.sqrt(dx * dx + dy * dy); km = (d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)) + ' km'; }
+        return { lat: la, lon: lo, label: String(x.display_name || '').split(',').slice(0, 3).join(','), km: km }; }));
+    }).catch(function () { done(null); });
+  }
+  function goTo(dest) { if (!window.MVNav) return; closeSheet(); MVNav.start(dest); }
+  function runFind() {
+    var el = $('finderIn'); finderQ = el ? el.value.trim() : finderQ; if (!finderQ) return;
+    finderMsg = 'Buscando…'; finderRes = []; renderSheet();
+    geocode(finderQ, function (res) { finderRes = res || []; finderMsg = res == null ? 'Sem conexão para buscar.' : (res.length ? '' : 'Nada encontrado. Tente com a cidade junto.'); if (tab === 'nav') renderSheet(); });
+  }
   var fmt = function (v, u, n) { return v == null ? '--' : (typeof v === 'number' ? v.toFixed(n || 0) : v) + (u || ''); };
   var psi = function (v) { return v == null ? '--' : (v > 50 ? '' + Math.round(v) : v.toFixed(1)); };
   var locked = function (d) { return ['lockFL', 'lockFR', 'lockRL', 'lockRR'].every(function (k) { return d[k] !== 0; }); };
@@ -164,10 +183,14 @@
         '</div><p class="note">Esta tela mostra o estado do carro. Comandos (travas, vidros, ar) ainda não são enviados pelo MINI VISION.</p>';
     },
     nav: function () {
-      return '<h2>Navegar</h2><div class="rows">' +
+      var on = window.MVNav && MVNav.isActive();
+      return '<h2>Navegar</h2><div class="finder"><input id="finderIn" type="search" placeholder="Rua, lugar ou cidade" autocomplete="off" value="' + esc(finderQ) + '"><button data-find="1">Buscar</button></div>' +
+        '<div class="rows">' + (on ? '<button class="rowi" data-go="stop"><span>Encerrar a rota atual</span><span>parar</span></button>' : '') +
+        finderRes.map(function (r, i) { return '<button class="rowi" data-res="' + i + '"><span>' + esc(r.label) + '</span><span>' + esc(r.km) + '</span></button>'; }).join('') +
+        (finderMsg ? '<div class="rowi"><span>' + esc(finderMsg) + '</span><span></span></div>' : '') +
         '<button class="rowi" data-go="home"><span>Casa</span><span>Rua 3500, 97</span></button>' +
-        '<button class="rowi" data-go="maps"><span>Buscar no Google Maps</span><span>abrir</span></button></div>' +
-        '<p class="note">A busca por endereço dentro do MINI VISION entra na próxima parte.</p>';
+        '<button class="rowi" data-go="maps"><span>Abrir o Google Maps</span><span>com trânsito</span></button></div>' +
+        '<p class="note">A rota é traçada pelo mapa aberto, sem informação de trânsito. Para trânsito ao vivo, use o Google Maps.</p>';
     },
     charge: function (d) {
       return '<h2>Recarga</h2><div class="big">' + fmt(d.soc) + '<small>%</small></div><div class="rows" style="margin-top:1.200em">' +
@@ -191,6 +214,7 @@
         '<div class="rowi"><span>Tomada de recarga</span><span class="seg"><button data-port="FR" class="' + (portSide === 'FR' ? 'on' : '') + '">Dianteira direita</button><button data-port="RL" class="' + (portSide === 'RL' ? 'on' : '') + '">Traseira esquerda</button></span></div>' +
         '<div class="rowi"><span>Assistente (Claude)</span><span class="seg"><button data-sys="setAssistantKey" class="' + (call('hasAssistantKey') && MV().hasAssistantKey ? 'on' : '') + '">' + (MV().hasAssistantKey && MV().hasAssistantKey() ? 'Conectado · trocar chave' : 'Configurar chave') + '</button></span></div>' +
         '<div class="rowi"><span>Assistente fala as respostas</span><span class="seg"><button data-aivoice="1" class="' + (aiVoice ? 'on' : '') + '">' + (aiVoice ? 'Ligado' : 'Desligado') + '</button></span></div>' +
+        '<div class="rowi"><span>Voz na navegação</span><span class="seg"><button data-navvoice="1" class="' + (window._navVoice ? 'on' : '') + '">' + (window._navVoice ? 'Ligada' : 'Desligada') + '</button></span></div>' +
         '<div class="rowi"><span>Copiloto de segurança</span><span class="seg"><button data-cop="toggle" class="' + (CP && CP.isOn() ? 'on' : '') + '">' + (CP && CP.isOn() ? 'Ligado' : 'Desligado') + '</button></span></div>' +
         '<div class="rowi"><span>Voz nos avisos</span><span class="seg">' + [['serio', 'Só os sérios'], ['todos', 'Todos'], ['nunca', 'Nunca']].map(function (v) { return '<button data-voice="' + v[0] + '" class="' + (CP && CP.voice() === v[0] ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</span></div>' +
         '<div class="rowi"><span>Sons</span><span class="seg"><button data-snd="toggle" class="' + (window.MVSound && MVSound.isOn() ? 'on' : '') + '">' + (window.MVSound && MVSound.isOn() ? 'Ligado' : 'Desligado') + '</button>' +
@@ -215,10 +239,12 @@
     var sp = $('app').classList.toggle('split'); this.lastElementChild.textContent = sp ? 'Tela cheia' : 'Mapa';
     setTimeout(function () { if (has3d) Car3D.resize(); if (window.mvMap) window.mvMap.invalidateSize(); markDot(); }, 60);
   });
+  $('sbody').addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'finderIn') runFind(); });
   $('sbody').addEventListener('click', function (e) {
     if (e.target.closest('[data-demo]')) { var on = window.MVDemo && window.MVDemo.toggle(); toast(on ? 'Modo demonstração ligado' : 'Modo demonstração desligado'); if (on) closeSheet(); return; }
     var po = e.target.closest('[data-port]'), fo = e.target.closest('[data-force]');
     if (e.target.closest('[data-aivoice]')) { aiVoice = !aiVoice; try { localStorage.setItem('mvAiVoice', aiVoice ? '1' : '0'); } catch (e6) {} renderSheet(); return; }
+    if (e.target.closest('[data-navvoice]')) { window._navVoice = !window._navVoice; try { localStorage.setItem('mvNavVoice', window._navVoice ? '1' : '0'); } catch (e7) {} renderSheet(); return; }
     var cp = e.target.closest('[data-cop]'), vo = e.target.closest('[data-voice]');
     if (cp && window.MVCopilot) { MVCopilot.set(!MVCopilot.isOn()); renderSheet(); return; }
     if (vo && window.MVCopilot) { MVCopilot.setVoice(vo.getAttribute('data-voice')); renderSheet(); return; }
@@ -231,9 +257,18 @@
     if (pc) { pathColor = pc.getAttribute('data-path'); try { localStorage.setItem('mvPath', pathColor); } catch (e2) {} if (has3d) Car3D.setPathColor(pathColor); renderSheet(); return; }
     var s = e.target.closest('[data-sys]'), g = e.target.closest('[data-go]');
     if (s && !call(s.getAttribute('data-sys'))) toast('Disponível no carro');
+    if (e.target.closest('[data-find]')) { runFind(); return; }
+    var rr = e.target.closest('[data-res]'); if (rr) { goTo(finderRes[+rr.getAttribute('data-res')]); return; }
     if (g) {
-      var ok = g.getAttribute('data-go') === 'home' ? call('navigateTo', -26.9989, -48.6352, 'Casa') : call('openApp', 'com.google.android.apps.maps');
-      if (!ok) toast('Navegação disponível no carro'); else closeSheet();
+      var what = g.getAttribute('data-go');
+      if (what === 'stop') { MVNav.stop(true); renderSheet(); }
+      else if (what === 'maps') { if (!call('openApp', 'com.google.android.apps.maps')) toast('Disponível no carro'); else closeSheet(); }
+      else if (what === 'home') {   // o endereço é localizado na hora, pelo mapa: nada de coordenada chutada
+        finderMsg = 'Localizando sua casa…'; renderSheet();
+        geocode('Rua 3500, 97, Balneário Camboriú', function (res) {
+          if (res && res.length) { finderMsg = ''; goTo({ lat: res[0].lat, lon: res[0].lon, label: 'Casa' }); }
+          else { finderMsg = res == null ? 'Sem conexão para localizar o endereço.' : 'Não achei o endereço de casa no mapa.'; if (tab === 'nav') renderSheet(); } });
+      }
     }
   });
 
@@ -375,7 +410,7 @@
     }
     $('street').textContent = (inf && inf.name) || '';
     if (window.mapSetSpeed && state === 'drive') window.mapSetSpeed(sp);
-    if ($('sheet').classList.contains('on')) renderSheet();
+    if ($('sheet').classList.contains('on') && tab !== 'nav' && tab !== 'system') renderSheet();
   }
   // música tocando (o app nativo avisa) e avisos do carro
   window.updateMedia = function (m) {

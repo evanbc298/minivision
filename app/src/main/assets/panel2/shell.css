@@ -262,3 +262,28 @@ html.framed #app{position:absolute;inset:auto;left:50%;top:0;width:1280px;height
 #car3d{touch-action:none}
 
 .tag-lock.unk{display:none}
+
+/* ---------- navegação: cartão da próxima manobra, sobre o mapa ---------- */
+.navcard{position:absolute;left:1.2em;top:3.4em;width:25em;z-index:600;display:none;background:rgba(22,24,28,.96);border:1px solid var(--line);border-radius:.9em;padding:.9em 1em}
+.navcard.on{display:block}
+body.navigating .search{display:none}
+.nav-main{display:flex;align-items:center;gap:.9em}
+.nav-arrow{width:2.6em;height:2.6em;flex:none;border-radius:.7em;background:rgba(62,106,225,.22);color:#9db8ff;display:grid;place-items:center;font-size:1.5em;line-height:1}
+.nav-txt{min-width:0}
+.nav-dist{font-size:1.7em;font-weight:400;line-height:1.1;font-variant-numeric:tabular-nums}
+.nav-road{font-size:.9em;color:var(--tx2);margin-top:.15em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav-foot{display:flex;align-items:center;justify-content:space-between;gap:.6em;margin-top:.8em;padding-top:.7em;border-top:1px solid var(--line);font-size:.85em;color:var(--tx2)}
+.nav-btns{display:flex;gap:.5em}
+.nav-gbtn,.nav-sbtn{padding:.5em .8em;border-radius:.6em;background:rgba(255,255,255,.07);color:var(--tx)}
+.nav-sbtn{color:#ff8d8f}
+/* busca de destino */
+.finder{display:flex;gap:.6em;margin-bottom:1em}
+.finder input{flex:1;min-width:0;height:3em;border-radius:.7em;border:1px solid var(--line);background:#101216;color:var(--tx);padding:0 1em;font:inherit;outline:none}
+.finder input:focus{border-color:var(--blue)}
+.finder button{padding:0 1.2em;border-radius:.7em;background:var(--blue);color:#fff}
+button.rowi{width:100%;text-align:left;gap:1em}
+button.rowi span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+button.rowi span:last-child{flex:none;font-size:.85em}
+
+.nav-gbtn,.nav-sbtn{white-space:nowrap}
+.nav-foot>span:first-child{min-width:0}

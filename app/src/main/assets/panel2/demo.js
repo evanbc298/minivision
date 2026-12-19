@@ -26,6 +26,7 @@
     if (mode === 'D') { t += slowDemo ? 0.008 : 0.028; d.speed = slowDemo ? 18 + Math.round(4 * Math.sin(t * 20)) : fastDemo ? 84 + Math.round(4 * Math.sin(t * 6)) : 48 + Math.round(14 * Math.sin(t * 6)); } else d.speed = 0;
     if (mode === 'C') { d.chargePower = 6.6; d.chargeRestMin = 100; } else { d.chargePower = null; d.chargeRestMin = null; }
     if (window._applyCar) window._applyCar(d);
+    if (window.MVNav && MVNav.isActive && MVNav.isActive()) return;   // com rota simulada, quem move o carro é a navegação
     var p = pos(t); if (window.updateGps) window.updateGps(p.lat, p.lon, p.h);
   }
   // dentro do app (com o carro): só um passeio automático, ligado e desligado em Sistema
@@ -33,8 +34,8 @@
   function inTour() { var T = [function () { mode = 'P'; d.turnLight = 0; }, function () { mode = 'D'; }, function () { d.turnLight = 2; }, function () { d.turnLight = 0; mode = 'C'; }];
     T[inStep++ % T.length](); push(); }
   window.MVDemo = { auto: !hasCar, toggle: function () {
-    if (inApp) { clearInterval(inApp[0]); clearInterval(inApp[1]); inApp = null; window._demoOn = false; return false; }
-    window._demoOn = true; inTour(); inApp = [setInterval(inTour, 6000), setInterval(push, 900)]; return true;
+    if (inApp) { clearInterval(inApp[0]); clearInterval(inApp[1]); inApp = null; window._demoOn = false; window._demoWays = null; if (window.MVStreets) MVStreets.reset(); return false; }
+    window._demoOn = true; window._demoWays = demoWays(); if (window.MVStreets) MVStreets.reset(); inTour(); inApp = [setInterval(inTour, 6000), setInterval(push, 900)]; return true;
   }, start: function () {
     document.documentElement.classList.add('framed');
     function fit() { var k = Math.min(window.innerWidth / 1280, window.innerHeight / 660, 1.6);

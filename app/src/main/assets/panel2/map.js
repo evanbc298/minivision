@@ -39,8 +39,8 @@ window.navDrawRoute = function (coords) {
   if (!mvMap || !coords || !coords.length) return;
   window.navClearRoute();
   // sombra/base mais grossa + linha azul por cima (estilo Tesla)
-  navCasing = L.polyline(coords, { color: '#0b3b8f', weight: 12, opacity: 0.55, lineJoin: 'round', lineCap: 'round' }).addTo(mvMap);
-  navLine = L.polyline(coords, { color: '#3E8BFF', weight: 6, opacity: 0.95, lineJoin: 'round', lineCap: 'round' }).addTo(mvMap);
+  navCasing = L.polyline(coords, { color: '#0b3b8f', weight: 9, opacity: 0.5, lineJoin: 'round', lineCap: 'round' }).addTo(mvMap);
+  navLine = L.polyline(coords, { color: '#3e6ae1', weight: 5, opacity: 0.95, lineJoin: 'round', lineCap: 'round' }).addTo(mvMap);
   var end = coords[coords.length - 1];
   navDestMark = L.circleMarker(end, { radius: 7, color: '#fff', weight: 2, fillColor: '#EF4444', fillOpacity: 1 }).addTo(mvMap);
   try { mvMap.fitBounds(navLine.getBounds(), { padding: [60, 60], maxZoom: 16 }); } catch (e) {}
