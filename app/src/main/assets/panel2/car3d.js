@@ -477,6 +477,30 @@ window.Car3D = (function(){
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
     return g;
   }
+  // marcação das faixas: a quantidade vem do mapa (ou do tipo de via, quando o mapa não informa).
+  // Mão dupla: linha contínua no meio e tracejadas entre as faixas de cada sentido. Mão única: só tracejadas.
+  function laneLines(ways){
+    var pos = [], idx = [], v = 0, y = -0.03, hw = 0.07;
+    function quad(ax, az, bx, bz, nx, nz){ pos.push(ax + nx * hw, y, az + nz * hw, ax - nx * hw, y, az - nz * hw, bx + nx * hw, y, bz + nz * hw, bx - nx * hw, y, bz - nz * hw); idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3); v += 4; }
+    ways.forEach(function(w){
+      var n = w.lanes || 2; if (n < 2 || v > 60000) return;
+      var p = w.pts, W = w.w || 6, carry = 0;
+      for (var i = 0; i < p.length - 1; i++){
+        var ax = -p[i][0], az = p[i][1], bx = -p[i + 1][0], bz = p[i + 1][1], dx = bx - ax, dz = bz - az, len = Math.sqrt(dx * dx + dz * dz); if (len < 0.5) continue;
+        dx /= len; dz /= len; var nx = -dz, nz = dx;
+        for (var k = 1; k < n; k++){
+          var off = -W / 2 + k * (W / n), ox = nx * off, oz = nz * off, solid = !w.oneway && k * 2 === n;
+          if (solid){ quad(ax + ox, az + oz, bx + ox, bz + oz, nx, nz); continue; }
+          for (var d = carry; d < len; d += 7){ var e = Math.min(len, d + 3); if (d < 0) continue; quad(ax + ox + dx * d, az + oz + dz * d, ax + ox + dx * e, az + oz + dz * e, nx, nz); }
+        }
+        carry = ((carry - len) % 7 + 7) % 7 - 0;   // o tracejado continua de um trecho para o outro
+        if (carry > 3) carry -= 7;
+      }
+    });
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    return g;
+  }
   function setStreets(ways){
     if (!scene) return;
     if (!streetsSpin){ streetsSpin = new THREE.Group(); streetsMove = new THREE.Group(); streetsSpin.add(streetsMove); scene.add(streetsSpin); }
@@ -484,7 +508,7 @@ window.Car3D = (function(){
     hasStreets = !!(ways && ways.length);
     if (hasStreets){
       streetsMesh = new THREE.Mesh(ribbon(ways, 1, -0.05), new THREE.MeshBasicMaterial({ color: 0x2b2e33, side: THREE.DoubleSide }));
-      streetsLine = new THREE.Mesh(ribbon(ways.filter(function(w){ return (w.w || 6) >= 7; }), 0.03, -0.03), new THREE.MeshBasicMaterial({ color: 0x565b63, side: THREE.DoubleSide }));
+      streetsLine = new THREE.Mesh(laneLines(ways), new THREE.MeshBasicMaterial({ color: 0x6b717a, side: THREE.DoubleSide }));
       streetsMove.add(streetsMesh); streetsMove.add(streetsLine);
     } else { streetsMesh = streetsLine = null; }
     applyWet(); applyStreetVis();

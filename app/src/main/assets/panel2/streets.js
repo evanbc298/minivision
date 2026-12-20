@@ -3,10 +3,12 @@
 window.MVStreets = (function () {
   var WIDTH = { motorway: 14, trunk: 12, primary: 10, secondary: 9, tertiary: 8, residential: 6.5, unclassified: 6.5, living_street: 5.5, service: 4 };
   var junctions = [], aerial = true, W = [], ends = {};
+  var snap = null;
   var origin = null, fetchAt = null, busy = false, lastTry = 0, kmh = 0, prev = null;
   function meters(lat, lon) { return [(lon - origin.lon) * 111320 * Math.cos(origin.lat * Math.PI / 180), (lat - origin.lat) * 110540]; }
   function load(ways) {   // ways: [{type, pts:[[lat,lon],...]}]
-    var out = ways.map(function (w) { return { name: w.name || '', max: w.max || null, type: String(w.type || '').replace('_link', ''), w: WIDTH[String(w.type).replace('_link', '')] || 6, pts: w.pts.map(function (p) { return meters(p[0], p[1]); }) }; });
+    var out = ways.map(function (w) { var ty = String(w.type || '').replace('_link', ''), ow = !!w.oneway || ty === 'motorway', ln = w.lanes > 0 ? Math.min(6, w.lanes) : (ow ? (ty === 'motorway' || ty === 'trunk' ? 2 : 1) : 2);
+      return { name: w.name || '', max: w.max || null, type: ty, lanes: ln, oneway: ow, w: w.lanes > 0 ? Math.max(3.6, ln * 3.3) : (WIDTH[ty] || 6), pts: w.pts.map(function (p) { return meters(p[0], p[1]); }) }; });
     if (window.Car3D && Car3D.setStreets) Car3D.setStreets(out);
     W = out; ends = {};
     W.forEach(function (w, wi) { [0, w.pts.length - 1].forEach(function (ix) { var kk = ek(w.pts[ix]); (ends[kk] = ends[kk] || []).push({ wi: wi, ix: ix }); }); });
@@ -54,7 +56,7 @@ window.MVStreets = (function () {
       .then(function (r) { return r.json(); })
       .then(function (j) {
         var ways = (j.elements || []).filter(function (e) { return e.geometry && e.geometry.length > 1; })
-          .map(function (e) { return { type: e.tags && e.tags.highway, name: e.tags && e.tags.name, max: e.tags && parseInt(e.tags.maxspeed, 10) || null, round: !!(e.tags && (e.tags.junction === 'roundabout' || e.tags.junction === 'circular')), pts: e.geometry.map(function (g) { return [g.lat, g.lon]; }) }; });
+          .map(function (e) { return { type: e.tags && e.tags.highway, name: e.tags && e.tags.name, max: e.tags && parseInt(e.tags.maxspeed, 10) || null, lanes: e.tags && parseInt(e.tags.lanes, 10) || 0, oneway: !!(e.tags && (e.tags.oneway === 'yes' || e.tags.junction === 'roundabout')), round: !!(e.tags && (e.tags.junction === 'roundabout' || e.tags.junction === 'circular')), pts: e.geometry.map(function (g) { return [g.lat, g.lon]; }) }; });
         if (ways.length) { fetchAt = { lat: lat, lon: lon }; load(ways); setTimeout(function () { fetchBuildings(lat, lon); }, 1200); }
       }).catch(function () {}).then(function () { busy = false; });
   }
@@ -66,9 +68,10 @@ window.MVStreets = (function () {
     else prev = { lat: lat, lon: lon, t: now };
     if (!fetchAt || dist(fetchAt, { lat: lat, lon: lon }) > 200) fetchAround(lat, lon);
     var m = meters(lat, lon);
-    if (window.Car3D && Car3D.setPose) Car3D.setPose(m[0], m[1], headingDeg == null ? null : headingDeg * Math.PI / 180);
     if (headingDeg != null) lastH = headingDeg * Math.PI / 180;
     var street = lastH == null ? null : ahead(m, lastH);   // também atualiza a rua atual (nome, limite, tipo)
+    if (snap && street) street = street.map(function (q) { return [q[0] + snap.ox, q[1] + snap.oy]; });
+    if (window.Car3D && Car3D.setPose) Car3D.setPose(snap ? snap.e : m[0], snap ? snap.n : m[1], headingDeg == null ? null : headingDeg * Math.PI / 180);
     var rc = window.MVNav && MVNav.isActive && MVNav.isActive() && MVNav.coords ? MVNav.coords() : null, routed = rc ? alongRoute(rc, lat, lon) : null;
     if (window.Car3D && Car3D.setPathAhead) Car3D.setPathAhead(routed || street);
     // quanto mais perto de um cruzamento, mais a câmera sobe (0 = atrás do carro, 1 = de cima)
@@ -88,6 +91,11 @@ window.MVStreets = (function () {
       if (d < 14 && Math.abs(al) > 0.55 && (!best || d < best.d)) best = { d: d, wi: wi, i: i, q: [qx, qy], fwd: al > 0 };
     } });
     current = best ? W[best.wi] : null;
+    // encaixe na faixa: o GPS erra alguns metros, então o carro é posto no meio da sua mão (à direita, em via de mão dupla)
+    snap = null;
+    if (best) { var sw = W[best.wi], sa = sw.pts[best.i], sb = sw.pts[best.i + 1], sl = Math.sqrt(Math.pow(sb[0] - sa[0], 2) + Math.pow(sb[1] - sa[1], 2)) || 1,
+        tx = (sb[0] - sa[0]) / sl * (best.fwd ? 1 : -1), ty = (sb[1] - sa[1]) / sl * (best.fwd ? 1 : -1), off = sw.oneway ? 0 : (sw.w || 6) / 4;
+      snap = { e: best.q[0] + ty * off, n: best.q[1] - tx * off, ox: ty * off, oy: -tx * off }; }
     if (!best) return null;
     var pts = [best.q], left = 42, cur = best.q, w = W[best.wi], step = best.fwd ? 1 : -1, i = best.fwd ? best.i + 1 : best.i, dir = [hx, hy], guard = 0;
     while (left > 0 && guard++ < 80) {

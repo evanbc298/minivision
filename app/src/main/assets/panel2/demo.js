@@ -12,7 +12,7 @@
   // ruas de exemplo para a prévia (uma malha de quarteirões em volta do trajeto), usadas quando não há carro
   function demoWays() {
     var o = [-26.9895, -48.6310], w = [], dLat = 0.00105, dLon = 0.00118, i;
-    function line(fix, vert, type) { var p = [], k; for (k = -6; k <= 6; k++) p.push(vert ? [o[0] + k * dLat, o[1] + fix * dLon] : [o[0] + fix * dLat, o[1] + k * dLon]); return { type: type, pts: p, name: (vert ? 'Rua ' + (3100 + (fix + 6) * 100) : (type === 'secondary' ? 'Av. Brasil' : type === 'tertiary' ? 'Av. Atlântica' : 'Rua ' + (900 + (fix + 6) * 10))), max: type === 'residential' ? 40 : 60 }; }
+    function line(fix, vert, type) { var p = [], k; for (k = -6; k <= 6; k++) p.push(vert ? [o[0] + k * dLat, o[1] + fix * dLon] : [o[0] + fix * dLat, o[1] + k * dLon]); return { type: type, lanes: type === 'secondary' ? 4 : type === 'tertiary' ? 2 : 1, oneway: type === 'residential', pts: p, name: (vert ? 'Rua ' + (3100 + (fix + 6) * 100) : (type === 'secondary' ? 'Av. Brasil' : type === 'tertiary' ? 'Av. Atlântica' : 'Rua ' + (900 + (fix + 6) * 10))), max: type === 'residential' ? 40 : 60 }; }
     for (i = -5; i <= 5; i++) { w.push(line(i, false, i % 3 === 0 ? 'secondary' : 'residential')); w.push(line(i, true, i % 2 === 0 ? 'tertiary' : 'residential')); }
     return w;
   }
