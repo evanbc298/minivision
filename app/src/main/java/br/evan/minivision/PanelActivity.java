@@ -211,48 +211,78 @@ public class PanelActivity extends Activity {
         if (web != null) web.evaluateJavascript("window.onPerms && window.onPerms();", null);
     }
 
+    // GPS: pede a posição a TODOS os provedores que a central tiver (gps, rede, fused, passivo…), sem distância mínima,
+    // e de 5 em 5 segundos confere a última posição conhecida, para a tela nunca ficar sem saber onde o carro está.
+    private volatile long gpsFixAt = 0;
+    private volatile String gpsFrom = "", gpsNote = "ainda não iniciado";
+    private LocationListener gpsListenerP;
+
+    private void pushFix(Location loc, String from) {
+        if (loc == null) return;
+        final double lat = loc.getLatitude(), lon = loc.getLongitude();
+        if (lat == 0 && lon == 0) return;
+        final float bearing = loc.hasBearing() ? loc.getBearing() : -1f;
+        boolean same = lastLat != null && Math.abs(lastLat - lat) < 1e-7 && Math.abs(lastLon - lon) < 1e-7;
+        lastLat = lat; lastLon = lon; gpsFixAt = System.currentTimeMillis(); gpsFrom = from;
+        if (!same) prefs.edit().putInt("lastLat", (int) Math.round(lat * 1e6)).putInt("lastLon", (int) Math.round(lon * 1e6)).apply();
+        if (pageReady && web != null) web.evaluateJavascript("window.updateGps && window.updateGps(" + lat + "," + lon + "," + (bearing < 0 ? "null" : String.valueOf(bearing)) + ");", null);
+    }
+
+    @SuppressWarnings("MissingPermission")
     private void startGps() {
         try {
             if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
-                    != PackageManager.PERMISSION_GRANTED) return;
-            LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
-            if (lm == null) return;
+                    != PackageManager.PERMISSION_GRANTED) { gpsNote = "sem permissão de localização"; return; }
+            final LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+            if (lm == null) { gpsNote = "a central não tem serviço de localização"; return; }
             gpsStarted = true;
-            LocationListener listener = new LocationListener() {
-                @Override
-                public void onLocationChanged(Location loc) {
-                    final double lat = loc.getLatitude(), lon = loc.getLongitude();
-                    final float bearing = loc.hasBearing() ? loc.getBearing() : 0f;
-                    lastLat = lat;
-                    lastLon = lon;
-                    prefs.edit().putInt("lastLat", (int) Math.round(lat * 1e6))
-                            .putInt("lastLon", (int) Math.round(lon * 1e6)).apply();
-                    if (pageReady) {
-                        web.evaluateJavascript("window.updateGps && window.updateGps("
-                                + lat + "," + lon + "," + bearing + ");", null);
-                    }
-                }
-
-                @Override
-                public void onStatusChanged(String p, int s, Bundle e) { }
-
-                @Override
-                public void onProviderEnabled(String p) { }
-
-                @Override
-                public void onProviderDisabled(String p) { }
+            gpsListenerP = new LocationListener() {
+                @Override public void onLocationChanged(Location loc) { pushFix(loc, loc.getProvider()); }
+                @Override public void onStatusChanged(String p, int s, Bundle e) { }
+                @Override public void onProviderEnabled(String p) { try { lm.requestLocationUpdates(p, 1000, 0f, this, Looper.getMainLooper()); } catch (Throwable ignore) { } }
+                @Override public void onProviderDisabled(String p) { }
             };
-            if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 3f, listener, Looper.getMainLooper());
+            StringBuilder sb = new StringBuilder();
+            List<String> provs = new ArrayList<>();
+            try { provs.addAll(lm.getAllProviders()); } catch (Throwable ignore) { }
+            for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER}) if (!provs.contains(p)) provs.add(p);
+            for (String p : provs) {
+                boolean on = false; String err = "";
+                try { on = lm.isProviderEnabled(p); } catch (Throwable ignore) { }
+                try { lm.requestLocationUpdates(p, 1000, 0f, gpsListenerP, Looper.getMainLooper()); }   // pede mesmo se estiver desligado: passa a valer quando ligarem
+                catch (Throwable t) { err = " (recusado)"; }
+                sb.append(sb.length() > 0 ? ", " : "").append(p).append(on ? "" : " desligado").append(err);
             }
-            if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 2000, 5f, listener, Looper.getMainLooper());
-            }
-            try {   // aproveita a posição que qualquer outro app da central já estiver recebendo
-                lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 2000, 5f, listener, Looper.getMainLooper());
-            } catch (Throwable ignore) { }
-        } catch (Throwable ignored) {
+            gpsNote = "provedores: " + sb;
+            // rede de segurança: última posição conhecida, de qualquer provedor
+            final Runnable poll = new Runnable() {
+                @Override public void run() {
+                    try {
+                        if (System.currentTimeMillis() - gpsFixAt > 6000) {
+                            Location best = null;
+                            for (String p : lm.getAllProviders()) {
+                                try { Location l = lm.getLastKnownLocation(p); if (l != null && (best == null || l.getTime() > best.getTime())) best = l; } catch (Throwable ignore) { }
+                            }
+                            if (best != null && System.currentTimeMillis() - best.getTime() < 3 * 60 * 1000) pushFix(best, best.getProvider() + " (última)");
+                            else if (best != null && lastLat == null) { pushFix(best, best.getProvider() + " (antiga)"); gpsFixAt = 0; }
+                        } else if (pageReady && lastLat != null && !gpsSentOnce) { gpsSentOnce = true; web.evaluateJavascript("window.updateGps && window.updateGps(" + lastLat + "," + lastLon + ",null);", null); }
+                    } catch (Throwable ignore) { }
+                    ui.postDelayed(this, 5000);
+                }
+            };
+            ui.postDelayed(poll, 2500);
+        } catch (Throwable t) {
+            gpsNote = "erro ao iniciar: " + t.getClass().getSimpleName();
         }
+    }
+    private boolean gpsSentOnce = false;
+
+    /** Estado do GPS em palavras, para a aba Sistema e o Relatório. */
+    private String gpsStatusText() {
+        boolean perm = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (!perm) return "sem permissão de localização";
+        long age = gpsFixAt == 0 ? -1 : (System.currentTimeMillis() - gpsFixAt) / 1000;
+        return (age < 0 ? "sem posição ainda" : age < 15 ? "recebendo (" + gpsFrom + ")" : "última posição há " + (age < 120 ? age + " s" : (age / 60) + " min") + " (" + gpsFrom + ")") + " · " + gpsNote;
     }
 
     private void startLoop() {
@@ -1593,6 +1623,9 @@ public class PanelActivity extends Activity {
         /** Situação de cada liberação, para a tela mostrar com clareza. */
         /** Última posição conhecida (do sistema ou a última que o app viu), para traçar rota antes de o GPS pegar sinal. "lat,lon,idadeEmMinutos" ou "". */
         @android.webkit.JavascriptInterface
+        public String gpsStatus() { try { return gpsStatusText(); } catch (Throwable t) { return "erro"; } }
+
+        @android.webkit.JavascriptInterface
         public String lastPos() {
             try {
                 Location best = null;
@@ -1627,6 +1660,7 @@ public class PanelActivity extends Activity {
             StringBuilder sb = new StringBuilder();
             try {
                 sb.append("Android ").append(android.os.Build.VERSION.RELEASE).append(" · ").append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL).append('\n');
+                sb.append("GPS: ").append(gpsStatusText()).append("\n");
                 sb.append("Liberações: GPS ").append(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ? "sim" : "NÃO")
                         .append(" · câmera ").append(checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED ? "sim" : "NÃO")
                         .append(" · microfone ").append(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ? "sim" : "NÃO")

@@ -437,6 +437,11 @@ button::-moz-focus-inner{border:0}
 .cleanbar i{display:block;height:100%;width:0;background:#d7dadd;transition:width .2s}
 .clean.hold .cleanbar i{width:100%;transition:width 3s linear}
 
+.gpstag{position:absolute;right:1.2em;bottom:5.8em;z-index:20;display:none;align-items:center;padding:.45em .9em .45em .7em;border-radius:2em;background:rgba(40,28,12,.92);border:1px solid rgba(240,160,48,.5);color:#f0c98a;font-size:.82em}
+.gpstag.on{display:flex}
+.gpstag i{width:1.1em;height:1.1em;margin-right:.5em}
+#app[data-state=drive].viafull .gpstag{right:auto;left:1.4em;bottom:8.6em}
+
 /* ---- ajustes para navegadores internos antigos (sem "gap" em caixas flexíveis) ---- */
 #dock>.dk-temp{margin-left:1.6em}
 .infos b{margin-right:.6em}

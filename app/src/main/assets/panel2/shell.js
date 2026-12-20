@@ -514,7 +514,7 @@
         (function () { var st = {}; try { st = JSON.parse((MV().permStatus && MV().permStatus()) || '{}'); } catch (e) {}
           if (st.gps === undefined) return '';
           function li(ok, name, extra) { return '<div class="rowi"><span>' + name + '</span><span style="color:' + (ok ? 'var(--green)' : 'var(--amber)') + '">' + (ok ? 'Liberado' : (extra || 'Falta liberar')) + '</span></div>'; }
-          return '<h3>Liberações</h3><div class="rows">' + li(st.carro, 'Dados do carro') + li(st.gps, 'GPS (a via e a rota dependem dele)') + li(st.camera, 'Câmera') + li(st.mic, 'Microfone') +
+          return '<h3>Liberações</h3><div class="rows">' + (MV().gpsStatus ? '<div class="rowi"><span>GPS agora</span><span style="max-width:62%;text-align:right;font-size:.86em;color:var(--tx2)">' + esc(MV().gpsStatus()) + '</span></div>' : '') + li(st.carro, 'Dados do carro') + li(st.gps, 'GPS (a via e a rota dependem dele)') + li(st.camera, 'Câmera') + li(st.mic, 'Microfone') +
             li(st.musica, 'Nome da música', 'A central bloqueia') + '</div>' +
             '<div class="rowi"><span>Pedir o que falta</span><span class="seg"><button data-sys="askPerms">Pedir agora</button><button data-sys="openAppPerms">Abrir permissões</button></span></div>'; })() +
         (MV().detectMs ? '<div class="rowi"><span>Detecção na via (experimental)</span><span class="seg"><button data-pref="detectOn" class="' + (MV().getBool('detectOn', false) ? 'on' : '') + '">' + (MV().getBool('detectOn', false) ? 'Ligada' : 'Desligada') + '</button><button>' + (MV().detectMs() ? MV().detectMs() + ' ms por ciclo' : 'só andando') + '</button></span></div>' : '') +
@@ -851,6 +851,8 @@
   window.alertBanner = function () {};   // o copiloto desta tela já cobre esses avisos
 
   var gpsHook = window.updateGps;
+  // no carro: enquanto não chega posição nenhuma, avisa em vez de fingir que está em Balneário
+  if (MV().gpsStatus) setInterval(function () { var none = !window._gps; $('gpsTag').classList.toggle('on', none); if (none) $('gpsTag').lastElementChild.textContent = 'Sem posição do GPS ainda · o mapa mostra Balneário Camboriú'; }, 4000);
   window.updateGps = function (lat, lon, h) { if (gpsHook) gpsHook(lat, lon, h); if (window.MVStreets) MVStreets.onGps(lat, lon, h);
     if (window._navWaiting && window.MVNav) { var wd = window._navWaiting; window._navWaiting = null; MVNav.start(wd); }
     if (noCar || forceDrive) applyCar(last); };
