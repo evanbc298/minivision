@@ -219,6 +219,8 @@ public final class CarReader {
         // Porta aberta (para o desenho 3D abrir a porta). Leitura experimental: nomes e áreas a confirmar no carro.
         put(m, "doorFL", doorOpen(1, "getLFDoorState", "getLeftFrontDoorState"));
         put(m, "doorFR", doorOpen(2, "getRFDoorState", "getRightFrontDoorState"));
+        put(m, "doorRL", doorOpen(3, "getLRDoorState", "getLeftRearDoorState"));
+        put(m, "doorRR", doorOpen(4, "getRRDoorState", "getRightRearDoorState"));
 
         // --- Luzes ---
         put(m, "odo", intOrNull("getTotalMileageValue"));

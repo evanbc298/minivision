@@ -101,6 +101,19 @@ public class PanelActivity extends Activity {
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
+        // a conversa em tempo real usa o microfone pela própria tela: libera só o áudio, só para a página do app, e só se o Android já liberou o microfone
+        web.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override public void onPermissionRequest(final android.webkit.PermissionRequest req) {
+                ui.post(() -> {
+                    try {
+                        boolean mine = req.getOrigin() != null && "appassets.androidplatform.net".equals(req.getOrigin().getHost());
+                        boolean mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+                        for (String r : req.getResources()) if (mine && mic && android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) { req.grant(new String[]{r}); return; }
+                        req.deny();
+                    } catch (Throwable t) { try { req.deny(); } catch (Throwable ignore) { } }
+                });
+            }
+        });
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);   // os sons de aviso tocam sem precisar de toque
         web.setBackgroundColor(0xFF0B0D11);
         // Serve os assets por https interno, para o carro 3D (fetch) poder ler o .glb local.
@@ -408,8 +421,16 @@ public class PanelActivity extends Activity {
         // detecção: só com o carro em marcha de andar; nunca em P, carregando ou em ré
         Object spv = d.get("speed");
         detTurn = turn; detSpeed = spv instanceof Number ? ((Number) spv).doubleValue() : 0;
-        final boolean det = carOk && prefs.getBoolean("detectOn", false) && !rev && gear != 3;
         long now = System.currentTimeMillis();
+        // saída segura: nos 40 s depois de estacionar (vindo de uma marcha de andar), a câmera traseira continua olhando,
+        // para avisar de moto, bicicleta ou carro vindo rente antes de abrir a porta. Nunca em ré nem carregando.
+        Object chv = d.get("charging"), plv = d.get("plugged");
+        boolean charging = (chv instanceof Boolean && (Boolean) chv) || (plv instanceof Boolean && (Boolean) plv);
+        if (gear == 3 && lastGearSeen != 3 && lastGearSeen != -1 && !rev && !charging && prefs.getBoolean("doorWatch", true)) parkWatchUntil = now + 40000;
+        if (gear != 3 || rev || charging) parkWatchUntil = 0;
+        lastGearSeen = gear;
+        detPark = gear == 3;
+        final boolean det = carOk && !rev && ((prefs.getBoolean("detectOn", false) && gear != 3) || now < parkWatchUntil);
         char w = camWant;
         if (now >= camTestUntil) {
             char want = (!prefs.getBoolean("sideCam", true) || rev || gear == 3) ? 0 : turn == 2 ? 'L' : turn == 3 ? 'R' : 0;
@@ -446,6 +467,9 @@ public class PanelActivity extends Activity {
     };
     private final android.graphics.Paint rearPaint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
 
+    private volatile long parkWatchUntil = 0;
+    private volatile int lastGearSeen = -1;
+    private volatile boolean detPark = false;
     private volatile boolean detectActive = false;
     private volatile int detTurn = 0;          // 2 = seta esquerda, 3 = seta direita
     private volatile double detSpeed = 0;
@@ -518,7 +542,8 @@ public class PanelActivity extends Activity {
                     //  · andando normal: a dianteira em todo ciclo e as outras três em revezamento
                     int[] tiles;
                     int sig = detTurn; turn++;
-                    if (sig == 2) tiles = new int[]{1, turn % 2 == 0 ? 3 : 0};
+                    if (detPark) tiles = new int[]{0, turn % 2 == 0 ? 1 : 2};                 // estacionado: traseira em todo ciclo e as laterais em revezamento
+                    else if (sig == 2) tiles = new int[]{1, turn % 2 == 0 ? 3 : 0};
                     else if (sig == 3) tiles = new int[]{2, turn % 2 == 0 ? 3 : 0};
                     else if (detSpeed < 20) tiles = new int[]{turn % 2 == 0 ? 1 : 2, turn % 3 == 0 ? 0 : 3};
                     else tiles = new int[]{3, new int[]{1, 2, 0}[turn % 3]};
@@ -1301,6 +1326,52 @@ public class PanelActivity extends Activity {
         }
     }
 
+    // ---------- Conversa em tempo real (OpenAI Realtime, por WebRTC) ----------
+    // O app pede aqui uma chave de uso único, que vale por pouco tempo; é ela que vai para a tela. A chave de verdade não sai daqui.
+    private String realtimeSecret(String key, String context, String name) throws Exception {
+        JSONArray tools = new JSONArray();
+        JSONArray src = new JSONArray(ASSISTANT_TOOLS);
+        for (int i = 0; i < src.length(); i++) {
+            JSONObject s = src.getJSONObject(i);
+            tools.put(new JSONObject().put("type", "function").put("name", s.getString("name")).put("description", s.getString("description")).put("parameters", s.getJSONObject("input_schema")));
+        }
+        tools.put(new JSONObject().put("type", "function").put("name", "estado_do_carro").put("description", "Lê o estado atual do carro (bateria, autonomia, velocidade, portas, pneus, clima, onde está, rota). Use antes de responder qualquer pergunta sobre o carro.").put("parameters", new JSONObject().put("type", "object").put("properties", new JSONObject())));
+        tools.put(new JSONObject().put("type", "function").put("name", "encerrar_conversa").put("description", "Encerra a conversa quando o motorista se despedir ou disser que era só isso.").put("parameters", new JSONObject().put("type", "object").put("properties", new JSONObject())));
+        String who = (name == null || name.trim().isEmpty()) ? "a assistente de bordo" : name.trim() + ", a assistente de bordo";
+        String instr = "Você é " + who + " do MINI VISION, no BYD Dolphin Mini do Evan. Fale sempre em português do Brasil, com voz feminina, calorosa e natural, em ritmo de conversa. "
+                + "Ele costuma estar dirigindo: responda em uma ou duas frases curtas, direto ao ponto, sem listas. "
+                + "Para qualquer pergunta sobre o carro, chame antes a ferramenta estado_do_carro; o resumo abaixo é só o ponto de partida. "
+                + "Você pode controlar a música, abrir aplicativos e traçar rotas pelas ferramentas; ao usar uma, diga em uma frase o que fez. "
+                + "Você não controla o carro (ar, travas, vidros, direção) e nunca diga que fez algo nele. "
+                + "Você não tem dados de trânsito ao vivo: se perguntarem, diga isso e ofereça abrir o Maps ou o Waze. "
+                + "Se não souber, diga que não sabe em vez de supor. Quando ele se despedir, despeça-se em uma frase e chame encerrar_conversa. "
+                + "Estado do carro ao começar (JSON): " + (context == null ? "{}" : context);
+        String[] models = {"gpt-realtime-2.1-mini", "gpt-realtime-2.1"};
+        String lastErr = "falhou";
+        for (String model : models) {
+            HttpURLConnection c = null;
+            try {
+                JSONObject session = new JSONObject().put("type", "realtime").put("model", model)
+                        .put("audio", new JSONObject().put("output", new JSONObject().put("voice", prefs.getString("openaiVoice", "marin"))))
+                        .put("instructions", instr).put("tools", tools);
+                c = (HttpURLConnection) new URL("https://api.openai.com/v1/realtime/client_secrets").openConnection();
+                c.setRequestMethod("POST"); c.setConnectTimeout(8000); c.setReadTimeout(15000); c.setDoOutput(true);
+                c.setRequestProperty("Authorization", "Bearer " + key);
+                c.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream o = c.getOutputStream()) { o.write(new JSONObject().put("session", session).toString().getBytes("UTF-8")); }
+                int code = c.getResponseCode();
+                ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] b = new byte[4096]; int n;
+                try (InputStream is = code == 200 ? c.getInputStream() : c.getErrorStream()) { if (is != null) while ((n = is.read(b)) > 0 && bo.size() < 60000) bo.write(b, 0, n); }
+                JSONObject j = new JSONObject(bo.size() == 0 ? "{}" : bo.toString("UTF-8"));
+                if (code == 200) { String v = j.optString("value", ""); if (!v.isEmpty()) return v; lastErr = "resposta sem chave"; continue; }
+                JSONObject e = j.optJSONObject("error");
+                lastErr = code == 401 ? "chave da OpenAI recusada" : code == 429 ? "sem crédito ou limite atingido na OpenAI" : (e != null ? e.optString("message", "erro " + code) : "erro " + code);
+                if (code == 401 || code == 429) break;   // trocar de modelo não resolve
+            } finally { if (c != null) c.disconnect(); }
+        }
+        throw new RuntimeException(lastErr.length() > 140 ? lastErr.substring(0, 140) : lastErr);
+    }
+
     private String keyProbe(String url, String key, boolean claude) {
         if (key.isEmpty()) return "sem chave neste aparelho";
         HttpURLConnection c = null;
@@ -1766,6 +1837,20 @@ public class PanelActivity extends Activity {
         public void mediaPause() { ui.post(() -> mediaControl("pause")); }
 
         @android.webkit.JavascriptInterface
+        public boolean realtimeToken(final String context, final String name) {
+            final String key = prefs.getString("openaiKey", "");
+            if (key.isEmpty()) return false;
+            new Thread(() -> {
+                String out;
+                try { out = new JSONObject().put("value", realtimeSecret(key, context, name)).toString(); }
+                catch (Throwable t) { try { out = new JSONObject().put("error", t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage()).toString(); } catch (Throwable t2) { out = "{}"; } }
+                final String js = "window.onRealtimeToken && window.onRealtimeToken(" + out + ");";
+                ui.post(() -> web.evaluateJavascript(js, null));
+            }, "tempo-real").start();
+            return true;
+        }
+
+        @android.webkit.JavascriptInterface
         public String keyInfo() {   // só o final de cada chave, para conferir celular e carro sem expor a chave
             try {
                 String ck = prefs.getString("claudeKey", ""), ok = prefs.getString("openaiKey", "");
@@ -1982,7 +2067,7 @@ public class PanelActivity extends Activity {
 
         @android.webkit.JavascriptInterface
         public boolean setBool(String key, boolean v) {
-            if (!"sideCam".equals(key) && !"sideCamSwap".equals(key) && !"autoStart".equals(key) && !"detectOn".equals(key) && !"backMusic".equals(key) && !"rearWithSide".equals(key) && !"rearMirror".equals(key)) return false;   // só estes ajustes
+            if (!"sideCam".equals(key) && !"sideCamSwap".equals(key) && !"autoStart".equals(key) && !"detectOn".equals(key) && !"backMusic".equals(key) && !"rearWithSide".equals(key) && !"rearMirror".equals(key) && !"doorWatch".equals(key)) return false;   // só estes ajustes
             if ("autoStart".equals(key)) { if (v) KeepService.start(PanelActivity.this); else stopService(new Intent(PanelActivity.this, KeepService.class)); }
             prefs.edit().putBoolean(key, v).apply();
             return true;

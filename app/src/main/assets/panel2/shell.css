@@ -453,6 +453,9 @@ button::-moz-focus-inner{border:0}
 .ai.nocap .ai-top{font-size:1em;padding:.7em 0}
 .ai.nocap .ai-wave i{width:.3em;margin:0 .14em}
 
+/* conversa em tempo real: sem campo de digitar, só o efeito */
+.ai.rt .ai-form,.ai.rt .ai-key,.ai.rt .ai-link{display:none!important}
+
 /* ---- ajustes para navegadores internos antigos (sem "gap" em caixas flexíveis) ---- */
 #dock>.dk-temp{margin-left:1.6em}
 .infos b{margin-right:.6em}

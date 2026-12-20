@@ -189,7 +189,7 @@ public final class AutomationEngine {
         boolean driving = speed > 5;
 
         // porta de trás aberta durante a viagem
-        if (driving && (door0(d, "lockRL") || door0(d, "lockRR"))) rearOpenedThisDrive = true;
+        if (!driving && (doorIsOpen(d, "doorRL") || doorIsOpen(d, "doorRR"))) rearOpenedThisDrive = true;   // porta de trás aberta antes de sair: alguém ou algo foi no banco de trás
 
         // acumula tempo dirigindo (para a fadiga)
         if (driving) {
@@ -225,9 +225,9 @@ public final class AutomationEngine {
         else if (parkedNow) wasDriving = false;
     }
 
-    private static boolean door0(Map<String, Object> d, String k) {
+    private static boolean doorIsOpen(Map<String, Object> d, String k) {
         Object v = d.get(k);
-        return v instanceof Number && ((Number) v).intValue() == 0;
+        return v instanceof Number && ((Number) v).intValue() == 1;
     }
 
     private void evaluateHome(Map<String, Object> d, List<Alert> out) {
@@ -281,10 +281,11 @@ public final class AutomationEngine {
 
     private static int openDoors(Map<String, Object> d) {
         int n = 0;
-        String[] keys = {"lockFL", "lockFR", "lockRL", "lockRR"};
+        // porta aberta de verdade (sensor da porta, 1 = aberta). Antes isto olhava a trava, com o valor errado, e nunca disparava.
+        String[] keys = {"doorFL", "doorFR", "doorRL", "doorRR"};
         for (String k : keys) {
             Object v = d.get(k);
-            if (v instanceof Number && ((Number) v).intValue() == 0) n++;
+            if (v instanceof Number && ((Number) v).intValue() == 1) n++;
         }
         return n;
     }

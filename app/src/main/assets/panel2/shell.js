@@ -224,8 +224,71 @@
   var keyTest = null, keyTesting = false;
   window.onKeyTest = function (r) { keyTest = r || {}; keyTesting = false; if ($('sheet').classList.contains('on')) renderSheet(); };
   window.onAssistantKey = function () { paintKey(); if ($('sheet').classList.contains('on')) renderSheet(); if (MV().hasAssistantKey && MV().hasAssistantKey()) toast('Claude conectado'); };
-  $('dkVoice').addEventListener('click', function () { AI.listen(); });
-  $('aiX').addEventListener('click', function () { AI.close(); });
+  // ---------- Conversa em tempo real: o microfone e a voz vão direto para o serviço de voz, que ouve e fala ao mesmo tempo ----------
+  // Só com a chave da OpenAI no aparelho. Se não conectar em 12 s ou der erro, cai sozinho no modo antigo (pergunta, espera, resposta).
+  var rtPref = true; try { rtPref = localStorage.getItem('mvRt') !== '0'; } catch (e) {}
+  var rtFailAt = 0;
+  function rtCan() { return rtPref && !!MV().realtimeToken && !!MV().hasVoiceKey && MV().hasVoiceKey() && !!window.RTCPeerConnection && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && Date.now() - rtFailAt > 5 * 60000; }
+  var RT = (function () {
+    var pc = null, dc = null, mic = null, audio = null, idleT = null, maxT = null, failT = null, on = false, starting = false;
+    function ui(s, label) { $('ai').setAttribute('data-s', s); $('aiState').textContent = label; }
+    function bump() { clearTimeout(idleT); idleT = setTimeout(function () { stop(); }, 30000); }   // 30 s sem ninguém falar: encerra (a conversa aberta custa)
+    function stop() {
+      on = false; starting = false; clearTimeout(idleT); clearTimeout(maxT); clearTimeout(failT);
+      try { if (dc) dc.close(); } catch (e) {} try { if (mic) mic.getTracks().forEach(function (k) { k.stop(); }); } catch (e) {} try { if (pc) pc.close(); } catch (e) {}
+      pc = dc = mic = null; if (audio) { try { audio.srcObject = null; } catch (e) {} }
+      fanTalkOff(); $('ai').classList.remove('on'); $('ai').classList.remove('rt'); $('dkVoice').classList.remove('on');
+    }
+    function fail(msg) { stop(); rtFailAt = Date.now(); toast('Conversa em tempo real indisponível: ' + msg); setTimeout(function () { AI.listen(); }, 300); }
+    function send(o) { try { if (dc && dc.readyState === 'open') dc.send(JSON.stringify(o)); } catch (e) {} }
+    function onMsg(e) {
+      var m; try { m = JSON.parse(e.data); } catch (x) { return; } var ty = m.type || '';
+      if (ty === 'input_audio_buffer.speech_started') { ui('listen', 'Ouvindo'); bump(); }
+      else if (ty === 'input_audio_buffer.speech_stopped') { ui('think', 'Pensando'); bump(); }
+      else if (ty === 'output_audio_buffer.started') { ui('speak', 'Respondendo'); bump(); }
+      else if (ty === 'output_audio_buffer.stopped' || ty === 'output_audio_buffer.cleared') { ui('listen', 'Ouvindo'); bump(); }
+      else if (ty === 'response.done') {
+        var out = (m.response && m.response.output) || [], called = false, bye = false;
+        out.forEach(function (it) { if (!it || it.type !== 'function_call') return; var args = {}; try { args = JSON.parse(it.arguments || '{}'); } catch (x) {}
+          var res = 'feito';
+          if (it.name === 'estado_do_carro') res = carContext();
+          else if (it.name === 'encerrar_conversa') { bye = true; res = 'conversa encerrada'; }
+          else { try { runTool({ name: it.name, input: args }); } catch (x) { res = 'não foi possível'; } }
+          send({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: it.call_id, output: res } }); if (it.name !== 'encerrar_conversa') called = true; });
+        if (bye) setTimeout(stop, 2600); else if (called) send({ type: 'response.create' });
+        bump();
+      }
+      else if (ty === 'error') { var em = (m.error && m.error.message) || 'erro'; if (!/cancel/i.test(em)) toast('Assistente: ' + em.slice(0, 90)); }
+    }
+    function connect(key) {
+      navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (s) {
+        if (!starting) { s.getTracks().forEach(function (k) { k.stop(); }); throw new Error('cancelado'); }
+        mic = s; pc = new RTCPeerConnection();
+        if (!audio) { audio = document.createElement('audio'); audio.autoplay = true; audio.setAttribute('playsinline', ''); document.body.appendChild(audio); }
+        pc.ontrack = function (ev) { audio.srcObject = ev.streams[0]; var p = audio.play(); if (p && p.catch) p.catch(function () {}); };
+        pc.addTrack(s.getTracks()[0], s);
+        dc = pc.createDataChannel('oai-events'); dc.onmessage = onMsg;
+        dc.onopen = function () { clearTimeout(failT); starting = false; on = true; ui('listen', 'Ouvindo'); snd('listen'); bump(); maxT = setTimeout(stop, 6 * 60000); };
+        pc.oniceconnectionstatechange = function () { if (pc && (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') && on) { stop(); toast('A conversa caiu'); } };
+        return pc.createOffer();
+      }).then(function (o) { return pc.setLocalDescription(o); }).then(function () {
+        return fetch('https://api.openai.com/v1/realtime/calls', { method: 'POST', body: pc.localDescription.sdp, headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/sdp' } });
+      }).then(function (r) { if (!r.ok) throw new Error('o serviço respondeu ' + r.status); return r.text(); })
+        .then(function (sdp) { return pc.setRemoteDescription({ type: 'answer', sdp: sdp }); })
+        .catch(function (e) { if (e && e.message === 'cancelado') return; fail(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'microfone não liberado para o app' : e && e.name === 'NotFoundError' ? 'a central não tem microfone disponível' : (e && e.message) || 'falhou'); });
+    }
+    function start() {
+      if (on || starting) { stop(); return; }
+      starting = true; try { paintKey(); } catch (e) {} $('ai').classList.add('nocap'); $('ai').classList.add('rt'); $('ai').classList.add('on'); $('dkVoice').classList.add('on');
+      $('aiQ').textContent = ''; $('aiA').textContent = ''; ui('think', 'Conectando'); fanTalkOn(); call('stopSpeak');
+      failT = setTimeout(function () { fail('demorou para conectar'); }, 12000);
+      window.onRealtimeToken = function (r) { if (!starting) return; if (!r || !r.value) { fail((r && r.error) || 'sem resposta'); return; } connect(r.value); };
+      if (!MV().realtimeToken(carContext(), aiName || '')) fail('falta a chave da OpenAI');
+    }
+    return { start: start, stop: stop, active: function () { return on || starting; } };
+  })();
+  $('dkVoice').addEventListener('click', function () { if (RT.active()) { RT.stop(); return; } if (rtCan()) RT.start(); else AI.listen(); });
+  $('aiX').addEventListener('click', function () { if (RT.active()) RT.stop(); AI.close(); });
   // sem chave do Claude: o próprio cartão oferece o atalho para colar, sem precisar achar no menu
   function paintKey() { $('ai').classList.toggle('nokey', !!MV().hasAssistantKey && !MV().hasAssistantKey()); $('ai').classList.toggle('novoice', !!MV().hasVoiceKey && !MV().hasVoiceKey()); $('aiRKeys').style.display = ($('ai').classList.contains('nokey') || $('ai').classList.contains('novoice')) && MV().receiveKeys ? 'block' : 'none'; }
   $('aiRKeys').addEventListener('click', function () { AI.hold(); if (!call('receiveKeys')) toast('Disponível no aplicativo instalado'); });
@@ -258,6 +321,7 @@
     ['mvAuRest', 'Tela de descanso na recarga', 'Depois de 5 minutos sem toque: só %, potência e tempo, em letra grande', true],
     ['mvAu80', 'Avisar quando a bateria chegar a 80%', 'Som e voz, uma vez por recarga', true],
     ['mvAuTrip', 'Resumo ao estacionar', 'Distância, tempo e consumo por 8 segundos', true],
+    ['mvAuDoor', 'Saída segura: avisar o que vem por trás ao estacionar', 'A câmera traseira olha por 40 segundos depois de pôr em P; depois desliga', true],
     ['mvAuBack', 'Voltar sozinho depois de abrir o Spotify', 'O MINI VISION retorna à frente após o tempo escolhido', true],
     ['mvAuPlug', 'Lembrar de plugar em casa com menos de 30%', 'Ao estacionar em casa sem conectar o cabo', true],
     ['mvAuTyre', 'Avisar pneu perdendo pressão aos poucos', 'Compara cada pneu com os outros ao longo da semana', true]];
@@ -546,8 +610,10 @@
         '<div class="rowi"><span>Chaves sem digitar</span><span class="seg"><button data-rkeys="1">Receber do celular</button><button data-skeys="1">Enviar para o carro</button></span></div>' +
         '<div class="rowi"><span>Nome do assistente</span><span class="seg"><input id="aiNameIn" class="mini" type="text" maxlength="16" placeholder="Ex.: Luna" value="' + esc(aiName) + '"><button data-ainame="1">Salvar</button></span></div>' +
         (function () { var vs = []; try { vs = JSON.parse((MV().listVoices && MV().listVoices()) || '[]'); } catch (e) {}
+          if (MV().hasVoiceKey && MV().hasVoiceKey()) return '';   // com a voz natural conectada, as vozes do aparelho só confundem
           return vs.length ? '<div class="rowi"><span>Voz</span><span class="seg">' + vs.slice(0, 8).map(function (v, i) { return '<button data-voz="' + esc(v.name) + '" class="' + (v.on ? 'on' : '') + '">Voz ' + (i + 1) + (v.online ? ' (online)' : '') + '</button>'; }).join('') + '</span></div>' : ''; })() +
         '<div class="rowi"><span>Modelo do assistente</span><span class="seg">' + [['claude-fable-5-2', 'Mais capaz'], ['claude-sonnet-5-5', 'Equilibrado'], ['claude-haiku-5-5', 'Mais rápido']].map(function (m) { return '<button data-model="' + m[0] + '" class="' + (aiModel === m[0] ? 'on' : '') + '">' + m[1] + '</button>'; }).join('') + '</span></div>' +
+        (MV().realtimeToken ? '<div class="rowi"><span>Conversa em tempo real</span><span class="seg"><button data-rt="1" class="' + (rtPref ? 'on' : '') + '">' + (rtPref ? 'Ligada' : 'Desligada') + '</button></span></div><p class="note">Ela ouve e fala ao mesmo tempo, e você pode interromper. Nesse modo quem conversa é o modelo de voz da OpenAI; o Claude continua respondendo no modo antigo e escrevendo as boas-vindas. A conversa encerra sozinha depois de 30 segundos de silêncio.</p>' : '') +
         '<div class="rowi"><span>Legenda do assistente</span><span class="seg"><button data-aicap="1" class="' + (aiCap ? 'on' : '') + '">' + (aiCap ? 'Ligada' : 'Desligada') + '</button></span></div>' +
         '<div class="rowi"><span>Assistente fala as respostas</span><span class="seg"><button data-aivoice="1" class="' + (aiVoice ? 'on' : '') + '">' + (aiVoice ? 'Ligado' : 'Desligado') + '</button></span></div>' +
         '<div class="rowi"><span>Voz na navegação</span><span class="seg"><button data-navvoice="1" class="' + (window._navVoice ? 'on' : '') + '">' + (window._navVoice ? 'Ligada' : 'Desligada') + '</button></span></div>' +
@@ -635,12 +701,13 @@
     if (e.target.closest('[data-keytest]')) { if (!MV().testKeys) { toast('Disponível no aplicativo instalado'); return; } keyTesting = true; keyTest = null; MV().testKeys(); renderSheet(); return; }
     if (e.target.closest('[data-home]')) { var hv = !MV().homeOn(); if (!call('setHome', hv)) toast('A central não permitiu'); else toast(hv ? 'Escolha MINI VISION na tela que abrir' : 'Voltou para a tela inicial da BYD'); setTimeout(renderSheet, 300); return; }
     var bks = e.target.closest('[data-backsec]'); if (bks) { call('setReturnSeconds', MV().getReturnSeconds() + parseInt(bks.getAttribute('data-backsec'), 10)); renderSheet(); return; }
-    var aub = e.target.closest('[data-au]'); if (aub) { var ak = aub.getAttribute('data-au'); try { localStorage.setItem(ak, au(ak) ? '0' : '1'); } catch (e9) {} if (ak === 'mvAuBack') call('setBool', 'backMusic', au(ak)); snd('tap'); renderSheet(); return; }
+    var aub = e.target.closest('[data-au]'); if (aub) { var ak = aub.getAttribute('data-au'); try { localStorage.setItem(ak, au(ak) ? '0' : '1'); } catch (e9) {} if (ak === 'mvAuBack') call('setBool', 'backMusic', au(ak)); if (ak === 'mvAuDoor') call('setBool', 'doorWatch', au(ak)); snd('tap'); renderSheet(); return; }
     if (e.target.closest('[data-quiet]')) { if (window.MVSound) { MVSound.setQuiet(!MVSound.quiet()); toast(MVSound.quiet() ? 'Modo silencioso ligado' : 'Modo silencioso desligado'); } renderSheet(); return; }
     var gsb = e.target.closest('[data-gas]'); if (gsb) { gasPrice = Math.max(3, Math.min(12, Math.round((gasPrice + 0.1 * parseInt(gsb.getAttribute('data-gas'), 10)) * 100) / 100)); try { localStorage.setItem('mvGasPrice', String(gasPrice)); } catch (e10) {} renderSheet(); return; }
     if (e.target.closest('[data-rkeys]')) { if (!call('receiveKeys')) toast('Disponível no aplicativo instalado'); return; }
     if (e.target.closest('[data-vkey]')) { if (!call('setVoiceKey')) toast('Disponível no aplicativo instalado'); return; }
     var cv = e.target.closest('[data-cvoz]'); if (cv) { call('setCloudVoice', cv.getAttribute('data-cvoz')); setTimeout(renderSheet, 200); return; }
+    if (e.target.closest('[data-rt]')) { rtPref = !rtPref; rtFailAt = 0; try { localStorage.setItem('mvRt', rtPref ? '1' : '0'); } catch (e12) {} renderSheet(); return; }
     if (e.target.closest('[data-aicap]')) { aiCap = !aiCap; try { localStorage.setItem('mvAiCap', aiCap ? '1' : '0'); } catch (e11) {} renderSheet(); return; }
     if (e.target.closest('[data-aivoice]')) { aiVoice = !aiVoice; try { localStorage.setItem('mvAiVoice', aiVoice ? '1' : '0'); } catch (e6) {} renderSheet(); return; }
     if (e.target.closest('[data-navvoice]')) { window._navVoice = !window._navVoice; try { localStorage.setItem('mvNavVoice', window._navVoice ? '1' : '0'); } catch (e7) {} renderSheet(); return; }
