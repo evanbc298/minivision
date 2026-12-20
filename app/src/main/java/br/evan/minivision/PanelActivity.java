@@ -963,6 +963,13 @@ public class PanelActivity extends Activity {
         }
     }
 
+    private void acReport(AcControl.Result r) {
+        try {
+            final String js = "window.onAcResult && window.onAcResult(" + new JSONObject().put("sent", r.sent).put("ok", r.obeyed).put("detail", r.detail) + ");";
+            ui.post(() -> web.evaluateJavascript(js, null));
+        } catch (Throwable ignore) { }
+    }
+
     private void askClaudeKey() {
         final android.widget.EditText in = new android.widget.EditText(this);
         in.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -1341,6 +1348,22 @@ public class PanelActivity extends Activity {
 
         @android.webkit.JavascriptInterface
         public void startVoice() { ui.post(PanelActivity.this::startVoice); }
+
+        // ---------- Ar-condicionado: os únicos comandos que o app envia ao carro (ligar, desligar, ventilação) ----------
+        // Só por toque do motorista ou pedido falado. Testados no carro do Evan em 19/12, em P.
+        @android.webkit.JavascriptInterface
+        public boolean acFan(final int delta) {
+            if (reader == null || !reader.isReady() || (delta != 1 && delta != -1)) return false;
+            bg.post(() -> acReport(new AcControl(reader.acDevice()).fan(delta)));
+            return true;
+        }
+
+        @android.webkit.JavascriptInterface
+        public boolean acPower(final boolean on) {
+            if (reader == null || !reader.isReady()) return false;
+            bg.post(() -> acReport(new AcControl(reader.acDevice()).power(on)));
+            return true;
+        }
 
         @android.webkit.JavascriptInterface
         public void sendKeys() { ui.post(PanelActivity.this::sendKeysToCar); }

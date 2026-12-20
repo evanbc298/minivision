@@ -305,7 +305,10 @@
     climate: function (d) {
       return '<h2>Clima</h2><div class="big">' + (d.acOn ? fmt(d.acSet, '', 1) : '--') + '<small>°C</small></div><div class="rows" style="margin-top:1.200em">' +
         row('Ar-condicionado', d.acOn ? 'Ligado' : 'Desligado') + row('Ventilação', d.fan ? 'Nível ' + d.fan : '--') + row('Temperatura externa', fmt(d.outTemp, '°')) +
-        '</div><p class="note">Somente leitura. Ajuste pelos botões físicos do carro; a tela acompanha.</p>';
+        '</div>' + (MV().acFan ? '<div class="rowi"><span>Ar-condicionado</span><span class="seg"><button data-ac="on" class="' + (d.acOn ? 'on' : '') + '">Ligar</button><button data-ac="off" class="' + (d.acOn ? '' : 'on') + '">Desligar</button></span></div>' +
+        '<div class="rowi"><span>Ventilação</span><span class="seg"><button data-ac="down">− Menos</button><button data-ac="up">+ Mais</button></span></div>' +
+        '<p class="note">O app comanda só ligar, desligar e a ventilação. A temperatura segue pelos botões do carro; a tela acompanha.</p>'
+        : '<p class="note">Somente leitura. Ajuste pelos botões físicos do carro; a tela acompanha.</p>');
     },
     system: function () {
       var CP = window.MVCopilot;
@@ -353,6 +356,20 @@
   function closeSheet() { if (autoSplit) { autoSplit = false; $('app').classList.remove('split'); if (has3d) setTimeout(function () { Car3D.resize(); }, 60); } $('sheet').classList.remove('on'); $('sheet').setAttribute('aria-hidden', 'true'); $('dkCar').classList.remove('on'); }
   $('dkCar').addEventListener('click', function () { $('sheet').classList.contains('on') ? closeSheet() : openSheet('controls'); });
   $('dkTemp').addEventListener('click', function () { openSheet('climate'); });
+  // ventilação no rodapé: manda o comando e mostra o nível novo na hora; o carro confirma em seguida
+  var acBusy = 0;
+  function acDo(what) {
+    if (!MV().acFan) { toast('Disponível no carro'); return; }
+    if (Date.now() - acBusy < 900) return; acBusy = Date.now(); snd('tap');
+    var ok = what === 'up' ? call('acFan', 1) : what === 'down' ? call('acFan', -1) : call('acPower', what === 'on');
+    if (!ok) { toast('Sem acesso ao carro agora'); return; }
+    if ((what === 'up' || what === 'down') && last.fan) { last.fan = Math.max(1, Math.min(7, last.fan + (what === 'up' ? 1 : -1))); $('fanLv').textContent = last.fan; }
+  }
+  window.onAcResult = function (r) { if (r && !r.ok) toast(r.sent ? 'O ar não confirmou o comando' : (r.detail || 'O ar recusou o comando')); };
+  $('fanDown').addEventListener('click', function () { acDo('down'); });
+  $('fanUp').addEventListener('click', function () { acDo('up'); });
+  $('acPw').addEventListener('click', function () { acDo(last.acOn ? 'off' : 'on'); });
+  if (MV().acFan) $('dkFan').style.display = 'flex';
   $('search').addEventListener('click', function () { openSheet('nav'); });
   $('sclose').addEventListener('click', closeSheet);
   $('chgMap').addEventListener('click', function () {
@@ -366,6 +383,7 @@
     if (e.target.closest('[data-ainame]')) { aiName = ($('aiNameIn').value || '').trim(); try { localStorage.setItem('mvAiName', aiName); } catch (e9) {} $('aiNameIn').blur(); toast(aiName ? 'Agora ela se chama ' + aiName : 'Nome removido'); renderSheet(); return; }
     var vz = e.target.closest('[data-voz]'); if (vz) { call('setVoice', vz.getAttribute('data-voz')); setTimeout(renderSheet, 300); return; }
     var pr = e.target.closest('[data-price]'); if (pr) { chgPrice = Math.max(0, Math.min(5, Math.round((chgPrice + 0.05 * parseInt(pr.getAttribute('data-price'), 10)) * 100) / 100)); try { localStorage.setItem('mvChgPrice', String(chgPrice)); } catch (e8) {} renderSheet(); return; }
+    var acb = e.target.closest('[data-ac]'); if (acb) { acDo(acb.getAttribute('data-ac')); setTimeout(renderSheet, 2200); return; }
     var mo = e.target.closest('[data-model]'); if (mo) { aiModel = mo.getAttribute('data-model'); try { localStorage.setItem('mvModel', aiModel); } catch (e8) {} renderSheet(); return; }
     if (e.target.closest('[data-skeys]')) { if (!call('sendKeys')) toast('Disponível no aplicativo instalado'); return; }
     if (e.target.closest('[data-rkeys]')) { if (!call('receiveKeys')) toast('Disponível no aplicativo instalado'); return; }
@@ -496,7 +514,7 @@
     ic($('tagLock').firstElementChild, lk ? 'lock' : 'unlock'); ic($('stLock'), lk ? 'lock' : 'unlock'); $('stLock').classList.toggle('open', !lk);
     $('outTemp').textContent = fmt(d.outTemp, '°');
     // clima (só leitura)
-    $('acSet').textContent = d.acOn ? fmt(d.acSet, '', 1) : '--'; $('acState').textContent = d.acOn ? '°C' : 'desligado'; $('dkTemp').classList.toggle('on', !!d.acOn);
+    $('acSet').textContent = d.acOn ? fmt(d.acSet, '', 1) : '--'; $('acState').textContent = d.acOn ? '°C' : 'desligado'; $('dkTemp').classList.toggle('on', !!d.acOn); $('fanLv').textContent = d.fan ? d.fan : '–'; $('acPw').classList.toggle('on', !!d.acOn); $('acPw').textContent = d.acOn ? 'Desligar' : 'Ligar';
     // recarga
     $('chgPower').textContent = d.charging ? chgPowerTxt(d) : (d.plugged ? 'Cabo conectado' : 'Desconectado');
     $('chgBar').style.width = (soc || 0) + '%';

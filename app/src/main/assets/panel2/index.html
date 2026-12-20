@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>MINI VISION</title>
 <link rel="stylesheet" href="../panel/vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="shell.css?v=95">
+<link rel="stylesheet" href="shell.css?v=96">
 </head>
 <body>
 <div id="app" data-state="park">
@@ -119,23 +119,24 @@
   <footer id="dock">
     <button class="dk dk-car" id="dkCar" aria-label="Controles"><i data-ic="car"></i></button>
     <button class="dk dk-temp" id="dkTemp" aria-label="Climatização"><i data-ic="fan"></i><span id="acSet">--</span><small id="acState">desligado</small></button>
+    <div class="dkfan" id="dkFan" style="display:none" aria-label="Ventilação"><button class="dk" id="fanDown" aria-label="Menos ventilação">−</button><span class="fanlv"><small>vent.</small><b id="fanLv">–</b></span><button class="dk" id="fanUp" aria-label="Mais ventilação">+</button><button class="dk dk-pw" id="acPw" aria-label="Ligar ou desligar o ar">Ligar</button></div>
     <div class="apps" id="apps"></div>
     <button class="dk dk-vol" id="dkVoice" aria-label="Assistente de voz"><i data-ic="mic"></i></button>
   </footer>
 
   <div class="toast" id="toast"></div>
 </div>
-<script>window.MV_GLB="../panel/models/mini.glb";window.MV_VERSION="6.7 (95)";</script>
+<script>window.MV_GLB="../panel/models/mini.glb";window.MV_VERSION="6.8 (96)";</script>
 <script src="../panel/vendor/leaflet/leaflet.js"></script>
-<script src="map.js?v=95"></script>
-<script src="nav.js?v=95"></script>
+<script src="map.js?v=96"></script>
+<script src="nav.js?v=96"></script>
 <script src="../panel/vendor/three/three.min.js"></script>
 <script src="../panel/vendor/three/GLTFLoader.js"></script>
-<script src="car3d.js?v=95"></script>
-<script src="streets.js?v=95"></script>
-<script src="sounds.js?v=95"></script>
-<script src="copilot.js?v=95"></script>
-<script src="demo.js?v=95"></script>
-<script src="shell.js?v=95"></script>
+<script src="car3d.js?v=96"></script>
+<script src="streets.js?v=96"></script>
+<script src="sounds.js?v=96"></script>
+<script src="copilot.js?v=96"></script>
+<script src="demo.js?v=96"></script>
+<script src="shell.js?v=96"></script>
 </body>
 </html>

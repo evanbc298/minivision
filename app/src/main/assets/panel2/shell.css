@@ -360,6 +360,16 @@ button::-moz-focus-inner{border:0}
 /* textos da recarga ficam à frente do desenho 3D e não passam por cima do carregador */
 #car3d{z-index:0}.chginfo{z-index:6;max-width:15em}.tag,.infos,.chip{z-index:6}
 
+/* ventilação no rodapé */
+.dkfan{align-items:center;margin-left:.8em}
+.dkfan .dk{font-size:1em;min-width:3.2em;background:rgba(255,255,255,.07);color:var(--tx);margin-left:.35em}
+.dkfan #fanDown,.dkfan #fanUp{font-size:1.5em;min-width:2.2em;height:2.27em;font-weight:300;line-height:1}
+.dkfan .dk-pw{font-size:.85em;padding:0 1em;height:4em}
+.dkfan .dk-pw.on{background:rgba(62,106,225,.28)}
+.fanlv{display:inline-block;text-align:center;min-width:2.6em;margin-left:.35em;color:var(--tx)}
+.fanlv small{display:block;font-size:.62em;color:var(--tx3);line-height:1.1}
+.fanlv b{display:block;font-size:1.35em;font-weight:300;line-height:1.1}
+
 /* ---- ajustes para navegadores internos antigos (sem "gap" em caixas flexíveis) ---- */
 #dock>.dk-temp{margin-left:1.6em}
 .infos b{margin-right:.6em}
