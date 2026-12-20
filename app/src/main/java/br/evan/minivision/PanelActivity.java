@@ -1008,6 +1008,58 @@ public class PanelActivity extends Activity {
         return sb.toString();
     }
 
+    /** O caminho que os apps de câmera para BYD usam: a classe de câmera 360 da própria BYD e o ADB local. Só lista; não abre nada. */
+    private String avmProbe() {
+        StringBuilder sb = new StringBuilder();
+        // 1) procura as classes de câmera da BYD nos arquivos do sistema
+        List<String> found = new ArrayList<>();
+        try {
+            for (String d : new String[]{"/system/framework", "/system_ext/framework", "/vendor/framework", "/product/framework"}) {
+                File[] files = new File(d).listFiles();
+                if (files == null) continue;
+                for (File f : files) {
+                    if (!f.getName().toLowerCase(Locale.ROOT).endsWith(".jar")) continue;
+                    try {
+                        @SuppressWarnings("deprecation") dalvik.system.DexFile dex = new dalvik.system.DexFile(f.getAbsolutePath());
+                        for (java.util.Enumeration<String> en = dex.entries(); en.hasMoreElements(); ) {
+                            String c = en.nextElement(), low = c.toLowerCase(Locale.ROOT);
+                            if ((low.contains("avmcamera") || low.contains("bmmcamera") || low.contains("apaviewpoint")) && !c.contains("$") && found.size() < 14) found.add(c + " [" + f.getName() + "]");
+                        }
+                        dex.close();
+                    } catch (Throwable ignore) { }
+                }
+            }
+        } catch (Throwable ignore) { }
+        sb.append("CÂMERA 360 DA BYD, classes: ").append(found.isEmpty() ? "nenhuma nos arquivos do sistema" : android.text.TextUtils.join("; ", found)).append('\n');
+        // 2) a classe principal carrega dentro do app? quais funções tem?
+        for (String name : new String[]{"com.byd.avmcamera.AVMCamera", "android.hardware.AVMCamera", "android.hardware.BmmCamera"}) {
+            try {
+                Class<?> c = Class.forName(name);
+                StringBuilder m = new StringBuilder();
+                for (java.lang.reflect.Constructor<?> k : c.getDeclaredConstructors()) m.append("novo(").append(k.getParameterTypes().length).append(") ");
+                for (java.lang.reflect.Method x : c.getDeclaredMethods()) {
+                    if (!java.lang.reflect.Modifier.isPublic(x.getModifiers()) || x.getName().contains("$")) continue;
+                    m.append(x.getName()).append('(');
+                    Class<?>[] pt = x.getParameterTypes();
+                    for (int i = 0; i < pt.length; i++) m.append(i > 0 ? "," : "").append(pt[i].getSimpleName());
+                    m.append(") ");
+                    if (m.length() > 900) { m.append("…"); break; }
+                }
+                sb.append(name).append(": CARREGA · ").append(m).append('\n');
+            } catch (ClassNotFoundException e) { sb.append(name).append(": não existe\n"); }
+            catch (Throwable t) { sb.append(name).append(": erro ").append(t.getClass().getSimpleName()).append('\n'); }
+        }
+        // 3) ADB local, que é por onde esses apps ganham acesso
+        try {
+            String on = Settings.Global.getString(getContentResolver(), "adb_enabled"), port = "?";
+            try { port = String.valueOf(Class.forName("android.os.SystemProperties").getMethod("get", String.class, String.class).invoke(null, "service.adb.tcp.port", "")); } catch (Throwable ignore) { }
+            boolean open = false;
+            try (java.net.Socket sk = new java.net.Socket()) { sk.connect(new java.net.InetSocketAddress("127.0.0.1", 5555), 400); open = true; } catch (Throwable ignore) { }
+            sb.append("ADB: ligado ").append("1".equals(on) ? "sim" : "não (" + on + ")").append(" · porta de rede ").append(port.isEmpty() ? "nenhuma" : port).append(" · atende em 5555 ").append(open ? "SIM" : "não").append('\n');
+        } catch (Throwable t) { sb.append("ADB: erro ").append(t.getClass().getSimpleName()).append('\n'); }
+        return sb.toString();
+    }
+
     private void askClaudeKey() {
         final android.widget.EditText in = new android.widget.EditText(this);
         in.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -1291,6 +1343,7 @@ public class PanelActivity extends Activity {
                 sb.append("CÂMERAS que o app enxerga: ").append(ids.length).append(' ').append(java.util.Arrays.toString(ids)).append('\n');
             } catch (Throwable t) { sb.append("CÂMERAS: erro ").append(t.getClass().getSimpleName()).append(' ').append(t.getMessage()).append('\n'); }
             sb.append(cameraProbe());
+            sb.append(avmProbe());
             try {
                 PackageManager pm = getPackageManager();
                 sb.append("SPOTIFY: abre pelo ícone ").append(pm.getLaunchIntentForPackage("com.spotify.music") != null ? "sim" : "NÃO");

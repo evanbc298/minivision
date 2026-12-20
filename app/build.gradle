@@ -11,8 +11,8 @@ android {
         // A central do Mini roda Android 10 (API 29).
         minSdk 28
         targetSdk 29
-        versionCode 100
-        versionName '7.2-spotify-da-central'
+        versionCode 101
+        versionName '7.3-sonda-camera-360'
     }
 
     // Chave fixa: assim cada versão nova instala por cima da anterior, sem precisar desinstalar.
