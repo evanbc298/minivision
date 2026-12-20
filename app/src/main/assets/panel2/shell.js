@@ -157,6 +157,8 @@
     paintKey(); if ($('sheet').classList.contains('on')) renderSheet(); };
   var voiceErrAt = 0;
   window.onVoiceError = function (m) { if (Date.now() - voiceErrAt > 20000) { voiceErrAt = Date.now(); toast('Voz indisponível: ' + m); } };
+  var sideErrAt = 0;
+  window.onSideCamError = function (m) { if (Date.now() - sideErrAt > 15000) { sideErrAt = Date.now(); toast('Câmera lateral: ' + m); } };
   window.onPerms = function () { if ($('sheet').classList.contains('on')) renderSheet(); };
   window.onAssistantKey = function () { paintKey(); if ($('sheet').classList.contains('on')) renderSheet(); if (MV().hasAssistantKey && MV().hasAssistantKey()) toast('Claude conectado'); };
   $('dkVoice').addEventListener('click', function () { AI.listen(); });
@@ -331,6 +333,7 @@
             li(st.musica, 'Nome da música', 'A central bloqueia') + '</div>' +
             '<div class="rowi"><span>Pedir o que falta</span><span class="seg"><button data-sys="askPerms">Pedir agora</button><button data-sys="openAppPerms">Abrir permissões</button></span></div>'; })() +
         '<div class="rowi"><span>Relatório para o Claude</span><span class="seg"><button data-rep="1" class="on">Abrir (tirar foto)</button></span></div>' +
+        (MV().sideCamTest ? '<div class="rowi"><span>Câmera lateral na seta</span><span class="seg"><button data-pref="sideCam" class="' + ((MV().getBool ? MV().getBool('sideCam', true) : true) ? 'on' : '') + '">' + ((MV().getBool ? MV().getBool('sideCam', true) : true) ? 'Ligada' : 'Desligada') + '</button><button data-sidetest="L">Ver esquerda</button><button data-sidetest="R">Ver direita</button><button data-pref="sideCamSwap" class="' + ((MV().getBool && MV().getBool('sideCamSwap', false)) ? 'on' : '') + '">Inverter lados</button></span></div>' : '') +
         '<div class="rowi"><span>Câmeras do carro</span><span class="seg"><button data-sys="openCameraTest">Testar agora</button></span></div>' +
         '<div class="rowi"><span>Chaves sem digitar</span><span class="seg"><button data-rkeys="1">Receber do celular</button><button data-skeys="1">Enviar para o carro</button></span></div>' +
         '<div class="rowi"><span>Nome do assistente</span><span class="seg"><input id="aiNameIn" class="mini" type="text" maxlength="16" placeholder="Ex.: Luna" value="' + esc(aiName) + '"><button data-ainame="1">Salvar</button></span></div>' +
@@ -398,6 +401,8 @@
     var vz = e.target.closest('[data-voz]'); if (vz) { call('setVoice', vz.getAttribute('data-voz')); setTimeout(renderSheet, 300); return; }
     var pr = e.target.closest('[data-price]'); if (pr) { chgPrice = Math.max(0, Math.min(5, Math.round((chgPrice + 0.05 * parseInt(pr.getAttribute('data-price'), 10)) * 100) / 100)); try { localStorage.setItem('mvChgPrice', String(chgPrice)); } catch (e8) {} renderSheet(); return; }
     var rp = e.target.closest('[data-rep]'); if (rp) { showReport = rp.getAttribute('data-rep') === '1'; renderSheet(); $('sbody').scrollTop = 0; return; }
+    var stt = e.target.closest('[data-sidetest]'); if (stt) { closeSheet(); call('sideCamTest', stt.getAttribute('data-sidetest')); return; }
+    var prf = e.target.closest('[data-pref]'); if (prf) { var pk = prf.getAttribute('data-pref'), cur = MV().getBool ? MV().getBool(pk, pk === 'sideCam') : false; call('setBool', pk, !cur); renderSheet(); return; }
     var acb = e.target.closest('[data-ac]'); if (acb) { acDo(acb.getAttribute('data-ac')); setTimeout(renderSheet, 2200); return; }
     var mo = e.target.closest('[data-model]'); if (mo) { aiModel = mo.getAttribute('data-model'); try { localStorage.setItem('mvModel', aiModel); } catch (e8) {} renderSheet(); return; }
     if (e.target.closest('[data-skeys]')) { if (!call('sendKeys')) toast('Disponível no aplicativo instalado'); return; }

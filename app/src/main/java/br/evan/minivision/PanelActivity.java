@@ -117,7 +117,11 @@ public class PanelActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new Bridge(), "MiniVision");
-        setContentView(web);
+        // a tela do app e, por cima dela, a janela da câmera lateral (escondida até a seta ligar)
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        buildSideCam(root);
+        setContentView(root);
 
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
@@ -261,6 +265,7 @@ public class PanelActivity extends Activity {
                 data.put("lat", lastLat);
                 data.put("lon", lastLon);
             }
+            sideCamDecide(data);
             final String json = CarReader.toJson(data);
             final List<AutomationEngine.Alert> alerts = engine.evaluate(data);
             ui.post(() -> {
@@ -274,6 +279,153 @@ public class PanelActivity extends Activity {
                 if (running) ui.postDelayed(PanelActivity.this::tick, 700);
             });
         });
+    }
+
+    // ---------- Câmera lateral na seta ----------
+    // Usa a câmera 360 da própria BYD (android.hardware.AVMCamera, em bmmcamera.jar). A imagem chega como uma
+    // faixa com quatro câmeras lado a lado: traseira, esquerda, direita, dianteira. A janela mostra só a do lado da seta.
+    // Só lê imagem. Nunca abre em ré nem em P, para não disputar a câmera com a visão de manobra do carro.
+    private android.widget.FrameLayout camBox;
+    private android.view.TextureView camView;
+    private android.widget.TextView camLabel;
+    private Object avmCam;
+    private Class<?> avmCls;
+    private ClassLoader bmmLoader;
+    private HandlerThread camThread;
+    private Handler camH;
+    private volatile char camShown = 0;      // 'L', 'R' ou 0
+    private char camWant = 0;
+    private long camOffAt = 0;
+    private int camW = 0, camHh = 0;
+
+    private void buildSideCam(android.widget.FrameLayout root) {
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        int sw = Math.max(dm.widthPixels, dm.heightPixels), sh = Math.min(dm.widthPixels, dm.heightPixels);
+        camW = Math.round(sw * 0.33f); camHh = Math.round(camW * 0.75f);            // cada câmera é 4:3
+        int dock = Math.round(sw * 0.0125f * 4.4f), gap = Math.round(sw * 0.012f);
+        camBox = new android.widget.FrameLayout(this);
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(camW, camHh);
+        lp.leftMargin = Math.round(sw * 0.40f) + gap; lp.topMargin = sh - dock - camHh - gap;
+        camBox.setLayoutParams(lp);
+        camBox.setBackgroundColor(0xFF0B0D11);
+        final float radius = sw * 0.012f;
+        camBox.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius); }
+        });
+        camBox.setClipToOutline(true);
+        camBox.setElevation(sw * 0.01f);
+        camView = new android.view.TextureView(this);
+        camBox.addView(camView, new android.widget.FrameLayout.LayoutParams(camW * 4, camHh));   // a faixa inteira; a caixa recorta um quarto
+        camLabel = new TextView(this);
+        camLabel.setTextColor(0xFFFFFFFF); camLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, sw * 0.0125f);
+        camLabel.setShadowLayer(6, 0, 1, 0xCC000000);
+        android.widget.FrameLayout.LayoutParams ll = new android.widget.FrameLayout.LayoutParams(-2, -2);
+        ll.leftMargin = gap; ll.topMargin = gap / 2;
+        camBox.addView(camLabel, ll);
+        camBox.setVisibility(View.GONE);
+        camBox.setOnClickListener(v -> { camOffAt = 0; camWant = 0; sideCamApply((char) 0); });   // um toque fecha
+        root.addView(camBox);
+        camThread = new HandlerThread("camera-lateral"); camThread.start(); camH = new Handler(camThread.getLooper());
+    }
+
+    /** Chamado a cada leitura do carro: decide se a janela deve estar aberta e de que lado. */
+    private void sideCamDecide(Map<String, Object> d) {
+        if (camBox == null || !prefs.getBoolean("sideCam", true)) { if (camShown != 0) ui.post(() -> sideCamApply((char) 0)); return; }
+        Object t = d.get("turnLight"), g = d.get("gearRaw"), r = d.get("reverse");
+        int turn = t instanceof Number ? ((Number) t).intValue() : 0, gear = g instanceof Number ? ((Number) g).intValue() : 3;
+        boolean rev = r instanceof Boolean && (Boolean) r;
+        char want = (rev || gear == 3) ? 0 : turn == 2 ? 'L' : turn == 3 ? 'R' : 0;
+        long now = System.currentTimeMillis();
+        if (want != 0) { camWant = want; camOffAt = now + 1500; }           // segura 1,5 s depois que a seta apaga
+        else if (rev || gear == 3 || now > camOffAt) camWant = 0;
+        final char w = camWant;
+        if (w != camShown) ui.post(() -> sideCamApply(w));
+    }
+
+    private void sideCamApply(final char side) {
+        if (side == camShown) return;
+        camShown = side;
+        if (side == 0) { camBox.setVisibility(View.GONE); camH.post(this::avmClose); return; }
+        boolean swap = prefs.getBoolean("sideCamSwap", false);
+        int tile = (side == 'L') != swap ? 1 : 2;                             // faixa: 0 traseira, 1 esquerda, 2 direita, 3 dianteira
+        camView.setTranslationX(-tile * camW);
+        camLabel.setText(side == 'L' ? "Esquerda" : "Direita");
+        // a janela aparece do lado da seta: esquerda cola na borda esquerda do mapa, direita na borda direita da tela
+        android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) camBox.getLayoutParams();
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        int sw = Math.max(dm.widthPixels, dm.heightPixels), gap = Math.round(sw * 0.012f);
+        lp.leftMargin = side == 'L' ? Math.round(sw * 0.40f) + gap : sw - camW - gap;
+        camBox.setLayoutParams(lp);
+        camBox.setVisibility(View.VISIBLE);
+        if (camView.isAvailable()) { final SurfaceTextureHolder h = new SurfaceTextureHolder(camView.getSurfaceTexture()); camH.post(() -> avmOpen(h.st)); }
+        else camView.setSurfaceTextureListener(new android.view.TextureView.SurfaceTextureListener() {
+            @Override public void onSurfaceTextureAvailable(final android.graphics.SurfaceTexture st, int w, int h) { if (camShown != 0) camH.post(() -> avmOpen(st)); }
+            @Override public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture st, int w, int h) { }
+            @Override public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture st) { camH.post(PanelActivity.this::avmClose); return true; }
+            @Override public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture st) { }
+        });
+    }
+
+    private static final class SurfaceTextureHolder { final android.graphics.SurfaceTexture st; SurfaceTextureHolder(android.graphics.SurfaceTexture s) { st = s; } }
+
+    private Class<?> bmmClass(String name) throws ClassNotFoundException {
+        try { return Class.forName(name); } catch (ClassNotFoundException e) { /* não está no caminho do app */ }
+        if (bmmLoader == null) bmmLoader = new dalvik.system.PathClassLoader("/system/framework/bmmcamera.jar",
+                "/system/lib64:/system/lib:/vendor/lib64:/vendor/lib", getClassLoader());
+        return Class.forName(name, true, bmmLoader);
+    }
+
+    private int avmCameraId() {
+        try {
+            java.lang.reflect.Method get = bmmClass("android.hardware.BmmCameraInfo").getDeclaredMethod("getCameraId", String.class);
+            get.setAccessible(true);
+            for (String tag : new String[]{"pano_h", "pano_l", "byd_apa", "apa"}) {
+                Object v = get.invoke(null, tag);
+                if (v instanceof Integer && (Integer) v >= 0) return (Integer) v;
+            }
+        } catch (Throwable ignore) { }
+        return 1;
+    }
+
+    /** Roda na linha da câmera. */
+    private void avmOpen(android.graphics.SurfaceTexture st) {
+        if (avmCam != null || camShown == 0) return;
+        Object c = null;
+        try {
+            avmCls = bmmClass("android.hardware.AVMCamera");
+            int id = avmCameraId();
+            try {
+                java.lang.reflect.Constructor<?> k = avmCls.getDeclaredConstructor(int.class); k.setAccessible(true);
+                c = k.newInstance(id);
+                java.lang.reflect.Method open = avmCls.getDeclaredMethod("open"); open.setAccessible(true);
+                Object r = open.invoke(c);
+                if (!(r instanceof Boolean) || !(Boolean) r) { c = null; throw new IllegalStateException("a câmera está em uso por outro aplicativo"); }
+            } catch (NoSuchMethodException e) {
+                java.lang.reflect.Method open = avmCls.getDeclaredMethod("open", int.class); open.setAccessible(true);
+                c = open.invoke(null, id);
+                if (c == null) throw new IllegalStateException("a câmera não abriu");
+            }
+            java.lang.reflect.Method add = avmCls.getDeclaredMethod("addPreviewSurface", android.view.Surface.class, int.class); add.setAccessible(true);
+            add.invoke(c, new android.view.Surface(st), 0);
+            java.lang.reflect.Method start = avmCls.getDeclaredMethod("startPreview"); start.setAccessible(true);
+            start.invoke(c);
+            avmCam = c;
+            if (camShown == 0) avmClose();   // a seta apagou enquanto abria
+        } catch (Throwable t) {
+            if (c != null) try { java.lang.reflect.Method x = avmCls.getDeclaredMethod("close"); x.setAccessible(true); x.invoke(c); } catch (Throwable ignore) { }
+            Throwable cause = t.getCause() != null ? t.getCause() : t;
+            final String m = cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
+            ui.post(() -> { camShown = 0; camWant = 0; camBox.setVisibility(View.GONE);
+                web.evaluateJavascript("window.onSideCamError && window.onSideCamError('" + esc(m.length() > 120 ? m.substring(0, 120) : m) + "');", null); });
+        }
+    }
+
+    private void avmClose() {
+        Object c = avmCam; avmCam = null;
+        if (c == null || avmCls == null) return;
+        for (String m : new String[]{"stopPreview", "close"}) {
+            try { java.lang.reflect.Method x = avmCls.getDeclaredMethod(m); x.setAccessible(true); x.invoke(c); } catch (Throwable ignore) { }
+        }
     }
 
     // ---------- Comandos de voz ----------
@@ -1419,6 +1571,13 @@ public class PanelActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
+        public boolean setBool(String key, boolean v) {
+            if (!"sideCam".equals(key) && !"sideCamSwap".equals(key)) return false;   // só os ajustes da câmera lateral
+            prefs.edit().putBoolean(key, v).apply();
+            return true;
+        }
+
+        @android.webkit.JavascriptInterface
         public int getInt(String key, int def) {
             return prefs.getInt(key, def);
         }
@@ -1559,6 +1718,10 @@ public class PanelActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
+        public void sideCamTest(final String side) { ui.post(() -> { final char s2 = "R".equals(side) ? 'R' : 'L'; camWant = s2; camOffAt = System.currentTimeMillis() + 6000; sideCamApply(s2);
+            ui.postDelayed(() -> { if (System.currentTimeMillis() >= camOffAt) { camWant = 0; sideCamApply((char) 0); } }, 6200); }); }
+
+        @android.webkit.JavascriptInterface
         public void sendKeys() { ui.post(PanelActivity.this::sendKeysToCar); }
 
         @android.webkit.JavascriptInterface
@@ -1611,6 +1774,12 @@ public class PanelActivity extends Activity {
                 startActivity(new Intent(Settings.ACTION_SETTINGS));
             }
         }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (camBox != null) { camWant = 0; sideCamApply((char) 0); }   // saiu da tela: solta a câmera
     }
 
     @Override
