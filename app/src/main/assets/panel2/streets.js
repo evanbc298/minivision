@@ -43,12 +43,24 @@ window.MVStreets = (function () {
     }).filter(function (b) { return b.d < 150 * 150; }).sort(function (a, b) { return a.d - b.d; }).slice(0, 160);
     Car3D.setBuildings(out);
   }
+  function plantTrees(areas, extra) {
+    if (!(window.Car3D && Car3D.setTrees)) return;
+    var out = (extra || []).slice(0, 120);
+    function inside(p, x, y) { var c = false; for (var i = 0, j = p.length - 1; i < p.length; j = i++) { if (((p[i][1] > y) !== (p[j][1] > y)) && (x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0])) c = !c; } return c; }
+    areas.forEach(function (a) { if (a.k !== 'green' || out.length > 240) return;
+      var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; a.pts.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+      var step = Math.max(9, Math.sqrt((x1 - x0) * (y1 - y0) / 40));   // no máximo umas 40 por área
+      for (var x = Math.ceil(x0 / step) * step; x < x1; x += step) for (var y = Math.ceil(y0 / step) * step; y < y1; y += step) {
+        var hsh = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1, jx = (hsh - 0.5) * step * 0.6, jy = ((hsh * 7.31) % 1 - 0.5) * step * 0.6;
+        if (out.length < 240 && inside(a.pts, x + jx, y + jy)) out.push({ e: x + jx, n: y + jy, h: 4.2 + hsh * 3.4 }); } });
+    Car3D.setTrees(out);
+  }
   function fetchBuildings(lat, lon) {
     if (!showBuild) return;
-    if (window._demoBuildings) { loadBuildings(window._demoBuildings, lat, lon); if (window._demoAreas && window.Car3D && Car3D.setAreas) Car3D.setAreas(window._demoAreas.map(function (a) { return { k: a.k, w: a.w, pts: a.pts.map(function (p) { return meters(p[0], p[1]); }) }; })); return; }
+    if (window._demoBuildings) { loadBuildings(window._demoBuildings, lat, lon); if (window._demoAreas && window.Car3D && Car3D.setAreas) { var da = window._demoAreas.map(function (a) { return { k: a.k, w: a.w, pts: a.pts.map(function (p) { return meters(p[0], p[1]); }) }; }); Car3D.setAreas(da); plantTrees(da, []); } return; }
     var ar = '(around:380,' + lat + ',' + lon + ');';
     var q = '[out:json][timeout:14];(way[building](around:230,' + lat + ',' + lon + ');way[leisure~"^(park|garden|pitch|playground|golf_course)$"]' + ar + 'way[landuse~"^(grass|forest|meadow|recreation_ground|village_green|cemetery|orchard)$"]' + ar +
-      'way[natural~"^(water|wood|scrub|grassland|beach|sand|bay)$"]' + ar + 'way[waterway~"^(river|stream|canal|riverbank)$"]' + ar + ');out geom;';
+      'way[natural~"^(water|wood|scrub|grassland|beach|sand|bay)$"]' + ar + 'way[waterway~"^(river|stream|canal|riverbank)$"]' + ar + 'node[natural=tree](around:200,' + lat + ',' + lon + '););out geom;';
     fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q) })
       .then(function (r) { return r.json(); })
       .then(function (j) {
@@ -59,6 +71,7 @@ window.MVStreets = (function () {
           var k = (ww === 'riverbank' || /^(water|bay)$/.test(tg.natural || '')) ? 'water' : /^(beach|sand)$/.test(tg.natural || '') ? 'sand' : 'green';
           if (pts.length > 3) areas.push({ k: k, pts: pts }); });
         if (window.Car3D && Car3D.setAreas) Car3D.setAreas(areas);
+        plantTrees(areas, (j.elements || []).filter(function (e) { return e.type === 'node' && e.tags && e.tags.natural === 'tree'; }).map(function (e) { var m2 = meters(e.lat, e.lon); return { e: m2[0], n: m2[1], h: 5.5 }; }));
         var list = (j.elements || []).filter(function (e) { return e.tags && e.tags.building && e.geometry && e.geometry.length > 3; }).map(function (e) {
           var tg = e.tags || {}, h = parseFloat(tg.height) || (parseFloat(tg['building:levels']) * 3) || 0;
           if (!h) { var k = 0, s2 = String(e.id); for (var i = 0; i < s2.length; i++) k = (k * 31 + s2.charCodeAt(i)) % 97; h = 5 + (k % 9); }   // sem altura no mapa: de 5 a 13 m, sempre a mesma para o mesmo prédio
@@ -74,7 +87,7 @@ window.MVStreets = (function () {
     if (lastH != null && kmh > 12) { lat += Math.cos(lastH) * 220 / 110540; lon += Math.sin(lastH) * 220 / (111320 * Math.cos(lat * Math.PI / 180)); }
     if (window._demoWays) { fetchAt = carAt; pendingMarks = window._demoMarks || []; load(window._demoWays); fetchBuildings(lat, lon); busy = false; return; }
     var q = '[out:json][timeout:12];way[highway~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(_link)?$"](around:620,' + lat + ',' + lon + ');' +
-      'node[highway~"^(traffic_signals|crossing|speed_camera)$"](around:620,' + lat + ',' + lon + ');node[traffic_calming~"^(bump|hump|table|yes)$"](around:620,' + lat + ',' + lon + ');' +
+      'node[highway~"^(traffic_signals|crossing|speed_camera|stop)$"](around:620,' + lat + ',' + lon + ');node[traffic_calming~"^(bump|hump|table|yes)$"](around:620,' + lat + ',' + lon + ');' +
       'nwr[amenity~"^(school|kindergarten)$"](around:320,' + lat + ',' + lon + '););out geom;';
     q = q.replace('[timeout:12];way', '[timeout:12];(way');
     var EP = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
@@ -82,7 +95,7 @@ window.MVStreets = (function () {
       .then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); })
       .then(function (j) {
         var marks = [];
-        (j.elements || []).forEach(function (e) { var tg = e.tags || {}, k = tg.highway === 'speed_camera' ? 'radar' : tg.highway === 'traffic_signals' ? 'signal' : tg.highway === 'crossing' ? 'cross' : tg.traffic_calming ? 'bump' : tg.amenity ? 'school' : null; if (!k) return;
+        (j.elements || []).forEach(function (e) { var tg = e.tags || {}, k = tg.highway === 'stop' ? 'stop' : tg.highway === 'speed_camera' ? 'radar' : tg.highway === 'traffic_signals' ? 'signal' : tg.highway === 'crossing' ? 'cross' : tg.traffic_calming ? 'bump' : tg.amenity ? 'school' : null; if (!k) return;
           var la = e.lat, lo = e.lon; if (la == null && e.bounds) { la = (e.bounds.minlat + e.bounds.maxlat) / 2; lo = (e.bounds.minlon + e.bounds.maxlon) / 2; }
           if (la != null) marks.push({ k: k, lat: la, lon: lo, max: parseInt(tg.maxspeed, 10) || null }); });
         pendingMarks = marks;

@@ -534,7 +534,12 @@ window.Car3D = (function(){
     if (!scene || !streetsMove) return;
     featMeshes.forEach(function(m){ streetsMove.remove(m); if (m.geometry) m.geometry.dispose(); }); featMeshes = [];
     list = (list || []).slice(0, 90);
-    var zp = [], zi = [], zv = 0, bp = [], bi = [], bv = 0, pp = [], pi = [], pv = 0;
+    var zp = [], zi = [], zv = 0, bp = [], bi = [], bv = 0, pp = [], pi = [], pv = 0, cp = [], cc = [];
+    // triângulo colorido (lentes do semáforo, placa de pare)
+    function ctri(a, b, c, rgb){ cp.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); for (var q = 0; q < 3; q++) cc.push(rgb[0], rgb[1], rgb[2]); }
+    function cquad(a, b, c, d, rgb){ ctri(a, b, c, rgb); ctri(a, c, d, rgb); }
+    function pole(px, pz, hgt){ var s = 0.08; [[1, 0], [0, 1]].forEach(function(ax){
+      pp.push(px - ax[0] * s, 0, pz - ax[1] * s, px + ax[0] * s, 0, pz + ax[1] * s, px - ax[0] * s, hgt, pz - ax[1] * s, px + ax[0] * s, hgt, pz + ax[1] * s); pi.push(pv, pv + 2, pv + 1, pv + 1, pv + 2, pv + 3); pv += 4; }); }
     function quad(P, I, v, cx, cz, ux, uz, hu, vx, vz, hv, y){   // retângulo no chão: centro, eixo u (meia medida hu), eixo v (meia medida hv)
       P.push(cx - ux * hu - vx * hv, y, cz - uz * hu - vz * hv, cx + ux * hu - vx * hv, y, cz + uz * hu - vz * hv, cx - ux * hu + vx * hv, y, cz - uz * hu + vz * hv, cx + ux * hu + vx * hv, y, cz + uz * hu + vz * hv);
       I.push(v, v + 2, v + 1, v + 1, v + 2, v + 3); }
@@ -547,16 +552,28 @@ window.Car3D = (function(){
         for (var j = -1; j <= 1; j++){ quad(bp, bi, bv, cx + dx * j * 0.5, cz + dz * j * 0.5, nx, nz, W / 2 - 0.15, dx, dz, 0.16, -0.015); bv += 4; }
       } else if (f.k === 'signal'){   // semáforo: linha de retenção no chão e um poste na beira da rua
         quad(zp, zi, zv, cx, cz, nx, nz, W / 2 - 0.2, dx, dz, 0.2, -0.02); zv += 4;
-        var px = cx + nx * (W / 2 + 0.7), pz = cz + nz * (W / 2 + 0.7), s = 0.09, hgt = 4.2;
-        [[1, 0], [0, 1]].forEach(function(ax){   // poste em cruz (duas placas finas), barato de desenhar
-          pp.push(px - ax[0] * s, 0, pz - ax[1] * s, px + ax[0] * s, 0, pz + ax[1] * s, px - ax[0] * s, hgt, pz - ax[1] * s, px + ax[0] * s, hgt, pz + ax[1] * s); pi.push(pv, pv + 2, pv + 1, pv + 1, pv + 2, pv + 3); pv += 4; });
-        [[1, 0], [0, 1]].forEach(function(ax){ var b = 0.26;
-          pp.push(px - ax[0] * b, hgt, pz - ax[1] * b, px + ax[0] * b, hgt, pz + ax[1] * b, px - ax[0] * b, hgt + 1.3, pz - ax[1] * b, px + ax[0] * b, hgt + 1.3, pz + ax[1] * b); pi.push(pv, pv + 2, pv + 1, pv + 1, pv + 2, pv + 3); pv += 4; });
+        var px = cx + nx * (W / 2 + 0.7), pz = cz + nz * (W / 2 + 0.7), hgt = 3.9, bw = 0.24, bd = 0.2, bh = 1.25;
+        pole(px, pz, hgt);
+        // corpo: uma caixa escura; em cada uma das duas faces que olham a rua, três lentes apagadas (vermelha, amarela, verde)
+        var c4 = [[px - dx * bd - nx * bw, pz - dz * bd - nz * bw], [px + dx * bd - nx * bw, pz + dz * bd - nz * bw], [px + dx * bd + nx * bw, pz + dz * bd + nz * bw], [px - dx * bd + nx * bw, pz - dz * bd + nz * bw]], DK = [0.11, 0.12, 0.14];
+        for (var e4 = 0; e4 < 4; e4++){ var A4 = c4[e4], B4 = c4[(e4 + 1) % 4]; cquad([A4[0], hgt, A4[1]], [B4[0], hgt, B4[1]], [B4[0], hgt + bh, B4[1]], [A4[0], hgt + bh, A4[1]], DK); }
+        cquad([c4[0][0], hgt + bh, c4[0][1]], [c4[1][0], hgt + bh, c4[1][1]], [c4[2][0], hgt + bh, c4[2][1]], [c4[3][0], hgt + bh, c4[3][1]], DK);
+        [[0.46, 0.13, 0.11, hgt + 1.0], [0.47, 0.37, 0.1, hgt + 0.62], [0.12, 0.38, 0.2, hgt + 0.24]].forEach(function(ln){ var r = 0.13, y0 = ln[3];
+          [1, -1].forEach(function(sd){ var fx = px + dx * (bd + 0.012) * sd, fz = pz + dz * (bd + 0.012) * sd;
+            cquad([fx - nx * r, y0 - r, fz - nz * r], [fx + nx * r, y0 - r, fz + nz * r], [fx + nx * r, y0 + r, fz + nz * r], [fx - nx * r, y0 + r, fz - nz * r], ln); }); });
+      } else if (f.k === 'stop'){   // pare: linha de retenção e a placa vermelha de oito lados na beira da rua
+        quad(zp, zi, zv, cx, cz, nx, nz, W / 2 - 0.2, dx, dz, 0.22, -0.02); zv += 4;
+        var sx = cx + nx * (W / 2 + 0.7), sz = cz + nz * (W / 2 + 0.7), sy = 2.45, sr = 0.42, RD = [0.62, 0.13, 0.11];
+        pole(sx, sz, 2.1);
+        for (var o8 = 0; o8 < 8; o8++){ var a0 = (o8 + 0.5) / 8 * Math.PI * 2, a1 = (o8 + 1.5) / 8 * Math.PI * 2;
+          ctri([sx, sy, sz], [sx + nx * Math.cos(a0) * sr, sy + Math.sin(a0) * sr, sz + nz * Math.cos(a0) * sr], [sx + nx * Math.cos(a1) * sr, sy + Math.sin(a1) * sr, sz + nz * Math.cos(a1) * sr], RD); }
       }
     });
     function mesh(P, I, color){ if (!P.length) return; var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
       var m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: color, side: THREE.DoubleSide, fog: false })); streetsMove.add(m); featMeshes.push(m); }
     mesh(zp, zi, 0x9aa0a9); mesh(bp, bi, 0xc9981a); mesh(pp, pi, 0x7b828c);
+    if (cp.length){ var cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); cg.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3));
+      var cm = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ vertexColors: THREE.VertexColors, side: THREE.DoubleSide, fog: false })); streetsMove.add(cm); featMeshes.push(cm); }
   }
   // ---------- Sensores de estacionamento: arcos em volta do carro, pela leitura do próprio carro ----------
   // zones: [{ a: ângulo em graus a partir da frente, no sentido horário, lv: 0 livre | 1 longe | 2 médio | 3 perto }]
@@ -617,6 +634,24 @@ window.Car3D = (function(){
   }
   // ---------- Áreas do mapa: verde (praça, parque, mata), água (rio, lago, mar) e areia. Chapadas no chão, em tons apagados. ----------
   // list: [{ k: 'green'|'water'|'sand', pts: [[leste, norte], ...] } ou { k: 'river', pts, w }]
+  // árvores: tronco fino e copa de oito faces, em dois tons de verde apagado. Tudo numa malha só.
+  var treeMesh = null;
+  function setTrees(list){
+    if (!scene || !streetsMove) return;
+    if (treeMesh){ streetsMove.remove(treeMesh); treeMesh.geometry.dispose(); treeMesh = null; }
+    if (!list || !list.length) return;
+    var P = [], C = [];
+    function tr(a, b, c, rgb){ P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); for (var q = 0; q < 3; q++) C.push(rgb[0], rgb[1], rgb[2]); }
+    list.slice(0, 260).forEach(function(tt){
+      var x = -tt.e, z = tt.n, h = tt.h || 5, r = h * 0.36, y0 = h * 0.42, ym = h * 0.68, y1 = h, TK = [0.2, 0.17, 0.14], G1 = [0.13, 0.27, 0.18], G2 = [0.19, 0.36, 0.24], s = 0.09;
+      tr([x - s, 0, z], [x + s, 0, z], [x, y0 + 0.2, z], TK); tr([x, 0, z - s], [x, 0, z + s], [x, y0 + 0.2, z], TK);
+      var ring = [[x + r, ym, z], [x, ym, z + r], [x - r, ym, z], [x, ym, z - r]];
+      for (var k = 0; k < 4; k++){ var A = ring[k], B = ring[(k + 1) % 4]; tr(A, B, [x, y1, z], k % 2 ? G2 : [0.23, 0.42, 0.28]); tr(A, B, [x, y0, z], k % 2 ? G1 : [0.1, 0.22, 0.15]); }
+    });
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    treeMesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: THREE.VertexColors, side: THREE.DoubleSide, fog: false }));
+    streetsMove.add(treeMesh);
+  }
   function setAreas(list){
     if (!scene) return;
     if (!streetsSpin){ streetsSpin = new THREE.Group(); streetsMove = new THREE.Group(); streetsSpin.add(streetsMove); scene.add(streetsSpin); }
@@ -633,8 +668,8 @@ window.Car3D = (function(){
       for (i = 0; i < faces.length; i++){ var f = faces[i]; P.push(ring[f[0]].x, -0.1, ring[f[0]].y, ring[f[1]].x, -0.1, ring[f[1]].y, ring[f[2]].x, -0.1, ring[f[2]].y); }
     });
     ['green', 'sand', 'water'].forEach(function(k){ if (!buf[k].length) return; var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(buf[k], 3));
-      var m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: COL[k], side: THREE.DoubleSide })); streetsMove.add(m); areaMeshes.push(m); });
-    if (rivers.length){ var rm = new THREE.Mesh(ribbon(rivers, 1, -0.095), new THREE.MeshBasicMaterial({ color: COL.water, side: THREE.DoubleSide })); streetsMove.add(rm); areaMeshes.push(rm); }
+      var m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: COL[k], side: THREE.DoubleSide, fog: false })); streetsMove.add(m); areaMeshes.push(m); });
+    if (rivers.length){ var rm = new THREE.Mesh(ribbon(rivers, 1, -0.095), new THREE.MeshBasicMaterial({ color: COL.water, side: THREE.DoubleSide, fog: false })); streetsMove.add(rm); areaMeshes.push(rm); }
   }
   var wet = false;
   function applyWet(){ if (streetsMesh) streetsMesh.material.color.set(wet ? 0x1f2226 : 0x2b2e33); if (streetsLine) streetsLine.material.color.set(wet ? 0x6b717a : 0x565b63); }
@@ -809,6 +844,7 @@ window.Car3D = (function(){
     setHalo: function(hex, op, pulse){ if (hex != null) haloWant.setHex(hex); haloT.op = op || 0; haloT.pulse = pulse || 0; },
     setFeatures: setFeatures,
     setAreas: setAreas,
+    setTrees: setTrees,
     setPark: setPark,
     drag: function(dx){ dragging = true; dragAt = Date.now(); userYaw += dx; },
     dragEnd: function(){ dragging = false; dragAt = Date.now(); },

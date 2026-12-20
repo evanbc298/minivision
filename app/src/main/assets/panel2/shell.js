@@ -13,6 +13,7 @@
     wrench: '<path d="M14.5 6.5a4 4 0 0 0 5 5L11 20a2.1 2.1 0 0 1-3-3l8.5-8.5"/><path d="m14.5 6.5 3-3"/>',
     radar: '<rect x="4" y="8" width="11" height="8" rx="1.5"/><path d="m15 11 5-2.5v7L15 13"/><circle cx="9.5" cy="12" r="1.6"/>',
     flow: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H14a4 4 0 0 1 4 4v5.5"/>',
+    stop: '<path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z"/><path d="M8 12h8"/>',
     sig: '<rect x="8" y="2.5" width="8" height="19" rx="3"/><circle cx="12" cy="7" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="17" r="1.4"/>',
     walk: '<path d="M4 20 8 4M9.5 20l2-16M14.5 20l-2-16M20 20 16 4"/>',
     bump: '<path d="M2 18h3c2 0 3-7 7-7s5 7 7 7h3"/>',
@@ -772,7 +773,7 @@
   var revWas = false, hotDone = false;
   var RADAR_ANG = [-38, 38, -142, 142, -90, 90, -13, 13, 180], parkNear = false;
   // o que vem à frente, pelo mapa: semáforo, faixa de pedestre, lombada, escola e a velocidade para a curva
-  var AH = { radar: ['Radar', 'radar'], signal: ['Semáforo', 'sig'], cross: ['Faixa de pedestre', 'walk'], bump: ['Lombada', 'bump'], school: ['Escola', 'school'] }, ahSaid = {}, ahKey = '', radarSaid = false;
+  var AH = { stop: ['Pare', 'stop'], radar: ['Radar', 'radar'], signal: ['Semáforo', 'sig'], cross: ['Faixa de pedestre', 'walk'], bump: ['Lombada', 'bump'], school: ['Escola', 'school'] }, ahSaid = {}, ahKey = '', radarSaid = false;
   function paintAhead(inf, sp, rain) {
     var el = $('aheadTag'), nx = inf && inf.next, cv = inf && inf.curveKmh, show = null;
     if (cv && rain) cv = Math.max(15, Math.floor(cv * 0.85 / 5) * 5);
