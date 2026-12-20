@@ -219,15 +219,22 @@ public final class CarReader {
 
         // --- Luzes ---
         put(m, "odo", intOrNull("getTotalMileageValue"));
-        // seta: o carro informa a fase do pisca (2 e 3 = esquerda, 4 e 5 = direita, 6 e 7 = pisca-alerta).
-        // Para a tela vai sempre 2 = esquerda, 3 = direita, 0 = nada; o valor cru segue junto para o Relatório.
-        Integer turnRaw = intOrNull("getTurnLightFlashState", "getTurnLightState");
-        if (turnRaw != null) {
-            int tr = turnRaw;
-            put(m, "turnRaw", turnRaw);
-            put(m, "turnLight", (tr == 2 || tr == 3) ? 2 : (tr == 4 || tr == 5) ? 3 : 0);
-            m.put("hazard", tr == 6 || tr == 7);
+        // Seta. O vídeo do Evan (20/12) mostra a direita chegando firme como 3 pelo getTurnLightState; a esquerda não chegava
+        // como 2. Então: 3 = direita e 2 = esquerda continuam valendo; quando esse valor não disser nada, vale a fase do pisca
+        // (getTurnLightFlashState: 2 e 3 = esquerda, 4 e 5 = direita, 6 e 7 = pisca-alerta). Os dois valores crus vão ao Relatório.
+        Integer turnState = intOrNull("getTurnLightState"), turnFlash = intOrNull("getTurnLightFlashState");
+        if (turnState != null) put(m, "turnRaw", turnState);
+        if (turnFlash != null) put(m, "turnFlash", turnFlash);
+        int ts = turnState == null ? 0 : turnState, tf = turnFlash == null ? 0 : turnFlash, side = 0;
+        boolean hazard = tf == 6 || tf == 7;
+        if (!hazard) {
+            if (ts == 3) side = 3;
+            else if (ts == 2) side = 2;
+            else if (tf == 4 || tf == 5) side = 3;
+            else if (tf == 2 || tf == 3) side = 2;
+            else if (ts == 1 && turnFlash == null) side = 2;   // sem a fase do pisca: 1 só pode ser o lado que faltava
         }
+        if (turnState != null || turnFlash != null) { put(m, "turnLight", side); m.put("hazard", hazard); }
         // sensores de estacionamento: um nível por sensor (0 livre, 2 longe, 3 médio, 4 perto), na ordem do carro
         try {
             Object rd = call("getAllRadarProbeStates");

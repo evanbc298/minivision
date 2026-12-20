@@ -214,6 +214,7 @@ public class PanelActivity extends Activity {
     // GPS: pede a posição a TODOS os provedores que a central tiver (gps, rede, fused, passivo…), sem distância mínima,
     // e de 5 em 5 segundos confere a última posição conhecida, para a tela nunca ficar sem saber onde o carro está.
     private volatile long gpsFixAt = 0;
+    private volatile long gpsTrueAt = 0;
     private volatile String gpsFrom = "", gpsNote = "ainda não iniciado";
     private LocationListener gpsListenerP;
 
@@ -221,6 +222,11 @@ public class PanelActivity extends Activity {
         if (loc == null) return;
         final double lat = loc.getLatitude(), lon = loc.getLongitude();
         if (lat == 0 && lon == 0) return;
+        // o GPS de verdade manda: posição vinda da rede (menos exata, sem rumo) só entra se o GPS estiver calado há 8 s
+        boolean isGps = from != null && from.startsWith("gps");
+        long nowMs = System.currentTimeMillis();
+        if (isGps) gpsTrueAt = nowMs;
+        else if (nowMs - gpsTrueAt < 8000 || (loc.hasAccuracy() && loc.getAccuracy() > 60f && lastLat != null && nowMs - gpsFixAt < 20000)) return;
         // parado ou devagar, o rumo do GPS gira à toa: só vale acima de uns 6 km/h
         final float bearing = (loc.hasBearing() && loc.hasSpeed() && loc.getSpeed() > 1.7f) ? loc.getBearing() : -1f;
         boolean same = lastLat != null && Math.abs(lastLat - lat) < 1e-7 && Math.abs(lastLon - lon) < 1e-7;
