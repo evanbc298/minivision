@@ -9,6 +9,19 @@ window.Car3D = (function(){
   var roadMesh = null, roadTex = null, roadSpeed = 0, driveMode = false, roadGroup = null, skyline = null;
   var roadCurveExtra = 0;
   var paused = false, lastFrame = 0;
+  // movimento: tudo em tempo real (não por quadro), com fluidez extra durante as transições
+  var boostUntil = 0, tween = null, introDone = false, spSm = 0, pitchCur = 0, braking = false, reverseOn = false, welcomeUntil = 0;
+  function boost(ms){ boostUntil = Math.max(boostUntil, performance.now() + ms); }
+  function ease(t){ return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+  // a câmera faz um arco em volta do carro em vez de cortar em linha reta
+  function arc(from, to, k, out){
+    var a0 = Math.atan2(from.x, from.z), a1 = Math.atan2(to.x, to.z), d = a1 - a0;
+    while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+    var r0 = Math.sqrt(from.x * from.x + from.z * from.z), r1 = Math.sqrt(to.x * to.x + to.z * to.z);
+    var a = a0 + d * k, r = r0 + (r1 - r0) * k;
+    out.set(Math.sin(a) * r, from.y + (to.y - from.y) * k, Math.cos(a) * r); return out;
+  }
+  function startTween(ms){ if (!camPos) return; tween = { t0: performance.now(), dur: ms, p: camPos.clone(), l: camLook.clone(), yaw: baseYaw }; boost(ms + 500); }
   var hemi = null, keyLight = null, skyDay = null, skyNight = null, lightPool = null;
   var lightsOn = false;
   var userYaw = 0, dragging = false, dragAt = 0;
@@ -146,14 +159,27 @@ window.Car3D = (function(){
           var o = m.getObjectByName(k); if (o){ parts[k] = o; if (k.indexOf('wheel') === 0) o.rotation.order = 'YXZ'; } });
         applyLamps();
         holder.add(m);
-      }, undefined, function(){ /* sem arquivo: fica o estilizado */ });
+        intro();
+      }, undefined, function(){ intro(); /* sem arquivo: fica o estilizado */ });
     } catch(e){}
   }
+  // abertura: o carro aparece, a câmera dá uma volta curta até a posição e os faróis dão um "olá"
+  function intro(){
+    if (introDone) return;
+    introDone = true;
+    if (canvasEl) canvasEl.classList.add('ready');
+    if (!camPos || driveMode){ return; }
+    var a = Math.atan2(camPosTarget.x, camPosTarget.z) + 0.95, r = Math.sqrt(camPosTarget.x * camPosTarget.x + camPosTarget.z * camPosTarget.z) * 1.55;
+    camPos.set(Math.sin(a) * r, camPosTarget.y + 1.5, Math.cos(a) * r);
+    startTween(2300);
+    welcomeUntil = performance.now() + 1900; applyLamps();
+  }
+  var canvasEl = null;
   var fallback = null;
 
   // quality: 0 = fiel (.glb), 1 = leve (estilizado 3D), 2 = simples (sem 3D -> 2D)
   var quality = 0;
-  function init(canvas, q){
+  function init(canvas, q){ canvasEl = canvas; setTimeout(function(){ intro(); }, 4000);
     quality = q || 0;
     if (quality === 2) return false;      // usuário pediu o 2D
     if (!THREE || !canvas) return false;
@@ -458,60 +484,81 @@ window.Car3D = (function(){
     requestAnimationFrame(animate);
     ts = ts || performance.now();
     // limita o FPS pra não sobrecarregar o processador do carro (mais folga pro toque)
-    var interval = driveMode ? 33.3 : 50; // ~30fps andando, ~20fps parado
+    var smooth = ts < boostUntil || dragging;
+    var interval = smooth ? 15 : (driveMode ? 33.3 : 50); // fluido nas transições; ~30fps andando, ~20fps parado
     if (ts - lastFrame < interval) return;
+    var dt = Math.min(0.1, lastFrame ? (ts - lastFrame) / 1000 : 0.033);
     lastFrame = ts;
-    idle += 0.004;
-    steerCur += (steer - steerCur) * 0.08;
-    baseYaw += (baseYawTarget - baseYaw) * 0.06;
+    var f = dt * 30;                                   // 1 = um quadro a 30 fps
+    function A(c){ return 1 - Math.pow(1 - c, f); }   // suavização igual em qualquer taxa de quadros
+    idle += 0.004 * f;
+    steerCur += (steer - steerCur) * A(0.08);
+    var tk = 1;
+    if (tween){ tk = Math.min(1, (ts - tween.t0) / tween.dur); baseYaw = tween.yaw + (baseYawTarget - tween.yaw) * ease(tk); }
+    else baseYaw += (baseYawTarget - baseYaw) * A(0.06);
+    // o carro "senta" ao acelerar e mergulha ao frear, bem de leve; luz de freio acende na desaceleração
+    spSm += (roadSpeed - spSm) * A(0.06);
+    var dv = roadSpeed - spSm;
+    pitchCur += ((driveMode ? Math.max(-0.028, Math.min(0.028, -dv * 0.0045)) : 0) - pitchCur) * A(0.08);
+    var bk = driveMode && dv < -2.2;
+    if (bk !== braking){ braking = bk; setBrake(reverseOn || braking); }
+    if (welcomeUntil && ts > welcomeUntil){ welcomeUntil = 0; applyLamps(); }
     if (carGroup){
-      if (!dragging && Date.now() - dragAt > 3500) userYaw += (0 - userYaw) * 0.04;   // solta e ele volta sozinho
+      if (!dragging && Date.now() - dragAt > 3500) userYaw += (0 - userYaw) * A(0.04);   // solta e ele volta sozinho
       carGroup.rotation.y = baseYaw + (driveMode ? 0 : userYaw) + Math.sin(idle) * 0.04 + steerCur * 0.25;
       carGroup.rotation.z = -steerCur * 0.06;
+      carGroup.rotation.x = pitchCur;
       // no modo andando o carro desliza um pouco na faixa com o volante
-      carGroup.position.x += ((driveMode ? -steerCur * 0.5 : 0) - carGroup.position.x) * 0.08;   // +X é a esquerda da tela
+      carGroup.position.x += ((driveMode ? -steerCur * 0.5 : 0) - carGroup.position.x) * A(0.08);   // +X é a esquerda da tela
     }
     if (underglow){
       var target = 0;   // sem brilho no chão: a recarga é mostrada pelo cabo e pelo carregador
-      underglow.material.opacity += (target - underglow.material.opacity) * 0.1;
+      underglow.material.opacity += (target - underglow.material.opacity) * A(0.1);
     }
     // câmera desliza entre a visão de cima (parado) e a de trás (andando)
-    camPos.lerp(camPosTarget, 0.06);
-    camLook.lerp(camLookTarget, 0.06);
+    if (tween){
+      var e = ease(tk);
+      arc(tween.p, camPosTarget, e, camPos);
+      camLook.copy(tween.l).lerp(camLookTarget, e);
+      if (tk >= 1) tween = null;
+    } else {
+      camPos.lerp(camPosTarget, A(0.06));
+      camLook.lerp(camLookTarget, A(0.06));
+    }
     camera.position.copy(camPos);
     camera.lookAt(camLook);
     // estrada correndo conforme a velocidade
     if (roadMesh && roadMesh.visible && roadTex){
       // a via só corre quando o carro anda: parado, fica parada
-      roadTex.offset.y -= (roadSpeed <= 0.3 ? 0 : (0.004 + 0.0016 * roadSpeed));
+      roadTex.offset.y -= (roadSpeed <= 0.3 ? 0 : (0.004 + 0.0016 * roadSpeed)) * f;
     }
     // via faz curva: pelo volante + pelo rumo real da estrada (GPS)
     if (roadGroup){
       var curveTarget = driveMode ? (-steerCur * 0.22 - roadCurveExtra * 0.22) : 0;
-      roadGroup.rotation.y += (curveTarget - roadGroup.rotation.y) * 0.05;
+      roadGroup.rotation.y += (curveTarget - roadGroup.rotation.y) * A(0.05);
     }
     tickCharger(); tickStreets();
     // rodas giram com a velocidade e as da frente esterçam; portas abrem e fecham suaves
     if (parts.wheel_FL){
-      wheelSpin += (roadSpeed / 3.6) / 0.31 * (interval / 1000);
+      wheelSpin += (roadSpeed / 3.6) / 0.31 * dt;
       ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'].forEach(function(k){ var w = parts[k]; if (!w) return; w.rotation.x = wheelSpin; if (k.charAt(6) === 'F') w.rotation.y = -steerCur * 0.55; });
     }
-    doorCur.L += (doorT.L - doorCur.L) * 0.08; doorCur.R += (doorT.R - doorCur.R) * 0.08;
+    doorCur.L += (doorT.L - doorCur.L) * A(0.08); doorCur.R += (doorT.R - doorCur.R) * A(0.08);
     if (parts.door_FL) parts.door_FL.rotation.y = -doorCur.L * 1.08;
     if (parts.door_FR) parts.door_FR.rotation.y = doorCur.R * 1.08;
     if (driveMode && camPosTarget){   // a câmera sobe ao chegar num cruzamento e desce depois dele
-      overheadCur += (overhead - overheadCur) * 0.035;
+      overheadCur += (overhead - overheadCur) * A(0.035);
       var k = overheadCur * overheadCur * (3 - 2 * overheadCur);
       camPosTarget.set(0, CAM_DRIVE.p[1] + (CAM_TOP.p[1] - CAM_DRIVE.p[1]) * k, CAM_DRIVE.p[2] + (CAM_TOP.p[2] - CAM_DRIVE.p[2]) * k);
       camLookTarget.set(0, CAM_DRIVE.l[1] + (CAM_TOP.l[1] - CAM_DRIVE.l[1]) * k, CAM_DRIVE.l[2] + (CAM_TOP.l[2] - CAM_DRIVE.l[2]) * k);
     }
     // faixa da seta piscando
-    sigBlink += 0.12;
+    sigBlink += 0.12 * f;
     // em trânsito lento a faixa fica mais forte e colada no carro: é o corredor por onde vem a moto
     var sigOp = driveMode ? ((sigStrong ? 0.34 : 0.18) + (sigStrong ? 0.26 : 0.14) * Math.abs(Math.sin(sigBlink))) : 0;
-    if (sigLeft){ sigLeft.position.x += ((sigStrong ? 2.4 : 3.6) - sigLeft.position.x) * 0.2; sigRight.position.x = -sigLeft.position.x; }
-    if (sigLeft) sigLeft.material.opacity += (((signalDir < 0) ? sigOp : 0) - sigLeft.material.opacity) * 0.3;
-    if (sigRight) sigRight.material.opacity += (((signalDir > 0) ? sigOp : 0) - sigRight.material.opacity) * 0.3;
+    if (sigLeft){ sigLeft.position.x += ((sigStrong ? 2.4 : 3.6) - sigLeft.position.x) * A(0.2); sigRight.position.x = -sigLeft.position.x; }
+    if (sigLeft) sigLeft.material.opacity += (((signalDir < 0) ? sigOp : 0) - sigLeft.material.opacity) * A(0.3);
+    if (sigRight) sigRight.material.opacity += (((signalDir > 0) ? sigOp : 0) - sigRight.material.opacity) * A(0.3);
     renderer.render(scene, camera);
   }
 
@@ -524,9 +571,9 @@ window.Car3D = (function(){
     gx.fillStyle = gg; gx.fillRect(0, 0, 64, 64); glowT = new THREE.CanvasTexture(gc); return glowT;
   }
   function applyLamps(){
-    head.forEach(function(h){ if (h.material.emissive) h.material.emissive.setHex(lampsOn ? 0xfff0c0 : 0x000000); });
-    tail.forEach(function(t){ if (t.material.emissive){ t.material.emissive.setHex((lampsOn || brakeOn) ? 0xff2a1c : 0x000000); t.material.emissiveIntensity = brakeOn ? 1 : 0.45; } });
-    glows.forEach(function(g){ g.material.opacity = g.userData.k === 'h' ? (lampsOn ? 0.9 : 0) : (brakeOn ? 0.85 : 0); });
+    head.forEach(function(h){ if (h.material.emissive) h.material.emissive.setHex((lampsOn || welcomeUntil) ? 0xfff0c0 : 0x000000); });
+    tail.forEach(function(t){ if (t.material.emissive){ t.material.emissive.setHex((lampsOn || brakeOn || welcomeUntil) ? 0xff2a1c : 0x000000); t.material.emissiveIntensity = brakeOn ? 1 : 0.45; } });
+    glows.forEach(function(g){ g.material.opacity = g.userData.k === 'h' ? ((lampsOn || welcomeUntil) ? 0.9 : 0) : (brakeOn ? 0.85 : (welcomeUntil ? 0.5 : 0)); });
   }
   function setLights(on){ lampsOn = !!on; applyLamps(); }
   function setBrake(on){ brakeOn = !!on; applyLamps(); }
@@ -548,7 +595,7 @@ window.Car3D = (function(){
     setOverhead: function(k){ overhead = Math.max(0, Math.min(1, k || 0)); },
     setPose: function(e, n, headingRad){ poseT.e = e; poseT.n = n; if (headingRad != null) poseT.h = headingRad;
       if (!poseInit){ poseInit = true; pose.e = e; pose.n = n; pose.h = poseT.h; } },
-    setCharge: function(show, active){ chargeShown = !!show; chargeActive = !!active; if (chargeGroup) chargeGroup.visible = chargeShown;
+    setCharge: function(show, active){ if (!!show !== chargeShown && introDone && !driveMode) startTween(1300); chargeShown = !!show; chargeActive = !!active; if (chargeGroup) chargeGroup.visible = chargeShown;
       if (camPosTarget && !driveMode){ var cc = chargeShown ? CAM_CHG : CAM_PARK; camPosTarget.set((chargeShown && portSide === 'RL') ? -cc.p[0] : cc.p[0], cc.p[1], cc.p[2]); camLookTarget.set(cc.l[0], cc.l[1], cc.l[2]); } },
     setPort: function(side){ portSide = side === 'RL' ? 'RL' : 'FR'; buildCharger(); },
     setPathColor: function(hex){ if (pathMesh) pathMesh.material.color.set(hex); },
@@ -562,8 +609,10 @@ window.Car3D = (function(){
     _night: function(v){ nightOverride = v; applyTimeOfDay(); },
     setNight: function(v){ nightOverride = v; applyTimeOfDay(); },
     setMode: function(mode){
+      var was = driveMode;
       driveMode = mode === 'drive';
       baseYawTarget = driveMode ? 0 : Math.PI;
+      if (was !== driveMode && introDone) startTween(driveMode ? 1700 : 1400);
       var cam = driveMode ? CAM_DRIVE : CAM_PARK;
       if (camPosTarget){ camPosTarget.set(cam.p[0], cam.p[1], cam.p[2]); camLookTarget.set(cam.l[0], cam.l[1], cam.l[2]); }
       applyStreetVis();
@@ -575,7 +624,7 @@ window.Car3D = (function(){
       if (!ok || !d) return;
       var beamOn = d.dayLight === 1 || d.dayLight === 2;
       setLights(beamOn);
-      setBrake(!!d.reverse);
+      reverseOn = !!d.reverse; setBrake(reverseOn || braking);
       charging = !!d.plugged;
       lightsOn = beamOn;
       if (lightPool) lightPool.visible = driveMode && nightFactor() > 0.5 && beamOn;

@@ -742,7 +742,7 @@ public class PanelActivity extends Activity {
                 body.put("model", chain[attempt]);
                 body.put("max_tokens", 400);
                 body.put("system", "Você é o assistente de bordo do MINI VISION, no BYD Dolphin Mini do Evan. "
-                        + "Se o JSON trouxer nome_do_assistente, esse é o seu nome: atenda por ele. "
+                        + "Se o JSON trouxer nome_do_assistente, esse é o seu nome: atenda por ele e, se for nome feminino, fale de si no feminino. "
                         + "Converse em português do Brasil, de forma natural e direta. Ele costuma estar dirigindo e a resposta pode ser falada: "
                         + "use no máximo três frases curtas, sem listas e sem formatação. "
                         + "Você enxerga o estado do carro, onde ele está, a rota e a previsão do tempo no JSON abaixo. "

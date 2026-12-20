@@ -301,3 +301,5 @@ button.rowi span:last-child{flex:none;font-size:.85em}
 .ai.nokey .ai-key{display:block}
 
 input.mini{width:9em;height:2.3em;border-radius:.6em;border:1px solid var(--line);background:#101216;color:var(--tx);padding:0 .7em;font:inherit;font-size:.9em;outline:none}
+
+#car3d{opacity:0;transition:opacity .9s ease}#car3d.ready{opacity:1}
