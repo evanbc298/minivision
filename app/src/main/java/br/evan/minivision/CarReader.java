@@ -219,7 +219,15 @@ public final class CarReader {
 
         // --- Luzes ---
         put(m, "odo", intOrNull("getTotalMileageValue"));
-        put(m, "turnLight", intOrNull("getTurnLightState"));
+        // seta: o carro informa a fase do pisca (2 e 3 = esquerda, 4 e 5 = direita, 6 e 7 = pisca-alerta).
+        // Para a tela vai sempre 2 = esquerda, 3 = direita, 0 = nada; o valor cru segue junto para o Relatório.
+        Integer turnRaw = intOrNull("getTurnLightFlashState", "getTurnLightState");
+        if (turnRaw != null) {
+            int tr = turnRaw;
+            put(m, "turnRaw", turnRaw);
+            put(m, "turnLight", (tr == 2 || tr == 3) ? 2 : (tr == 4 || tr == 5) ? 3 : 0);
+            m.put("hazard", tr == 6 || tr == 7);
+        }
         // sensores de estacionamento: um nível por sensor (0 livre, 2 longe, 3 médio, 4 perto), na ordem do carro
         try {
             Object rd = call("getAllRadarProbeStates");

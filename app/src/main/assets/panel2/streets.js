@@ -3,6 +3,7 @@
 window.MVStreets = (function () {
   var WIDTH = { motorway: 14, trunk: 12, primary: 10, secondary: 9, tertiary: 8, residential: 6.5, unclassified: 6.5, living_street: 5.5, service: 4 };
   var junctions = [], aerial = true, W = [], ends = {};
+  var mvP = null, moveH = null, epIx = 0;
   var snap = null, marks = [], pendingMarks = [], nextMark = null, curveKmh = null;
   var origin = null, fetchAt = null, busy = false, lastTry = 0, kmh = 0, prev = null;
   function meters(lat, lon) { return [(lon - origin.lon) * 111320 * Math.cos(origin.lat * Math.PI / 180), (lat - origin.lat) * 110540]; }
@@ -58,14 +59,18 @@ window.MVStreets = (function () {
       }).catch(function () {});
   }
   function fetchAround(lat, lon) {
-    if (busy || Date.now() - lastTry < 8000) return; busy = true; lastTry = Date.now();
-    if (window._demoWays) { fetchAt = { lat: lat, lon: lon }; pendingMarks = window._demoMarks || []; load(window._demoWays); fetchBuildings(lat, lon); busy = false; return; }
-    var q = '[out:json][timeout:12];way[highway~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(_link)?$"](around:420,' + lat + ',' + lon + ');' +
-      'node[highway~"^(traffic_signals|crossing|speed_camera)$"](around:420,' + lat + ',' + lon + ');node[traffic_calming~"^(bump|hump|table|yes)$"](around:420,' + lat + ',' + lon + ');' +
+    if (busy || Date.now() - lastTry < 5000) return; busy = true; lastTry = Date.now();
+    var carAt = { lat: lat, lon: lon };
+    // o centro da busca vai uns 220 m à frente do carro: sobra rua carregada no sentido em que ele anda
+    if (lastH != null && kmh > 12) { lat += Math.cos(lastH) * 220 / 110540; lon += Math.sin(lastH) * 220 / (111320 * Math.cos(lat * Math.PI / 180)); }
+    if (window._demoWays) { fetchAt = carAt; pendingMarks = window._demoMarks || []; load(window._demoWays); fetchBuildings(lat, lon); busy = false; return; }
+    var q = '[out:json][timeout:12];way[highway~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(_link)?$"](around:620,' + lat + ',' + lon + ');' +
+      'node[highway~"^(traffic_signals|crossing|speed_camera)$"](around:620,' + lat + ',' + lon + ');node[traffic_calming~"^(bump|hump|table|yes)$"](around:620,' + lat + ',' + lon + ');' +
       'nwr[amenity~"^(school|kindergarten)$"](around:320,' + lat + ',' + lon + '););out geom;';
     q = q.replace('[timeout:12];way', '[timeout:12];(way');
-    fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q) })
-      .then(function (r) { return r.json(); })
+    var EP = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+    fetch(EP[epIx % EP.length], { method: 'POST', body: 'data=' + encodeURIComponent(q) })
+      .then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); })
       .then(function (j) {
         var marks = [];
         (j.elements || []).forEach(function (e) { var tg = e.tags || {}, k = tg.highway === 'speed_camera' ? 'radar' : tg.highway === 'traffic_signals' ? 'signal' : tg.highway === 'crossing' ? 'cross' : tg.traffic_calming ? 'bump' : tg.amenity ? 'school' : null; if (!k) return;
@@ -74,16 +79,20 @@ window.MVStreets = (function () {
         pendingMarks = marks;
         var ways = (j.elements || []).filter(function (e) { return e.tags && e.tags.highway && e.geometry && e.geometry.length > 1; })
           .map(function (e) { return { type: e.tags && e.tags.highway, name: e.tags && e.tags.name, max: e.tags && parseInt(e.tags.maxspeed, 10) || null, lanes: e.tags && parseInt(e.tags.lanes, 10) || 0, oneway: !!(e.tags && (e.tags.oneway === 'yes' || e.tags.junction === 'roundabout')), round: !!(e.tags && (e.tags.junction === 'roundabout' || e.tags.junction === 'circular')), pts: e.geometry.map(function (g) { return [g.lat, g.lon]; }) }; });
-        if (ways.length) { fetchAt = { lat: lat, lon: lon }; load(ways); setTimeout(function () { fetchBuildings(lat, lon); }, 1200); }
-      }).catch(function () {}).then(function () { busy = false; });
+        if (ways.length) { fetchAt = carAt; load(ways); setTimeout(function () { fetchBuildings(lat, lon); }, 1200); }
+      }).catch(function () { epIx++; }).then(function () { busy = false; });   // falhou: na próxima tenta o servidor reserva
   }
   function onGps(lat, lon, headingDeg) {
     if (lat == null || lon == null) return;
     if (!origin) origin = { lat: lat, lon: lon };
+    // rumo: se o GPS não informar (ou o carro estiver devagar), usa o deslocamento dos últimos metros
+    if (!mvP) mvP = { lat: lat, lon: lon };
+    else { var mvD = dist(mvP, { lat: lat, lon: lon }); if (mvD > 6) { var bx = (lon - mvP.lon) * Math.cos(lat * Math.PI / 180), by = lat - mvP.lat; moveH = (Math.atan2(bx, by) * 180 / Math.PI + 360) % 360; mvP = { lat: lat, lon: lon }; } }
+    if (headingDeg == null && moveH != null) headingDeg = moveH; if (headingDeg != null) window._heading = headingDeg;
     var now = Date.now();
     if (prev) { var d = dist(prev, { lat: lat, lon: lon }), dt = (now - prev.t) / 1000; if (dt > 0.4) { kmh = kmh * 0.5 + (d / dt * 3.6) * 0.5; prev = { lat: lat, lon: lon, t: now }; } }
     else prev = { lat: lat, lon: lon, t: now };
-    if (!fetchAt || dist(fetchAt, { lat: lat, lon: lon }) > 200) fetchAround(lat, lon);
+    if (!fetchAt || dist(fetchAt, { lat: lat, lon: lon }) > 220) fetchAround(lat, lon);
     var m = meters(lat, lon);
     if (headingDeg != null) lastH = headingDeg * Math.PI / 180;
     var street = lastH == null ? null : ahead(m, lastH);   // também atualiza a rua atual (nome, limite, tipo)

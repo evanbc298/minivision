@@ -221,7 +221,8 @@ public class PanelActivity extends Activity {
         if (loc == null) return;
         final double lat = loc.getLatitude(), lon = loc.getLongitude();
         if (lat == 0 && lon == 0) return;
-        final float bearing = loc.hasBearing() ? loc.getBearing() : -1f;
+        // parado ou devagar, o rumo do GPS gira à toa: só vale acima de uns 6 km/h
+        final float bearing = (loc.hasBearing() && loc.hasSpeed() && loc.getSpeed() > 1.7f) ? loc.getBearing() : -1f;
         boolean same = lastLat != null && Math.abs(lastLat - lat) < 1e-7 && Math.abs(lastLon - lon) < 1e-7;
         lastLat = lat; lastLon = lon; gpsFixAt = System.currentTimeMillis(); gpsFrom = from;
         if (!same) prefs.edit().putInt("lastLat", (int) Math.round(lat * 1e6)).putInt("lastLon", (int) Math.round(lon * 1e6)).apply();

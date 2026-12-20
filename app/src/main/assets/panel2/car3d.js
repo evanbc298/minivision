@@ -34,7 +34,7 @@ window.Car3D = (function(){
   var CAM_CHG = { p: [2.87, 2.31, -5.0], l: [0, 0.55, 0] };        // recarga: mais aberto, para caber o carregador
   var CAM_TOP = { p: [0, 30, -9.5], l: [0, 0, 6.5] };   // vista de cima: cruzamentos e rotatórias
   var overhead = 0, overheadCur = 0;
-  var CAM_DRIVE = { p: [0, 7.0, -13.0], l: [0, 0.4, 8] };   // mais alta e afastada: dá para ver o entorno
+  var CAM_DRIVE = { p: [0, 9.4, -18.0], l: [0, 0.4, 9.5] };   // mais alta e afastada: dá para ver o entorno
 
   function roundedRectShape(w, l, r){
     var s = new THREE.Shape();
@@ -475,6 +475,14 @@ window.Car3D = (function(){
         idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3); v += 4;
       }
     });
+    // cantos redondos: um disco em cada ponto da rua, do tamanho da largura, fecha as quinas e as pontas
+    if (scale === 1) ways.forEach(function(w){ var r = (w.w || 6) / 2, p = w.pts, N = 12;
+      for (var i = 0; i < p.length; i++){ if (v > 180000) return; var cx = -p[i][0], cz = p[i][1];
+        if (i > 0 && i < p.length - 1){ var a1 = Math.atan2(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]), a2 = Math.atan2(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]), da = Math.abs(a2 - a1); if (da > Math.PI) da = 2 * Math.PI - da; if (da < 0.06) continue; }   // trecho reto: não precisa
+        pos.push(cx, y, cz); var c0 = v; v++;
+        for (var k = 0; k < N; k++){ var an = k / N * Math.PI * 2; pos.push(cx + Math.cos(an) * r, y, cz + Math.sin(an) * r); }
+        for (k = 0; k < N; k++) idx.push(c0, c0 + 1 + k, c0 + 1 + (k + 1) % N);
+        v += N; } });
     var g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
     return g;

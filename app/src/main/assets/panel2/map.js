@@ -132,7 +132,7 @@ window.updateGps = function(lat, lon, heading){
   mvMap.setView(p, navOn ? Math.max(mvMap.getZoom(), 17) : mvMap.getZoom(), { animate: true, duration: 0.5 });
   if (mvMarker){
     mvMarker.setLatLng(p);
-    mvMarker.setIcon(carIcon(heading || 0));
+    mvMarker.setIcon(carIcon(heading != null ? heading : (window._heading || 0)));   // sem rumo novo, mantém o último
   }
   if (navOn) { try { MVNav.onGps(lat, lon, heading); } catch (e) {} }
 };
