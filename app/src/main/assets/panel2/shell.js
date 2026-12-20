@@ -209,6 +209,36 @@
   var locked = function (d) { return ['lockFL', 'lockFR', 'lockRL', 'lockRR'].every(function (k) { return d[k] !== 0; }); };
   var rest = function (m) { if (m == null) return '--'; var h = Math.floor(m / 60), r = m % 60; return (h ? h + ' h ' : '') + r + ' min'; };
   function tile(icon, title, sub, cls) { return '<div class="tile ' + (cls || '') + '"><i data-ic="' + icon + '"></i><b>' + title + '</b><small>' + sub + '</small></div>'; }
+  // ---------- Sessão de recarga: o que entrou desde que o cabo foi ligado ----------
+  var BATT_KWH = 38;   // bateria do Dolphin Mini (aproximado: a energia é estimada pela variação de %)
+  var chg = null, chgHist = [], chgPrice = 0, chgWas = false, chgDoneSaid = false;
+  try { chg = JSON.parse(localStorage.getItem('mvChgNow') || 'null'); chgHist = JSON.parse(localStorage.getItem('mvChgHist') || '[]'); chgPrice = parseFloat(localStorage.getItem('mvChgPrice') || '0') || 0; } catch (e) {}
+  function chgSave() { try { localStorage.setItem('mvChgNow', JSON.stringify(chg)); localStorage.setItem('mvChgHist', JSON.stringify(chgHist.slice(0, 8))); } catch (e) {} }
+  function chgStats(c) {
+    if (!c || c.soc0 == null || c.soc1 == null) return null;
+    var gain = Math.max(0, c.soc1 - c.soc0), kwh = gain * BATT_KWH / 100, min = Math.max(0, Math.round(((c.t1 || Date.now()) - c.t0) / 60000));
+    return { gain: gain, kwh: kwh, min: min, km: (c.r0 != null && c.r1 != null) ? Math.max(0, c.r1 - c.r0) : null, cost: chgPrice ? kwh * chgPrice : null, peak: c.peak || 0 };
+  }
+  function dur(m) { return m >= 60 ? Math.floor(m / 60) + ' h ' + ('0' + (m % 60)).slice(-2) : m + ' min'; }
+  function money(v) { return 'R$ ' + v.toFixed(2).replace('.', ','); }
+  function kwhTxt(v) { return v.toFixed(1).replace('.', ',') + ' kWh'; }
+  function chgLine(st) { return st ? '+' + st.gain + '% · ' + (st.km != null ? '+' + st.km + ' km · ' : '') + kwhTxt(st.kwh) + (st.cost != null ? ' · ' + money(st.cost) : '') : ''; }
+  function chgEndClock(restMin) { if (!(restMin > 0)) return ''; var t = new Date(Date.now() + restMin * 60000); return ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2); }
+  function chgTick(d, soc) {
+    var plugged = !!(d.plugged || d.charging), now = Date.now();
+    if (plugged && soc != null) {
+      // sessão guardada de outra recarga (mais de 20 min sem atualizar, ou bateria abaixo do início): começa outra
+      if (chg && (now - (chg.t1 || chg.t0) > 20 * 60000 || soc < chg.soc0 - 1)) { chgHist.unshift(chg); chg = null; }
+      if (!chg) { chg = { t0: now, soc0: soc, r0: d.rangeKm, peak: 0, type: d.chargeType }; chgDoneSaid = false; }
+      chg.t1 = now; chg.soc1 = soc; chg.r1 = d.rangeKm; if (d.charging && d.chargePower > chg.peak) chg.peak = d.chargePower;
+      if (chgWas && !d.charging && soc >= 99 && !chgDoneSaid) { chgDoneSaid = true; snd('charge'); toast('Recarga concluída · ' + chgLine(chgStats(chg))); }
+      chgWas = !!d.charging; chgSave();
+    } else if (!plugged && chg) {
+      var st = chgStats(chg); if (st && (st.gain > 0 || st.min >= 5)) { chgHist.unshift(chg); toast('Recarga encerrada · ' + chgLine(st)); }
+      chg = null; chgWas = false; chgSave();
+    }
+  }
+
   function row(a, b) { return '<div class="rowi"><span>' + a + '</span><span>' + b + '</span></div>'; }
   var VIEWS = {
     controls: function (d) {
@@ -235,7 +265,15 @@
     charge: function (d) {
       return '<h2>Recarga</h2><div class="big">' + fmt(d.soc) + '<small>%</small></div><div class="rows" style="margin-top:1.200em">' +
         row('Autonomia', fmt(d.rangeKm, ' km')) + row('Estado', d.charging ? 'Carregando' : d.plugged ? 'Cabo conectado' : 'Desconectado') +
-        row('Potência', d.charging ? fmt(d.chargePower, ' kW', 1) : '--') + row('Tempo restante', d.charging ? rest(d.chargeRestMin) : '--') + '</div>';
+        row('Potência', d.charging ? fmt(d.chargePower, ' kW', 1) : '--') + row('Tempo restante', d.charging ? rest(d.chargeRestMin) : '--') +
+        (d.charging && chgEndClock(d.chargeRestMin) ? row('Termina às', chgEndClock(d.chargeRestMin)) : '') + '</div>' +
+        (function () { var st = chgStats(chg); if (!st) return '';
+          return '<h3>Esta recarga</h3><div class="rows">' + row('Entrou', '+' + st.gain + '% · ' + kwhTxt(st.kwh)) + (st.km != null ? row('Autonomia ganha', '+' + st.km + ' km') : '') +
+            row('Tempo ligado', dur(st.min)) + (st.peak ? row('Pico de potência', fmt(st.peak, ' kW', 1)) : '') + (st.cost != null ? row('Custo estimado', money(st.cost)) : '') + '</div>'; })() +
+        '<h3>Preço da energia</h3><div class="rows"><div class="rowi"><span>R$ por kWh</span><span class="seg"><button data-price="-1">‹</button><button class="on">' + (chgPrice ? chgPrice.toFixed(2).replace('.', ',') : 'não definido') + '</button><button data-price="1">›</button></span></div></div>' +
+        (chgHist.length ? '<h3>Últimas recargas</h3><div class="rows">' + chgHist.slice(0, 5).map(function (c) { var st = chgStats(c), t = new Date(c.t0);
+          return row(('0' + t.getDate()).slice(-2) + '/' + ('0' + (t.getMonth() + 1)).slice(-2) + ' · ' + c.soc0 + '% → ' + c.soc1 + '%', st ? kwhTxt(st.kwh) + ' · ' + dur(st.min) + (st.cost != null ? ' · ' + money(st.cost) : '') : ''); }).join('') + '</div>' : '') +
+        '<p class="note">A energia é estimada pela variação da bateria (' + BATT_KWH + ' kWh). O app só registra enquanto está aberto.</p>';
     },
     tyres: function (d) {
       var ok = !(d.tyre && d.tyre !== 0);
@@ -273,8 +311,12 @@
     [].forEach.call($('smenu').children, function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === tab); });
     $('sbody').innerHTML = VIEWS[tab](last); paintIcons($('sbody'));
   }
-  function openSheet(t) { tab = t || tab; renderSheet(); $('sheet').classList.add('on'); $('sheet').setAttribute('aria-hidden', 'false'); $('dkCar').classList.add('on'); }
-  function closeSheet() { $('sheet').classList.remove('on'); $('sheet').setAttribute('aria-hidden', 'true'); $('dkCar').classList.remove('on'); }
+  var autoSplit = false;
+  function openSheet(t) { tab = t || tab;
+    // na recarga em tela cheia o painel da direita está recolhido: abre-o para os controles aparecerem
+    if ($('app').getAttribute('data-state') === 'charge' && !$('app').classList.contains('split')) { $('app').classList.add('split'); autoSplit = true; if (has3d) setTimeout(function () { Car3D.resize(); }, 60); }
+    renderSheet(); $('sheet').classList.add('on'); $('sheet').setAttribute('aria-hidden', 'false'); $('dkCar').classList.add('on'); }
+  function closeSheet() { if (autoSplit) { autoSplit = false; $('app').classList.remove('split'); if (has3d) setTimeout(function () { Car3D.resize(); }, 60); } $('sheet').classList.remove('on'); $('sheet').setAttribute('aria-hidden', 'true'); $('dkCar').classList.remove('on'); }
   $('dkCar').addEventListener('click', function () { $('sheet').classList.contains('on') ? closeSheet() : openSheet('controls'); });
   $('dkTemp').addEventListener('click', function () { openSheet('climate'); });
   $('search').addEventListener('click', function () { openSheet('nav'); });
@@ -289,6 +331,7 @@
     var po = e.target.closest('[data-port]'), fo = e.target.closest('[data-force]');
     if (e.target.closest('[data-ainame]')) { aiName = ($('aiNameIn').value || '').trim(); try { localStorage.setItem('mvAiName', aiName); } catch (e9) {} $('aiNameIn').blur(); toast(aiName ? 'Agora ela se chama ' + aiName : 'Nome removido'); renderSheet(); return; }
     var vz = e.target.closest('[data-voz]'); if (vz) { call('setVoice', vz.getAttribute('data-voz')); setTimeout(renderSheet, 300); return; }
+    var pr = e.target.closest('[data-price]'); if (pr) { chgPrice = Math.max(0, Math.min(5, Math.round((chgPrice + 0.05 * parseInt(pr.getAttribute('data-price'), 10)) * 100) / 100)); try { localStorage.setItem('mvChgPrice', String(chgPrice)); } catch (e8) {} renderSheet(); return; }
     var mo = e.target.closest('[data-model]'); if (mo) { aiModel = mo.getAttribute('data-model'); try { localStorage.setItem('mvModel', aiModel); } catch (e8) {} renderSheet(); return; }
     if (e.target.closest('[data-aivoice]')) { aiVoice = !aiVoice; try { localStorage.setItem('mvAiVoice', aiVoice ? '1' : '0'); } catch (e6) {} renderSheet(); return; }
     if (e.target.closest('[data-navvoice]')) { window._navVoice = !window._navVoice; try { localStorage.setItem('mvNavVoice', window._navVoice ? '1' : '0'); } catch (e7) {} renderSheet(); return; }
@@ -412,7 +455,9 @@
     $('tagPlug').lastElementChild.textContent = d.charging ? 'Carregando' : 'Cabo conectado';
     $('app').setAttribute('data-plug', d.charging ? 'on' : 'idle');
     $('ciState').textContent = d.charging ? 'Carregando' : 'Cabo conectado'; $('ciSoc').textContent = soc == null ? '--' : soc;
-    $('ciRest').textContent = d.charging ? 'Faltam ' + rest(d.chargeRestMin) + ' para completar' : 'Recarga parada';
+    chgTick(d, soc);
+    $('ciRest').textContent = d.charging ? 'Faltam ' + rest(d.chargeRestMin) + (chgEndClock(d.chargeRestMin) ? ' · termina às ' + chgEndClock(d.chargeRestMin) : '') : (soc >= 99 ? 'Recarga concluída' : 'Recarga parada');
+    $('ciLimit').textContent = chgLine(chgStats(chg));
     $('ciPower').textContent = d.charging ? fmt(d.chargePower, ' kW', 1).replace('.', ',') : '-- kW'; $('ciRange').textContent = fmt(d.rangeKm, ' km de autonomia');
     // pneus
     $('pFL').textContent = psi(d.pFL); $('pFR').textContent = psi(d.pFR); $('pRL').textContent = psi(d.pRL); $('pRR').textContent = psi(d.pRR);

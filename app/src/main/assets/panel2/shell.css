@@ -303,3 +303,5 @@ button.rowi span:last-child{flex:none;font-size:.85em}
 input.mini{width:9em;height:2.3em;border-radius:.6em;border:1px solid var(--line);background:#101216;color:var(--tx);padding:0 .7em;font:inherit;font-size:.9em;outline:none}
 
 #car3d{opacity:0;transition:opacity .9s ease}#car3d.ready{opacity:1}
+
+#sheet h3{font-size:.8em;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--tx3,#8a8f98);margin:1.5em 0 .6em}
