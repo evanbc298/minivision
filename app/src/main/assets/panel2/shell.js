@@ -229,10 +229,16 @@
   // Só com a chave da OpenAI no aparelho. Se não conectar em 12 s ou der erro, cai sozinho no modo antigo (pergunta, espera, resposta).
   var rtPref = true; try { rtPref = localStorage.getItem('mvRt') !== '0'; } catch (e) {}
   var rtFailAt = 0;
+  // interromper a assistente no meio da fala: ligado no celular, desligado no carro (onde o eco atrapalha), a não ser que o dono escolha
+  function rtBarge() { try { var v = localStorage.getItem('mvRtBarge'); if (v != null) return v === '1'; } catch (e) {} return !last.ok; }
   function rtCan() { return rtPref && !!MV().realtimeToken && !!MV().hasVoiceKey && MV().hasVoiceKey() && !!window.RTCPeerConnection && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && Date.now() - rtFailAt > 5 * 60000; }
   var RT = (function () {
     var pc = null, dc = null, mic = null, audio = null, idleT = null, maxT = null, failT = null, on = false, starting = false;
     function ui(s, label) { $('ai').setAttribute('data-s', s); $('aiState').textContent = label; }
+    // No carro, o som dos alto-falantes volta pelo microfone e ela se interrompe sozinha. Enquanto ela fala, o microfone fica
+    // fechado (a não ser que "Permitir interromper" esteja ligado); reabre logo depois que ela termina.
+    var micT = null;
+    function micOn(v) { if (!v && rtBarge()) return; try { if (mic) mic.getAudioTracks().forEach(function (k) { k.enabled = v; }); } catch (e) {} }
     function bump() { clearTimeout(idleT); idleT = setTimeout(function () { stop(); }, 30000); }   // 30 s sem ninguém falar: encerra (a conversa aberta custa)
     function stop() {
       on = false; starting = false; clearTimeout(idleT); clearTimeout(maxT); clearTimeout(failT);
@@ -246,8 +252,8 @@
       var m; try { m = JSON.parse(e.data); } catch (x) { return; } var ty = m.type || '';
       if (ty === 'input_audio_buffer.speech_started') { ui('listen', 'Ouvindo'); bump(); }
       else if (ty === 'input_audio_buffer.speech_stopped') { ui('think', 'Pensando'); bump(); }
-      else if (ty === 'output_audio_buffer.started') { ui('speak', 'Respondendo'); bump(); }
-      else if (ty === 'output_audio_buffer.stopped' || ty === 'output_audio_buffer.cleared') { ui('listen', 'Ouvindo'); bump(); }
+      else if (ty === 'output_audio_buffer.started') { ui('speak', 'Respondendo'); bump(); micOn(false); }
+      else if (ty === 'output_audio_buffer.stopped' || ty === 'output_audio_buffer.cleared') { ui('listen', 'Ouvindo'); bump(); clearTimeout(micT); micT = setTimeout(function () { micOn(true); }, 350); }
       else if (ty === 'response.done') {
         var out = (m.response && m.response.output) || [], called = false, bye = false;
         out.forEach(function (it) { if (!it || it.type !== 'function_call') return; var args = {}; try { args = JSON.parse(it.arguments || '{}'); } catch (x) {}
@@ -614,7 +620,7 @@
           if (MV().hasVoiceKey && MV().hasVoiceKey()) return '';   // com a voz natural conectada, as vozes do aparelho só confundem
           return vs.length ? '<div class="rowi"><span>Voz</span><span class="seg">' + vs.slice(0, 8).map(function (v, i) { return '<button data-voz="' + esc(v.name) + '" class="' + (v.on ? 'on' : '') + '">Voz ' + (i + 1) + (v.online ? ' (online)' : '') + '</button>'; }).join('') + '</span></div>' : ''; })() +
         '<div class="rowi"><span>Modelo do assistente</span><span class="seg">' + [['claude-fable-5-2', 'Mais capaz'], ['claude-sonnet-5-5', 'Equilibrado'], ['claude-haiku-5-5', 'Mais rápido']].map(function (m) { return '<button data-model="' + m[0] + '" class="' + (aiModel === m[0] ? 'on' : '') + '">' + m[1] + '</button>'; }).join('') + '</span></div>' +
-        (MV().realtimeToken ? '<div class="rowi"><span>Conversa em tempo real</span><span class="seg"><button data-rt="1" class="' + (rtPref ? 'on' : '') + '">' + (rtPref ? 'Ligada' : 'Desligada') + '</button></span></div><p class="note">Ela ouve e fala ao mesmo tempo, e você pode interromper. Nesse modo quem conversa é o modelo de voz da OpenAI; o Claude continua respondendo no modo antigo e escrevendo as boas-vindas. A conversa encerra sozinha depois de 30 segundos de silêncio.</p>' : '') +
+        (MV().realtimeToken ? '<div class="rowi"><span>Conversa em tempo real</span><span class="seg"><button data-rt="1" class="' + (rtPref ? 'on' : '') + '">' + (rtPref ? 'Ligada' : 'Desligada') + '</button></span></div><div class="rowi"><span>Permitir interromper a assistente</span><span class="seg"><button data-rtbarge="1" class="' + (rtBarge() ? 'on' : '') + '">' + (rtBarge() ? 'Ligado' : 'Desligado') + '</button></span></div><p class="note">Desligado, o microfone fecha enquanto ela fala: é o melhor no carro, onde o som dos alto-falantes volta pelo microfone e a faz parar no meio da frase. Ligado, você pode cortá-la a qualquer momento.</p><p class="note">Ela ouve e fala ao mesmo tempo. Nesse modo quem conversa é o modelo de voz da OpenAI; o Claude continua respondendo no modo antigo e escrevendo as boas-vindas. A conversa encerra sozinha depois de 30 segundos de silêncio.</p>' : '') +
         '<div class="rowi"><span>Legenda do assistente</span><span class="seg"><button data-aicap="1" class="' + (aiCap ? 'on' : '') + '">' + (aiCap ? 'Ligada' : 'Desligada') + '</button></span></div>' +
         '<div class="rowi"><span>Assistente fala as respostas</span><span class="seg"><button data-aivoice="1" class="' + (aiVoice ? 'on' : '') + '">' + (aiVoice ? 'Ligado' : 'Desligado') + '</button></span></div>' +
         '<div class="rowi"><span>Voz na navegação</span><span class="seg"><button data-navvoice="1" class="' + (window._navVoice ? 'on' : '') + '">' + (window._navVoice ? 'Ligada' : 'Desligada') + '</button></span></div>' +
@@ -708,6 +714,7 @@
     if (e.target.closest('[data-rkeys]')) { if (!call('receiveKeys')) toast('Disponível no aplicativo instalado'); return; }
     if (e.target.closest('[data-vkey]')) { if (!call('setVoiceKey')) toast('Disponível no aplicativo instalado'); return; }
     var cv = e.target.closest('[data-cvoz]'); if (cv) { call('setCloudVoice', cv.getAttribute('data-cvoz')); setTimeout(renderSheet, 200); return; }
+    if (e.target.closest('[data-rtbarge]')) { try { localStorage.setItem('mvRtBarge', rtBarge() ? '0' : '1'); } catch (e13) {} renderSheet(); return; }
     if (e.target.closest('[data-rt]')) { rtPref = !rtPref; rtFailAt = 0; try { localStorage.setItem('mvRt', rtPref ? '1' : '0'); } catch (e12) {} renderSheet(); return; }
     if (e.target.closest('[data-aicap]')) { aiCap = !aiCap; try { localStorage.setItem('mvAiCap', aiCap ? '1' : '0'); } catch (e11) {} renderSheet(); return; }
     if (e.target.closest('[data-aivoice]')) { aiVoice = !aiVoice; try { localStorage.setItem('mvAiVoice', aiVoice ? '1' : '0'); } catch (e6) {} renderSheet(); return; }

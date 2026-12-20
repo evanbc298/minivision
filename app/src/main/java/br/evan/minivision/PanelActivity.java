@@ -1346,13 +1346,22 @@ public class PanelActivity extends Activity {
                 + "Você não tem dados de trânsito ao vivo: se perguntarem, diga isso e ofereça abrir o Maps ou o Waze. "
                 + "Se não souber, diga que não sabe em vez de supor. Quando ele se despedir, despeça-se em uma frase e chame encerrar_conversa. "
                 + "Estado do carro ao começar (JSON): " + (context == null ? "{}" : context);
-        String[] models = {"gpt-realtime-2.1-mini", "gpt-realtime-2.1"};
+        // Duas tentativas por modelo: a primeira com o ajuste para carro (microfone longe da boca, ruído de cabine, e a fala
+        // dela não se interrompe com barulho); se o serviço recusar esse ajuste, vai sem ele.
+        String[] models = {"gpt-realtime-2.1-mini", "gpt-realtime-2.1-mini", "gpt-realtime-2.1"};
         String lastErr = "falhou";
-        for (String model : models) {
+        for (int mi = 0; mi < models.length; mi++) {
+            String model = models[mi];
+            boolean tuned = mi == 0;
             HttpURLConnection c = null;
             try {
+                JSONObject audio = new JSONObject().put("output", new JSONObject().put("voice", prefs.getString("openaiVoice", "marin")));
+                if (tuned) audio.put("input", new JSONObject()
+                        .put("noise_reduction", new JSONObject().put("type", "far_field"))
+                        .put("turn_detection", new JSONObject().put("type", "server_vad").put("threshold", 0.72).put("prefix_padding_ms", 300)
+                                .put("silence_duration_ms", 650).put("create_response", true).put("interrupt_response", false)));
                 JSONObject session = new JSONObject().put("type", "realtime").put("model", model)
-                        .put("audio", new JSONObject().put("output", new JSONObject().put("voice", prefs.getString("openaiVoice", "marin"))))
+                        .put("audio", audio)
                         .put("instructions", instr).put("tools", tools);
                 c = (HttpURLConnection) new URL("https://api.openai.com/v1/realtime/client_secrets").openConnection();
                 c.setRequestMethod("POST"); c.setConnectTimeout(8000); c.setReadTimeout(15000); c.setDoOutput(true);
