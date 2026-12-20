@@ -135,6 +135,7 @@
       .then(function (x) { var a = x.address || {}; whereTxt = [a.suburb || a.neighbourhood, a.city || a.town || a.village, a.state].filter(Boolean).join(', '); }).catch(function () { whereAt = null; });
   }
   setInterval(whereAmI, 20000); setTimeout(whereAmI, 6000);
+  var welVoice = false; try { welVoice = localStorage.getItem('mvWelVoice') === '1'; } catch (e) {}
   var aiCap = false; try { aiCap = localStorage.getItem('mvAiCap') === '1'; } catch (e) {}
   var aiVoice = false; try { aiVoice = localStorage.getItem('mvAiVoice') === '1'; } catch (e) {}
   var sample = 0, SAMPLES = ['Quanto tenho de bateria?', 'Como estão os pneus?', 'O carro está trancado?', 'Está carregando?'];
@@ -622,6 +623,7 @@
         '<div class="rowi"><span>Modelo do assistente</span><span class="seg">' + [['claude-fable-5-2', 'Mais capaz'], ['claude-sonnet-5-5', 'Equilibrado'], ['claude-haiku-5-5', 'Mais rápido']].map(function (m) { return '<button data-model="' + m[0] + '" class="' + (aiModel === m[0] ? 'on' : '') + '">' + m[1] + '</button>'; }).join('') + '</span></div>' +
         (MV().realtimeToken ? '<div class="rowi"><span>Conversa em tempo real</span><span class="seg"><button data-rt="1" class="' + (rtPref ? 'on' : '') + '">' + (rtPref ? 'Ligada' : 'Desligada') + '</button></span></div><div class="rowi"><span>Permitir interromper a assistente</span><span class="seg"><button data-rtbarge="1" class="' + (rtBarge() ? 'on' : '') + '">' + (rtBarge() ? 'Ligado' : 'Desligado') + '</button></span></div><p class="note">Desligado, o microfone fecha enquanto ela fala: é o melhor no carro, onde o som dos alto-falantes volta pelo microfone e a faz parar no meio da frase. Ligado, você pode cortá-la a qualquer momento.</p><p class="note">Ela ouve e fala ao mesmo tempo. Nesse modo quem conversa é o modelo de voz da OpenAI; o Claude continua respondendo no modo antigo e escrevendo as boas-vindas. A conversa encerra sozinha depois de 30 segundos de silêncio.</p>' : '') +
         '<div class="rowi"><span>Legenda do assistente</span><span class="seg"><button data-aicap="1" class="' + (aiCap ? 'on' : '') + '">' + (aiCap ? 'Ligada' : 'Desligada') + '</button></span></div>' +
+        '<div class="rowi"><span>Falar as boas-vindas ao ligar o carro</span><span class="seg"><button data-welvoice="1" class="' + (welVoice ? 'on' : '') + '">' + (welVoice ? 'Ligado' : 'Desligado') + '</button></span></div>' +
         '<div class="rowi"><span>Assistente fala as respostas</span><span class="seg"><button data-aivoice="1" class="' + (aiVoice ? 'on' : '') + '">' + (aiVoice ? 'Ligado' : 'Desligado') + '</button></span></div>' +
         '<div class="rowi"><span>Voz na navegação</span><span class="seg"><button data-navvoice="1" class="' + (window._navVoice ? 'on' : '') + '">' + (window._navVoice ? 'Ligada' : 'Desligada') + '</button></span></div>' +
         '<div class="rowi"><span>Copiloto de segurança</span><span class="seg"><button data-cop="toggle" class="' + (CP && CP.isOn() ? 'on' : '') + '">' + (CP && CP.isOn() ? 'Ligado' : 'Desligado') + '</button></span></div>' +
@@ -716,6 +718,7 @@
     var cv = e.target.closest('[data-cvoz]'); if (cv) { call('setCloudVoice', cv.getAttribute('data-cvoz')); setTimeout(renderSheet, 200); return; }
     if (e.target.closest('[data-rtbarge]')) { try { localStorage.setItem('mvRtBarge', rtBarge() ? '0' : '1'); } catch (e13) {} renderSheet(); return; }
     if (e.target.closest('[data-rt]')) { rtPref = !rtPref; rtFailAt = 0; try { localStorage.setItem('mvRt', rtPref ? '1' : '0'); } catch (e12) {} renderSheet(); return; }
+    if (e.target.closest('[data-welvoice]')) { welVoice = !welVoice; try { localStorage.setItem('mvWelVoice', welVoice ? '1' : '0'); } catch (e14) {} renderSheet(); return; }
     if (e.target.closest('[data-aicap]')) { aiCap = !aiCap; try { localStorage.setItem('mvAiCap', aiCap ? '1' : '0'); } catch (e11) {} renderSheet(); return; }
     if (e.target.closest('[data-aivoice]')) { aiVoice = !aiVoice; try { localStorage.setItem('mvAiVoice', aiVoice ? '1' : '0'); } catch (e6) {} renderSheet(); return; }
     if (e.target.closest('[data-navvoice]')) { window._navVoice = !window._navVoice; try { localStorage.setItem('mvNavVoice', window._navVoice ? '1' : '0'); } catch (e7) {} renderSheet(); return; }
@@ -1031,11 +1034,11 @@
       text = String(text || '').trim(); if (!open || !text) { say(); return; }
       var words = text.split(/\s+/), i = 0, tipEl = $('wTip'); tipEl.textContent = ''; tipEl.setAttribute('data-ai', '1'); arm(22000);
       clearInterval(typing); typing = setInterval(function () { tipEl.textContent += (i ? ' ' : '') + words[i++]; if (i >= words.length) clearInterval(typing); }, 55);
-      if (aiVoice && !spoken) { spoken = true; call('speak', text); }
+      if (aiVoice && welVoice && !spoken) { spoken = true; call('speak', text); }
     }
     function say() {
       if (window._mvWelcomeAsk) return;
-      if (spoken || !open || !aiVoice) return; spoken = true;
+      if (spoken || !open || !aiVoice || !welVoice) return; spoken = true;
       var s = wx ? sky(wx.code, wx.day) : null;
       call('speak', greet() + ', ' + userName + '. ' + (wx ? Math.round(wx.temp) + ' graus, ' + s[1].toLowerCase() + (city ? ' em ' + city : '') + '. ' : '') + $('wTip').textContent);
     }

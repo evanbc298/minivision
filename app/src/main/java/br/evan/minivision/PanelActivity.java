@@ -845,7 +845,9 @@ public class PanelActivity extends Activity {
     private void maybeWelcome() {
         if (welcomed || !ttsReady) return;
         welcomed = true;
-        if (!prefs.getBoolean("welcome", true) || !prefs.getBoolean("voice", true)) return;
+        // A saudação falada era da primeira versão do app, com a voz do aparelho. Agora as boas-vindas são só na tela;
+        // a voz só fala quando o dono chama. (O ajuste antigo "welcome" deixou de valer.)
+        if (true) return;
         int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
         String g = h >= 5 && h < 12 ? "Bom dia" : (h >= 12 && h < 18 ? "Boa tarde" : "Boa noite");
         // sem fala de boas-vindas: a tela nova recebe o motorista com som próprio, não com a voz do sistema
