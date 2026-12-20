@@ -1258,57 +1258,86 @@ public class PanelActivity extends Activity {
     private void stopCloudVoice() {
         voiceSeq++;
         try { if (voicePlayer != null) { voicePlayer.release(); voicePlayer = null; } } catch (Throwable ignore) { }
+        voicePlaying = false;
     }
 
     /** Gera a fala na nuvem, guarda num arquivo temporário e toca. Se falhar, fica em silêncio e avisa na tela. */
-    private void cloudSpeak(final String key, final String text) {
-        final int seq = ++voiceSeq;
-        new Thread(() -> {
-            HttpURLConnection c = null;
-            try {
-                JSONObject body = new JSONObject().put("model", "gpt-4o-mini-tts")
-                        .put("voice", prefs.getString("openaiVoice", "marin"))
-                        .put("input", text.length() > 1500 ? text.substring(0, 1500) : text)
-                        .put("instructions", VOICE_STYLE).put("response_format", "mp3");
-                c = (HttpURLConnection) new URL("https://api.openai.com/v1/audio/speech").openConnection();
-                c.setRequestMethod("POST"); c.setConnectTimeout(8000); c.setReadTimeout(30000); c.setDoOutput(true);
-                c.setRequestProperty("Authorization", "Bearer " + key);
-                c.setRequestProperty("Content-Type", "application/json");
-                try (OutputStream o = c.getOutputStream()) { o.write(body.toString().getBytes("UTF-8")); }
-                int code = c.getResponseCode();
-                if (code != 200) {
-                    String msg = "erro " + code;
-                    try (InputStream es = c.getErrorStream()) {
-                        if (es != null) {
-                            ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] b = new byte[2048]; int n;
-                            while ((n = es.read(b)) > 0 && bo.size() < 6000) bo.write(b, 0, n);
-                            JSONObject e = new JSONObject(bo.toString("UTF-8")).optJSONObject("error");
-                            if (e != null) msg = e.optString("message", msg);
-                        }
-                    } catch (Throwable ignore) { }
-                    throw new RuntimeException(code == 401 ? "chave da OpenAI recusada" : code == 429 ? "sem crédito ou limite atingido na OpenAI" : msg);
-                }
-                final File f = new File(getCacheDir(), "voz-" + (seq % 3) + ".mp3");
-                try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(f)) {
-                    byte[] b = new byte[8192]; int n;
-                    while ((n = in.read(b)) > 0) out.write(b, 0, n);
-                }
-                if (seq != voiceSeq) return;   // já pediram outra fala
-                ui.post(() -> playVoiceFile(f, seq));
-            } catch (Throwable t) {
-                final String m = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
-                ui.post(() -> web.evaluateJavascript("window.onVoiceError && window.onVoiceError('" + esc(m.length() > 140 ? m.substring(0, 140) : m) + "');", null));
-            } finally {
-                if (c != null) c.disconnect();
-            }
-        }, "voz").start();
+    // A fala sai em pedaços: a primeira frase é pedida sozinha e começa a tocar assim que chega, enquanto o resto é preparado.
+    private File[] voiceFiles = new File[0];
+    private boolean[] voiceReady = new boolean[0];
+    private int voiceNext = 0;
+    private boolean voicePlaying = false;
+
+    private static List<String> splitSpeech(String text) {
+        List<String> out = new ArrayList<>();
+        String s = text.trim();
+        if (s.length() > 1500) s = s.substring(0, 1500);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.{12,}?[.!?…])\\s+(.{12,})$", java.util.regex.Pattern.DOTALL).matcher(s);
+        if (m.find()) { out.add(m.group(1)); out.add(m.group(2)); } else out.add(s);
+        return out;
     }
 
-    private void playVoiceFile(File f, int seq) {
-        if (seq != voiceSeq) return;
+    private void cloudSpeak(final String key, final String text) {
+        final int seq = ++voiceSeq;
+        final List<String> parts = splitSpeech(text);
+        ui.post(() -> {
+            if (seq != voiceSeq) return;
+            try { if (voicePlayer != null) { voicePlayer.release(); voicePlayer = null; } } catch (Throwable ignore) { }
+            voiceFiles = new File[parts.size()]; voiceReady = new boolean[parts.size()]; voiceNext = 0; voicePlaying = false;
+            for (int k = 0; k < parts.size(); k++) { final int idx = k; new Thread(() -> cloudFetch(key, parts.get(idx), seq, idx), "voz-" + idx).start(); }
+        });
+    }
+
+    private void cloudFetch(String key, String text, final int seq, final int idx) {
+        HttpURLConnection c = null;
+        try {
+            JSONObject body = new JSONObject().put("model", "gpt-4o-mini-tts")
+                    .put("voice", prefs.getString("openaiVoice", "marin"))
+                    .put("input", text)
+                    .put("instructions", VOICE_STYLE).put("response_format", "mp3");
+            c = (HttpURLConnection) new URL("https://api.openai.com/v1/audio/speech").openConnection();
+            c.setRequestMethod("POST"); c.setConnectTimeout(8000); c.setReadTimeout(30000); c.setDoOutput(true);
+            c.setRequestProperty("Authorization", "Bearer " + key);
+            c.setRequestProperty("Content-Type", "application/json");
+            try (OutputStream o = c.getOutputStream()) { o.write(body.toString().getBytes("UTF-8")); }
+            int code = c.getResponseCode();
+            if (code != 200) {
+                String msg = "erro " + code;
+                try (InputStream es = c.getErrorStream()) {
+                    if (es != null) {
+                        ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] b = new byte[2048]; int n;
+                        while ((n = es.read(b)) > 0 && bo.size() < 6000) bo.write(b, 0, n);
+                        JSONObject e = new JSONObject(bo.toString("UTF-8")).optJSONObject("error");
+                        if (e != null) msg = e.optString("message", msg);
+                    }
+                } catch (Throwable ignore) { }
+                throw new RuntimeException(code == 401 ? "chave da OpenAI recusada" : code == 429 ? "sem crédito ou limite atingido na OpenAI" : msg);
+            }
+            final File f = new File(getCacheDir(), "voz-" + (seq % 3) + "-" + idx + ".mp3");
+            try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(f)) {
+                byte[] b = new byte[8192]; int n;
+                while ((n = in.read(b)) > 0) out.write(b, 0, n);
+            }
+            ui.post(() -> { if (seq != voiceSeq || idx >= voiceFiles.length) return; voiceFiles[idx] = f; voiceReady[idx] = true; playNextVoice(seq); });
+        } catch (Throwable t) {
+            final String m = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+            ui.post(() -> { if (seq != voiceSeq) return; if (idx < voiceReady.length) { voiceFiles[idx] = null; voiceReady[idx] = true; playNextVoice(seq); }
+                if (idx == 0) web.evaluateJavascript("window.onVoiceError && window.onVoiceError('" + esc(m.length() > 140 ? m.substring(0, 140) : m) + "');", null); });
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /** Toca o próximo pedaço, se já chegou; chamado quando um pedaço chega e quando o anterior termina. */
+    private void playNextVoice(final int seq) {
+        if (seq != voiceSeq || voicePlaying) return;
+        final android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+        while (voiceNext < voiceFiles.length && voiceReady[voiceNext] && voiceFiles[voiceNext] == null) voiceNext++;   // pedaço que falhou: pula
+        if (voiceNext >= voiceFiles.length) { if (am != null) am.abandonAudioFocus(null); return; }
+        if (!voiceReady[voiceNext]) return;
+        final File f = voiceFiles[voiceNext++];
         try {
             if (voicePlayer != null) { voicePlayer.release(); voicePlayer = null; }
-            final android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
             final android.media.MediaPlayer mp = new android.media.MediaPlayer();
             mp.setAudioAttributes(new android.media.AudioAttributes.Builder()
                     .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
@@ -1317,10 +1346,11 @@ public class PanelActivity extends Activity {
             mp.prepare();
             // abaixa a música enquanto ela fala e devolve o volume ao terminar
             if (am != null) am.requestAudioFocus(null, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
-            mp.setOnCompletionListener(p -> { try { p.release(); } catch (Throwable ignore) { } if (voicePlayer == p) voicePlayer = null; if (am != null) am.abandonAudioFocus(null); });
-            voicePlayer = mp;
+            mp.setOnCompletionListener(p -> { try { p.release(); } catch (Throwable ignore) { } if (voicePlayer == p) voicePlayer = null; voicePlaying = false; playNextVoice(seq); });
+            voicePlayer = mp; voicePlaying = true;
             mp.start();
         } catch (Throwable t) {
+            voicePlaying = false;
             web.evaluateJavascript("window.onVoiceError && window.onVoiceError('não consegui tocar o áudio');", null);
         }
     }
@@ -1514,11 +1544,11 @@ public class PanelActivity extends Activity {
             try {
                 JSONObject body = new JSONObject();
                 body.put("model", chain[attempt]);
-                body.put("max_tokens", 400);
+                body.put("max_tokens", 260);
                 body.put("system", "Você é o assistente de bordo do MINI VISION, no BYD Dolphin Mini do Evan. "
                         + "Se o JSON trouxer nome_do_assistente, esse é o seu nome: atenda por ele e, se for nome feminino, fale de si no feminino. "
                         + "Converse em português do Brasil, de forma natural e direta. Ele costuma estar dirigindo e a resposta pode ser falada: "
-                        + "use no máximo três frases curtas, sem listas e sem formatação. "
+                        + "responda em uma ou duas frases curtas, sem listas e sem formatação, e comece pela resposta em si, sem repetir a pergunta. "
                         + "Você enxerga o estado do carro, onde ele está, a rota e a previsão do tempo no JSON abaixo. "
                         + "Você pode controlar a música, abrir aplicativos e traçar rotas pelas ferramentas; ao usar uma, diga também em uma frase o que fez. "
                         + "Você não controla o carro (ar, travas, vidros, direção) e nunca diga que fez algo nele. "
