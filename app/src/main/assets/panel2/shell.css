@@ -442,6 +442,9 @@ button::-moz-focus-inner{border:0}
 .gpstag i{width:1.1em;height:1.1em;margin-right:.5em}
 #app[data-state=drive].viafull .gpstag{right:auto;left:1.4em;bottom:8.6em}
 
+.dettag{text-transform:none;letter-spacing:0;font-size:.78em}
+#app:not([data-state=drive]) .dettag{display:none!important}
+
 /* ---- ajustes para navegadores internos antigos (sem "gap" em caixas flexíveis) ---- */
 #dock>.dk-temp{margin-left:1.6em}
 .infos b{margin-right:.6em}

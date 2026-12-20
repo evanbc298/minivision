@@ -206,6 +206,10 @@
       if (window._simDet) return;
       if (tile < 0) { camObjs = {}; camAt = {}; set([], false); return; }
       camObjs[tile] = list || []; camAt[tile] = Date.now();
+      // contador discreto, enquanto a detecção é experimental: quantas coisas as câmeras estão vendo agora, por lado
+      var NM = ['atrás', 'esq.', 'dir.', 'frente'], parts = [], tot = 0, nn = Date.now();
+      for (var tt in camObjs) if (nn - camAt[tt] < 1500 && camObjs[tt].length) { parts.push(NM[tt] + ' ' + camObjs[tt].length); tot += camObjs[tt].length; }
+      $('detTag').textContent = 'Câmeras: ' + (tot ? parts.join(' · ') : 'nada à vista') + (MV().detectMs && MV().detectMs() ? ' · ' + MV().detectMs() + ' ms' : ''); $('detTag').style.display = 'block'; clearTimeout(cam._t); cam._t = setTimeout(function () { $('detTag').style.display = 'none'; }, 4000);
       var all = [], n = Date.now();
       for (var t in camObjs) if (n - camAt[t] < 1500) all = all.concat(camObjs[t]);
       set(all, false);
