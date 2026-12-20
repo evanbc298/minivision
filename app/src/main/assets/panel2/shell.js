@@ -251,6 +251,13 @@
     }
   }
 
+  // quando o carro diz que carrega mas informa potência zero, estima pela bateria que falta e pelo tempo restante
+  function chgPowerTxt(d) {
+    if (!d.charging) return null;
+    if (d.chargePower > 0.1) return fmt(d.chargePower, ' kW', 1).replace('.', ',');
+    if (d.soc != null && d.chargeRestMin > 0) return '≈ ' + ((100 - d.soc) / 100 * BATT_KWH / (d.chargeRestMin / 60)).toFixed(1).replace('.', ',') + ' kW';
+    return '-- kW';
+  }
   function row(a, b) { return '<div class="rowi"><span>' + a + '</span><span>' + b + '</span></div>'; }
   var VIEWS = {
     controls: function (d) {
@@ -267,17 +274,17 @@
     nav: function () {
       var on = window.MVNav && MVNav.isActive();
       return '<h2>Navegar</h2><div class="finder"><input id="finderIn" type="search" placeholder="Rua, lugar ou cidade" autocomplete="off" value="' + esc(finderQ) + '"><button data-find="1">Buscar</button></div>' +
-        '<div class="rows">' + (on ? '<button class="rowi" data-go="stop"><span>Encerrar a rota atual</span><span>parar</span></button>' : '') +
-        finderRes.map(function (r, i) { return '<button class="rowi" data-res="' + i + '"><span>' + esc(r.label) + '</span><span>' + esc(r.km) + '</span></button>'; }).join('') +
+        '<div class="rows">' + (on ? '<div class="rowi rowb" role="button" data-go="stop"><span>Encerrar a rota atual</span><span>parar</span></div>' : '') +
+        finderRes.map(function (r, i) { return '<div class="rowi rowb" role="button" data-res="' + i + '"><span>' + esc(r.label) + '</span><span>' + esc(r.km) + '</span></div>'; }).join('') +
         (finderMsg ? '<div class="rowi"><span>' + esc(finderMsg) + '</span><span></span></div>' : '') +
-        '<button class="rowi" data-go="home"><span>Casa</span><span>Rua 3500, 97</span></button>' +
-        '<button class="rowi" data-go="maps"><span>Abrir o Google Maps</span><span>com trânsito</span></button></div>' +
+        '<div class="rowi rowb" role="button" data-go="home"><span>Casa</span><span>Rua 3500, 97</span></div>' +
+        '<div class="rowi rowb" role="button" data-go="maps"><span>Abrir o Google Maps</span><span>com trânsito</span></div></div>' +
         '<p class="note">A rota é traçada pelo mapa aberto, sem informação de trânsito. Para trânsito ao vivo, use o Google Maps.</p>';
     },
     charge: function (d) {
       return '<h2>Recarga</h2><div class="big">' + fmt(d.soc) + '<small>%</small></div><div class="rows" style="margin-top:1.200em">' +
         row('Autonomia', fmt(d.rangeKm, ' km')) + row('Estado', d.charging ? 'Carregando' : d.plugged ? 'Cabo conectado' : 'Desconectado') +
-        row('Potência', d.charging ? fmt(d.chargePower, ' kW', 1) : '--') + row('Tempo restante', d.charging ? rest(d.chargeRestMin) : '--') +
+        row('Potência', chgPowerTxt(d) || '--') + row('Tempo restante', d.charging ? rest(d.chargeRestMin) : '--') +
         (d.charging && chgEndClock(d.chargeRestMin) ? row('Termina às', chgEndClock(d.chargeRestMin)) : '') + '</div>' +
         (function () { var st = chgStats(chg); if (!st) return '';
           return '<h3>Esta recarga</h3><div class="rows">' + row('Entrou', '+' + st.gain + '% · ' + kwhTxt(st.kwh)) + (st.km != null ? row('Autonomia ganha', '+' + st.km + ' km') : '') +
@@ -307,6 +314,7 @@
         (function () { var has = !!(MV().hasVoiceKey && MV().hasVoiceKey()), cur = has && MV().getCloudVoice ? MV().getCloudVoice() : '';
           return '<div class="rowi"><span>Voz natural (OpenAI)</span><span class="seg"><button data-vkey="1" class="' + (has ? 'on' : '') + '">' + (has ? 'Conectada · trocar chave' : 'Colar a chave') + '</button></span></div>' +
             (has ? '<div class="rowi"><span>Timbre</span><span class="seg">' + [['marin', 'Marin'], ['coral', 'Coral'], ['shimmer', 'Shimmer'], ['sage', 'Sage']].map(function (v) { return '<button data-cvoz="' + v[0] + '" class="' + (cur === v[0] ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</span></div>' : ''); })() +
+        '<div class="rowi"><span>Câmeras do carro</span><span class="seg"><button data-sys="openCameraTest">Testar agora</button></span></div>' +
         '<div class="rowi"><span>Chaves sem digitar</span><span class="seg"><button data-rkeys="1">Receber do celular</button><button data-skeys="1">Enviar para o carro</button></span></div>' +
         '<div class="rowi"><span>Nome do assistente</span><span class="seg"><input id="aiNameIn" class="mini" type="text" maxlength="16" placeholder="Ex.: Luna" value="' + esc(aiName) + '"><button data-ainame="1">Salvar</button></span></div>' +
         (function () { var vs = []; try { vs = JSON.parse((MV().listVoices && MV().listVoices()) || '[]'); } catch (e) {}
@@ -321,6 +329,8 @@
         '<div class="rowi"><span>Câmera de cima nos cruzamentos</span><span class="seg"><button data-aerial="1" class="' + (aerial ? 'on' : '') + '">' + (aerial ? 'Ligado' : 'Desligado') + '</button></span></div>' +
         '<div class="rowi"><span>Ver a via agora (sem engatar)</span><span class="seg"><button data-force="1" class="' + (forceDrive ? 'on' : '') + '">' + (forceDrive ? 'Ligado' : 'Desligado') + '</button></span></div>' +
         '<div class="rowi"><span>Cor do caminho na via</span><span class="sw">' + PATHS.map(function (p) { return '<button data-path="' + p + '" style="background:' + p + '" class="' + (p === pathColor ? 'on' : '') + '" aria-label="Cor ' + p + '"></button>'; }).join('') + '</span></div>' +
+        (function () { var l = ''; try { l = (MV().listApps && MV().listApps()) || ''; } catch (e) {} var names = l.split('\n').filter(Boolean).map(function (x) { return x.split('|')[0]; });
+          return names.length ? '<p class="note">Aplicativos na central: ' + esc(names.join(', ')) + '</p>' : ''; })() +
         '<button class="btn" data-sys="checkUpdate">Procurar atualização</button> <button class="btn" data-sys="openDiagnostic">Diagnóstico</button> <button class="btn" data-sys="openSettings">Ajustes</button> <button class="btn" data-demo="1">Modo demonstração</button> <button class="btn" data-sys="oldPanel">Tela antiga</button>';
     }
   };
@@ -481,7 +491,7 @@
     // clima (só leitura)
     $('acSet').textContent = d.acOn ? fmt(d.acSet, '', 1) : '--'; $('acState').textContent = d.acOn ? '°C' : 'desligado'; $('dkTemp').classList.toggle('on', !!d.acOn);
     // recarga
-    $('chgPower').textContent = d.charging ? fmt(d.chargePower, ' kW', 1) : (d.plugged ? 'Cabo conectado' : 'Desconectado');
+    $('chgPower').textContent = d.charging ? chgPowerTxt(d) : (d.plugged ? 'Cabo conectado' : 'Desconectado');
     $('chgBar').style.width = (soc || 0) + '%';
     $('chgRest').textContent = d.charging ? 'Faltam ' + rest(d.chargeRestMin) : fmt(soc, '%');
     $('chgRange').textContent = fmt(d.rangeKm, ' km');
@@ -489,9 +499,10 @@
     $('app').setAttribute('data-plug', d.charging ? 'on' : 'idle');
     $('ciState').textContent = d.charging ? 'Carregando' : 'Cabo conectado'; $('ciSoc').textContent = soc == null ? '--' : soc;
     chgTick(d, soc);
-    $('ciRest').textContent = d.charging ? 'Faltam ' + rest(d.chargeRestMin) + (chgEndClock(d.chargeRestMin) ? ' · termina às ' + chgEndClock(d.chargeRestMin) : '') : (soc >= 99 ? 'Recarga concluída' : 'Recarga parada');
+    $('ciEnd').textContent = d.charging && chgEndClock(d.chargeRestMin) ? 'Termina às ' + chgEndClock(d.chargeRestMin) : '';
+    $('ciRest').textContent = d.charging ? 'Faltam ' + rest(d.chargeRestMin) : (soc >= 99 ? 'Recarga concluída' : 'Recarga parada');
     $('ciLimit').textContent = chgLine(chgStats(chg));
-    $('ciPower').textContent = d.charging ? fmt(d.chargePower, ' kW', 1).replace('.', ',') : '-- kW'; $('ciRange').textContent = fmt(d.rangeKm, ' km de autonomia');
+    $('ciPower').textContent = chgPowerTxt(d) || '-- kW'; $('ciRange').textContent = fmt(d.rangeKm, ' km de autonomia');
     // pneus
     $('pFL').textContent = psi(d.pFL); $('pFR').textContent = psi(d.pFR); $('pRL').textContent = psi(d.pRL); $('pRR').textContent = psi(d.pRR);
     var tyOk = !(d.tyre && d.tyre !== 0); $('tyreState').textContent = tyOk ? 'OK' : 'Verificar'; $('tyreState').style.color = tyOk ? '' : 'var(--amber)';

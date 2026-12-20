@@ -198,7 +198,7 @@ public final class CarReader {
         m.put("charging", charging);
         put(m, "chargeType", intOrNull("getChargingType"));
         put(m, "smartCharge", intOrNull("getSmartChargingState"));
-        put(m, "chargePower", pw == null ? null : (int) Math.round(pw * 10) / 10);
+        put(m, "chargePower", pw == null ? null : Math.round(pw * 10) / 10.0);
         Object rest = call("getChargingRestTime");
         Integer restMin = null;
         if (rest instanceof int[]) {

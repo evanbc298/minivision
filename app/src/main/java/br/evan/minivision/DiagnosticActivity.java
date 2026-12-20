@@ -216,6 +216,24 @@ public class DiagnosticActivity extends Activity {
         cameraManager = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
         locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         askPermissions();
+        if ("cameras".equals(getIntent().getStringExtra("mode"))) statusView.postDelayed(this::runCamerasOnly, 900);
+    }
+
+    /** Atalho "Testar câmeras": mostra só o que interessa para saber se o app enxerga as câmeras do carro. */
+    private void runCamerasOnly() {
+        statusView.setText("Verificando as câmeras…");
+        cameraButtons.removeAllViews();
+        report.setLength(0);
+        new Thread(() -> {
+            line("MINI VISION · Teste das câmeras");
+            line("Permissão de câmera do Android: " + granted(Manifest.permission.CAMERA));
+            line("Navegador/sistema: Android " + android.os.Build.VERSION.RELEASE + " · " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
+            safe(this::testCameras);
+            runOnUiThread(() -> {
+                reportView.setText(report.toString());
+                statusView.setText("Toque em cada botão de câmera acima para ver se a imagem abre. Tire uma foto desta tela e me mande.");
+            });
+        }).start();
     }
 
     private int dp(int v) {

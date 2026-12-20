@@ -1179,6 +1179,24 @@ public class PanelActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
+        public void openCameraTest() {
+            startActivity(new Intent(PanelActivity.this, DiagnosticActivity.class).putExtra("mode", "cameras"));
+        }
+
+        /** Apps de mídia/navegação que a central tem, para o rodapé e para o diagnóstico (nome|pacote por linha). */
+        @android.webkit.JavascriptInterface
+        public String listApps() {
+            StringBuilder sb = new StringBuilder();
+            try {
+                Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                for (android.content.pm.ResolveInfo r : getPackageManager().queryIntentActivities(q, 0)) {
+                    sb.append(String.valueOf(r.loadLabel(getPackageManager())).replace('|', ' ').replace('\n', ' ')).append('|').append(r.activityInfo.packageName).append('\n');
+                }
+            } catch (Throwable ignore) { }
+            return sb.toString();
+        }
+
+        @android.webkit.JavascriptInterface
         public void openSettings() {
             startActivity(new Intent(PanelActivity.this, SettingsActivity.class));
         }
@@ -1224,7 +1242,12 @@ public class PanelActivity extends Activity {
         /** O app está instalado e pode ser aberto? A barra de baixo só mostra os que existem. */
         @android.webkit.JavascriptInterface
         public boolean hasApp(String pkg) {
-            try { return pkg != null && getPackageManager().getLaunchIntentForPackage(pkg) != null; } catch (Throwable t) { return false; }
+            try {
+                if (pkg == null) return false;
+                if (getPackageManager().getLaunchIntentForPackage(pkg) != null) return true;
+                getPackageManager().getPackageInfo(pkg, 0);   // instalado, mesmo sem ícone na tela inicial da central
+                return true;
+            } catch (Throwable t) { return false; }
         }
 
         @android.webkit.JavascriptInterface
@@ -1236,6 +1259,10 @@ public class PanelActivity extends Activity {
         public boolean openApp(String pkg) {
             try {
                 Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (i == null) {   // sem ícone de tela inicial: abre a primeira tela principal que o app declarar
+                    java.util.List<android.content.pm.ResolveInfo> l = getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).setPackage(pkg), 0);
+                    if (!l.isEmpty()) i = new Intent(Intent.ACTION_MAIN).setClassName(pkg, l.get(0).activityInfo.name);
+                }
                 if (i != null) {
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(i);
