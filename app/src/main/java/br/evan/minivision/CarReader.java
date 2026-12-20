@@ -330,6 +330,18 @@ public final class CarReader {
 
     /** Pressão de uma roda, pelo getter de 1 parâmetro (kPa ou bar). */
     private Integer tyrePress(int wheel) {
+        // nome usado nas centrais BYD: getTyrePressureValue(roda), com as rodas contadas de 1 a 4, em kPa
+        for (Object dev : devices) {
+            try {
+                Method m = dev.getClass().getMethod("getTyrePressureValue", int.class);
+                Object v = m.invoke(dev, wheel + 1);
+                if (v instanceof Number) { int t = ((Number) v).intValue(); if (t >= 100 && t <= 500) return t; }
+            } catch (NoSuchMethodException e) {
+                // este aparelho não tem: tenta o próximo
+            } catch (Throwable t) {
+                break;
+            }
+        }
         String[] names = {"getTyrePressure", "getTirePressure", "getTyrePress"};
         for (Object dev : devices) {
             for (String nm : names) {

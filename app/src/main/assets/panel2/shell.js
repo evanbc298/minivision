@@ -388,7 +388,8 @@
     geocode(finderQ, function (res) { finderRes = res || []; finderMsg = res == null ? 'Sem conexão para buscar.' : (res.length ? '' : 'Nada encontrado. Tente com a cidade junto.'); if (tab === 'nav') renderSheet(); });
   }
   var fmt = function (v, u, n) { return v == null ? '--' : (typeof v === 'number' ? v.toFixed(n || 0) : v) + (u || ''); };
-  var psi = function (v) { return v == null ? '--' : (v > 50 ? '' + Math.round(v) : v.toFixed(1)); };
+  // o carro informa em kPa; a tela mostra em psi (libras), que é como se calibra no posto
+  var psi = function (v) { return v == null ? '--' : (v > 50 ? '' + Math.round(v * 0.145038) : v.toFixed(1)); };
   // trava: o carro informa 1 = destravada e 2 = travada. Qualquer porta destravada conta; sem leitura válida, o app não afirma nada.
   var lockState = function (d) { var v = ['lockFL', 'lockFR', 'lockRL', 'lockRR'].map(function (k) { return d[k]; }).filter(function (x) { return x === 1 || x === 2; });
     return !v.length ? null : v.some(function (x) { return x === 1; }) ? false : true; };
@@ -488,9 +489,9 @@
       return '<h2>Pneus</h2><div class="rows">' + row('Dianteiro esquerdo', psi(d.pFL)) + row('Dianteiro direito', psi(d.pFR)) +
         row('Traseiro esquerdo', psi(d.pRL)) + row('Traseiro direito', psi(d.pRR)) + row('Aviso do carro', ok ? 'Nenhum' : 'Verificar pressão') + '</div>' +
         (function () { var tr = tyreTrend(); if (!tr) return '<h3>Tendência</h3><p class="note">O app guarda a primeira leitura de cada dia. A partir de amanhã aparece aqui a variação de cada pneu.</p>';
-          function dv(v) { return (v > 0 ? '+' : v < 0 ? '−' : '') + (tr.kpa ? Math.abs(Math.round(v)) : Math.abs(v).toFixed(1).replace('.', ',')); }
+          function dv(v) { if (tr.kpa) v = v * 0.145038; return (v > 0.05 ? '+' : v < -0.05 ? '−' : '') + Math.abs(v).toFixed(1).replace('.', ','); }
           return '<h3>Tendência · ' + tr.days + (tr.days === 1 ? ' dia' : ' dias') + '</h3><div class="rows">' + TYRE_N.map(function (n, i) { return row(n.charAt(0).toUpperCase() + n.slice(1), dv(tr.df[i]) + (i === tr.bad ? ' · perdendo pressão' : '')); }).join('') + '</div>'; })() +
-        '<p class="note">Valores na unidade que o carro informa.</p>';
+        '<p class="note">Pressão em psi (libras), convertida do valor que o carro informa. Se aparecer "--", o carro não informou a pressão daquela roda.</p>';
     },
     service: function (d) {
       return '<h2>Revisões</h2><div class="rows">' + row('Hodômetro', d.odo != null ? d.odo.toLocaleString('pt-BR') + ' km' : 'o carro não informou') + '</div>' +
@@ -536,6 +537,7 @@
         (MV().canOverlay ? (function () { var on = MV().getBool('autoStart', true), ov = MV().canOverlay();
           return '<div class="rowi"><span>Abrir ao ligar o carro</span><span class="seg"><button data-pref="autoStart" class="' + (on ? 'on' : '') + '">' + (on ? 'Ligado' : 'Desligado') + '</button>' + (ov ? '<button class="on">Liberado</button>' : '<button data-sys="askOverlay">Liberar "exibir sobre outros apps"</button>') + '</span></div>' + (MV().autoInfo ? '<div class="rowi"><span>Abriu sozinho pela última vez</span><span style="color:var(--tx2);font-size:.88em">' + esc(MV().autoInfo() || 'nunca') + '</span></div>' : '') + (MV().setHome ? '<div class="rowi"><span>Usar como tela inicial da central</span><span class="seg"><button data-home="1" class="' + (MV().homeOn() ? 'on' : '') + '">' + (MV().homeOn() ? (MV().isHome() ? 'Ligado · é a tela inicial' : 'Ligado · falta escolher') : 'Desligado') + '</button></span></div><p class="note">Com isso a central abre o MINI VISION sozinha ao ligar, e o botão de início volta para ele. A tela original da BYD continua instalada: para voltar, desligue aqui.</p>' : ''); })() : '') +
         (MV().sideCamTest ? '<div class="rowi"><span>Câmera lateral na seta</span><span class="seg"><button data-pref="sideCam" class="' + ((MV().getBool ? MV().getBool('sideCam', true) : true) ? 'on' : '') + '">' + ((MV().getBool ? MV().getBool('sideCam', true) : true) ? 'Ligada' : 'Desligada') + '</button><button data-sidetest="L">Ver esquerda</button><button data-sidetest="R">Ver direita</button><button data-pref="sideCamSwap" class="' + ((MV().getBool && MV().getBool('sideCamSwap', false)) ? 'on' : '') + '">Inverter lados</button></span></div>' : '') +
+        (MV().sideCamTest ? '<div class="rowi"><span>Traseira junto com a lateral</span><span class="seg"><button data-pref="rearWithSide" class="' + (MV().getBool('rearWithSide', true) ? 'on' : '') + '">' + (MV().getBool('rearWithSide', true) ? 'Ligada' : 'Desligada') + '</button><button data-pref="rearMirror" class="' + (MV().getBool('rearMirror', true) ? 'on' : '') + '">' + (MV().getBool('rearMirror', true) ? 'Espelhada (como retrovisor)' : 'Sem espelhar') + '</button></span></div>' : '') +
         '<div class="rowi"><span>Câmeras do carro</span><span class="seg"><button data-sys="openCameraTest">Testar agora</button></span></div>' +
         (MV().keyInfo ? (function () { var ki = {}; try { ki = JSON.parse(MV().keyInfo() || '{}'); } catch (e) {}
           function kl(name, v, res) { return '<div class="rowi"><span>' + name + '</span><span style="max-width:64%;text-align:right;color:' + (!v ? 'var(--amber)' : res && res !== 'funcionando' ? 'var(--red)' : res ? 'var(--green)' : 'var(--tx2)') + '">' + (v ? 'guardada (termina em ' + esc(v.replace('…', '')) + ')' : 'não está neste aparelho') + (res ? ' · ' + esc(res) : '') + '</span></div>'; }
@@ -622,7 +624,7 @@
     if (e.target.closest('[data-build]')) { MVStreets.setBuildings(!MVStreets.buildings()); renderSheet(); return; }
     var rp = e.target.closest('[data-rep]'); if (rp) { showReport = rp.getAttribute('data-rep') === '1'; renderSheet(); $('sbody').scrollTop = 0; return; }
     var stt = e.target.closest('[data-sidetest]'); if (stt) { closeSheet(); call('sideCamTest', stt.getAttribute('data-sidetest')); return; }
-    var prf = e.target.closest('[data-pref]'); if (prf) { var pk = prf.getAttribute('data-pref'), cur = MV().getBool ? MV().getBool(pk, pk === 'sideCam' || pk === 'autoStart') : false; call('setBool', pk, !cur); renderSheet(); return; }
+    var prf = e.target.closest('[data-pref]'); if (prf) { var pk = prf.getAttribute('data-pref'), cur = MV().getBool ? MV().getBool(pk, pk === 'sideCam' || pk === 'autoStart' || pk === 'rearWithSide' || pk === 'rearMirror') : false; call('setBool', pk, !cur); renderSheet(); return; }
     var acb = e.target.closest('[data-ac]'); if (acb) { acDo(acb.getAttribute('data-ac')); setTimeout(renderSheet, 2200); return; }
     var mo = e.target.closest('[data-model]'); if (mo) { aiModel = mo.getAttribute('data-model'); try { localStorage.setItem('mvModel', aiModel); } catch (e8) {} renderSheet(); return; }
     if (e.target.closest('[data-skeys]')) { if (!call('sendKeys')) toast('Disponível no aplicativo instalado'); return; }

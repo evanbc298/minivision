@@ -337,13 +337,18 @@ public class PanelActivity extends Activity {
     private volatile char camShown = 0;      // 'L', 'R' ou 0
     private char camWant = 0;
     private long camOffAt = 0;
-    private int camW = 0, camHh = 0;
+    private int camW = 0, camHh = 0, tileW = 0, tileH = 0;
+    private static final float CAM_ZOOM = 1.42f;
+    private android.widget.FrameLayout camBox2;
+    private android.widget.ImageView camRear;
+    private android.graphics.Bitmap rearStrip, rearOut;
     private volatile long camTestUntil = 0;   // durante o teste manual a janela não segue a seta nem a marcha
 
     private void buildSideCam(android.widget.FrameLayout root) {
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
         int sw = Math.max(dm.widthPixels, dm.heightPixels), sh = Math.min(dm.widthPixels, dm.heightPixels);
-        camW = Math.round(sw * 0.33f); camHh = Math.round(camW * 0.75f);            // cada câmera é 4:3
+        camW = Math.round(sw * 0.285f); camHh = Math.round(camW * 0.75f);           // cada câmera é 4:3; duas janelas lado a lado
+        tileW = Math.round(camW * CAM_ZOOM); tileH = Math.round(camHh * CAM_ZOOM);   // a imagem é ampliada: o centro preenche a janela e a borda redonda da lente fica de fora
         int dock = Math.round(sw * 0.0125f * 4.4f), gap = Math.round(sw * 0.012f);
         camBox = new android.widget.FrameLayout(this);
         android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(camW, camHh);
@@ -357,7 +362,8 @@ public class PanelActivity extends Activity {
         camBox.setClipToOutline(true);
         camBox.setElevation(sw * 0.01f);
         camView = new android.view.TextureView(this);
-        camBox.addView(camView, new android.widget.FrameLayout.LayoutParams(camW * 4, camHh));   // a faixa inteira; a caixa recorta um quarto
+        camBox.addView(camView, new android.widget.FrameLayout.LayoutParams(tileW * 4, tileH));   // a faixa inteira, ampliada; a caixa recorta o centro de um quarto
+        camView.setTranslationY(-(tileH - camHh) / 2f);
         camLabel = new TextView(this);
         camLabel.setTextColor(0xFFFFFFFF); camLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, sw * 0.0125f);
         camLabel.setShadowLayer(6, 0, 1, 0xCC000000);
@@ -367,6 +373,29 @@ public class PanelActivity extends Activity {
         camBox.setVisibility(View.GONE);
         camBox.setOnClickListener(v -> { camTestUntil = 0; camOffAt = 0; camWant = 0; sideCamApply((char) 0); });   // um toque fecha
         root.addView(camBox);
+        // segunda janela: a câmera traseira, ao lado da lateral. É atualizada algumas vezes por segundo a partir da mesma imagem.
+        camBox2 = new android.widget.FrameLayout(this);
+        android.widget.FrameLayout.LayoutParams lp2 = new android.widget.FrameLayout.LayoutParams(camW, camHh);
+        lp2.leftMargin = lp.leftMargin + camW + gap; lp2.topMargin = lp.topMargin;
+        camBox2.setLayoutParams(lp2);
+        camBox2.setBackgroundColor(0xFF0B0D11);
+        camBox2.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius); }
+        });
+        camBox2.setClipToOutline(true);
+        camBox2.setElevation(sw * 0.01f);
+        camRear = new android.widget.ImageView(this);
+        camRear.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+        camBox2.addView(camRear, new android.widget.FrameLayout.LayoutParams(camW, camHh));
+        TextView rl = new TextView(this);
+        rl.setText("Traseira"); rl.setTextColor(0xFFFFFFFF); rl.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, sw * 0.0125f);
+        rl.setShadowLayer(6, 0, 1, 0xCC000000);
+        android.widget.FrameLayout.LayoutParams rll = new android.widget.FrameLayout.LayoutParams(-2, -2);
+        rll.leftMargin = gap; rll.topMargin = gap / 2;
+        camBox2.addView(rl, rll);
+        camBox2.setVisibility(View.GONE);
+        camBox2.setOnClickListener(v -> { camTestUntil = 0; camOffAt = 0; camWant = 0; sideCamApply((char) 0); });
+        root.addView(camBox2);
         camThread = new HandlerThread("camera-lateral"); camThread.start(); camH = new Handler(camThread.getLooper());
     }
 
@@ -392,6 +421,31 @@ public class PanelActivity extends Activity {
         if (side != camShown || det != detectActive) ui.post(() -> { detectActive = det; sideCamApply(side); });
     }
 
+    /** Copia a câmera traseira (o primeiro quarto da faixa) para a segunda janela, umas 6 vezes por segundo, espelhada como um retrovisor. */
+    private final Runnable rearTick = new Runnable() {
+        @Override public void run() {
+            if (camShown == 0 || camBox2 == null || camBox2.getVisibility() != View.VISIBLE) return;
+            try {
+                if (avmCam != null && camView.isAvailable()) {
+                    final int gw = 240, gh = 180;
+                    if (rearStrip == null) rearStrip = android.graphics.Bitmap.createBitmap(gw * 4, gh, android.graphics.Bitmap.Config.RGB_565);
+                    if (rearOut == null) rearOut = android.graphics.Bitmap.createBitmap(gw, gh, android.graphics.Bitmap.Config.RGB_565);
+                    camView.getBitmap(rearStrip);
+                    int cw = Math.round(gw / CAM_ZOOM), ch = Math.round(gh / CAM_ZOOM), cx = (gw - cw) / 2, cy = (gh - ch) / 2;
+                    android.graphics.Canvas cv = new android.graphics.Canvas(rearOut);
+                    boolean mirror = prefs.getBoolean("rearMirror", true);
+                    cv.save();
+                    if (mirror) cv.scale(-1f, 1f, gw / 2f, gh / 2f);
+                    cv.drawBitmap(rearStrip, new android.graphics.Rect(cx, cy, cx + cw, cy + ch), new android.graphics.Rect(0, 0, gw, gh), rearPaint);
+                    cv.restore();
+                    camRear.setImageBitmap(rearOut); camRear.invalidate();
+                }
+            } catch (Throwable ignore) { }
+            ui.postDelayed(this, 160);
+        }
+    };
+    private final android.graphics.Paint rearPaint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+
     private volatile boolean detectActive = false;
     private volatile int detTurn = 0;          // 2 = seta esquerda, 3 = seta direita
     private volatile double detSpeed = 0;
@@ -400,17 +454,26 @@ public class PanelActivity extends Activity {
     private void sideCamApply(final char side) {
         camShown = side;
         boolean need = side != 0 || detectActive;
-        if (!need) { camBox.setVisibility(View.GONE); camH.post(this::avmClose); return; }
+        if (!need) { camBox.setVisibility(View.GONE); camBox2.setVisibility(View.GONE); ui.removeCallbacks(rearTick); camH.post(this::avmClose); return; }
         if (side != 0) {
             boolean swap = prefs.getBoolean("sideCamSwap", false);
             int tile = (side == 'L') != swap ? 1 : 2;                             // faixa: 0 traseira, 1 esquerda, 2 direita, 3 dianteira
-            camView.setTranslationX(-tile * camW);
+            camView.setTranslationX(-(tile * tileW + (tileW - camW) / 2f));
             camLabel.setText(side == 'L' ? "Esquerda" : "Direita");
             android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) camBox.getLayoutParams();
             android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
             int sw = Math.max(dm.widthPixels, dm.heightPixels), gap = Math.round(sw * 0.012f);
-            lp.leftMargin = side == 'L' ? Math.round(sw * 0.40f) + gap : sw - camW - gap;
+            boolean rear = prefs.getBoolean("rearWithSide", true);
+            // a lateral fica do seu próprio lado; a traseira, ao lado dela
+            int leftEdge = Math.round(sw * 0.40f) + gap, rightEdge = sw - camW - gap;
+            lp.leftMargin = side == 'L' ? leftEdge : rightEdge;
             camBox.setLayoutParams(lp);
+            android.widget.FrameLayout.LayoutParams lp2 = (android.widget.FrameLayout.LayoutParams) camBox2.getLayoutParams();
+            lp2.leftMargin = side == 'L' ? leftEdge + camW + gap : rightEdge - camW - gap;
+            camBox2.setLayoutParams(lp2);
+            camBox2.setVisibility(rear ? View.VISIBLE : View.GONE);
+            ui.removeCallbacks(rearTick); if (rear) ui.postDelayed(rearTick, 400);
+        } else { camBox2.setVisibility(View.GONE); ui.removeCallbacks(rearTick);
         }
         // só a detecção rodando: a janela fica invisível, mas a câmera continua entregando imagem para o modelo
         camBox.setAlpha(side != 0 ? 1f : 0.01f);
@@ -548,7 +611,7 @@ public class PanelActivity extends Activity {
             Throwable cause = t.getCause() != null ? t.getCause() : t;
             final String m = cause.getClass().getSimpleName() + (cause.getMessage() == null ? "" : ": " + cause.getMessage());
             camTestUntil = 0; camOpening = false; detectActive = false;
-            ui.post(() -> { camShown = 0; camWant = 0; camBox.setVisibility(View.GONE);
+            ui.post(() -> { camShown = 0; camWant = 0; camBox.setVisibility(View.GONE); if (camBox2 != null) camBox2.setVisibility(View.GONE);
                 web.evaluateJavascript("window.onSideCamError && window.onSideCamError('" + esc(m.length() > 120 ? m.substring(0, 120) : m) + "');", null); });
         }
     }
@@ -1919,7 +1982,7 @@ public class PanelActivity extends Activity {
 
         @android.webkit.JavascriptInterface
         public boolean setBool(String key, boolean v) {
-            if (!"sideCam".equals(key) && !"sideCamSwap".equals(key) && !"autoStart".equals(key) && !"detectOn".equals(key) && !"backMusic".equals(key)) return false;   // só estes ajustes
+            if (!"sideCam".equals(key) && !"sideCamSwap".equals(key) && !"autoStart".equals(key) && !"detectOn".equals(key) && !"backMusic".equals(key) && !"rearWithSide".equals(key) && !"rearMirror".equals(key)) return false;   // só estes ajustes
             if ("autoStart".equals(key)) { if (v) KeepService.start(PanelActivity.this); else stopService(new Intent(PanelActivity.this, KeepService.class)); }
             prefs.edit().putBoolean(key, v).apply();
             return true;
