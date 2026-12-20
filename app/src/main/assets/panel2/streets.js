@@ -18,9 +18,9 @@ window.MVStreets = (function () {
         var tt = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)), qx = a[0] + dx * tt, qy = a[1] + dy * tt, d = Math.pow(p[0] - qx, 2) + Math.pow(p[1] - qy, 2);
         if (!best || d < best.d) { var l = Math.sqrt(l2); best = { d: d, e: qx, n: qy, dx: dx / l, dy: dy / l, w: w.w }; } } });
       if (mk.k === 'school') return { k: 'school', e: p[0], n: p[1] };
-      return best && best.d < 15 * 15 ? { k: mk.k, e: best.e, n: best.n, dx: best.dx, dy: best.dy, w: best.w } : null;
+      return best && best.d < 15 * 15 ? { k: mk.k, e: best.e, n: best.n, dx: best.dx, dy: best.dy, w: best.w, max: mk.max } : null;
     }).filter(Boolean);
-    if (window.Car3D && Car3D.setFeatures) Car3D.setFeatures(marks.filter(function (f) { return f.k !== 'school'; }));
+    if (window.Car3D && Car3D.setFeatures) Car3D.setFeatures(marks.filter(function (f) { return f.k !== 'school' && f.k !== 'radar'; }));
     // cruzamentos: pontos que aparecem em duas ou mais ruas; rotatórias contam inteiras
     var seen = {}; junctions = [];
     ways.forEach(function (w, wi) { w.pts.forEach(function (p) {
@@ -61,16 +61,16 @@ window.MVStreets = (function () {
     if (busy || Date.now() - lastTry < 8000) return; busy = true; lastTry = Date.now();
     if (window._demoWays) { fetchAt = { lat: lat, lon: lon }; pendingMarks = window._demoMarks || []; load(window._demoWays); fetchBuildings(lat, lon); busy = false; return; }
     var q = '[out:json][timeout:12];way[highway~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(_link)?$"](around:420,' + lat + ',' + lon + ');' +
-      'node[highway~"^(traffic_signals|crossing)$"](around:420,' + lat + ',' + lon + ');node[traffic_calming~"^(bump|hump|table|yes)$"](around:420,' + lat + ',' + lon + ');' +
+      'node[highway~"^(traffic_signals|crossing|speed_camera)$"](around:420,' + lat + ',' + lon + ');node[traffic_calming~"^(bump|hump|table|yes)$"](around:420,' + lat + ',' + lon + ');' +
       'nwr[amenity~"^(school|kindergarten)$"](around:320,' + lat + ',' + lon + '););out geom;';
     q = q.replace('[timeout:12];way', '[timeout:12];(way');
     fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q) })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         var marks = [];
-        (j.elements || []).forEach(function (e) { var tg = e.tags || {}, k = tg.highway === 'traffic_signals' ? 'signal' : tg.highway === 'crossing' ? 'cross' : tg.traffic_calming ? 'bump' : tg.amenity ? 'school' : null; if (!k) return;
+        (j.elements || []).forEach(function (e) { var tg = e.tags || {}, k = tg.highway === 'speed_camera' ? 'radar' : tg.highway === 'traffic_signals' ? 'signal' : tg.highway === 'crossing' ? 'cross' : tg.traffic_calming ? 'bump' : tg.amenity ? 'school' : null; if (!k) return;
           var la = e.lat, lo = e.lon; if (la == null && e.bounds) { la = (e.bounds.minlat + e.bounds.maxlat) / 2; lo = (e.bounds.minlon + e.bounds.maxlon) / 2; }
-          if (la != null) marks.push({ k: k, lat: la, lon: lo }); });
+          if (la != null) marks.push({ k: k, lat: la, lon: lo, max: parseInt(tg.maxspeed, 10) || null }); });
         pendingMarks = marks;
         var ways = (j.elements || []).filter(function (e) { return e.tags && e.tags.highway && e.geometry && e.geometry.length > 1; })
           .map(function (e) { return { type: e.tags && e.tags.highway, name: e.tags && e.tags.name, max: e.tags && parseInt(e.tags.maxspeed, 10) || null, lanes: e.tags && parseInt(e.tags.lanes, 10) || 0, oneway: !!(e.tags && (e.tags.oneway === 'yes' || e.tags.junction === 'roundabout')), round: !!(e.tags && (e.tags.junction === 'roundabout' || e.tags.junction === 'circular')), pts: e.geometry.map(function (g) { return [g.lat, g.lon]; }) }; });
@@ -92,11 +92,13 @@ window.MVStreets = (function () {
     var rc = window.MVNav && MVNav.isActive && MVNav.isActive() && MVNav.coords ? MVNav.coords() : null, routed = rc ? alongRoute(rc, lat, lon) : null;
     if (window.Car3D && Car3D.setPathAhead) Car3D.setPathAhead(routed || street);
     // o próximo sinal do mapa no caminho: à frente, na mesma rua (escola vale num raio maior, em qualquer lado)
-    nextMark = null; var sch = null;
+    nextMark = null; var sch = null, rad = null;
     if (lastH != null) { var hx2 = Math.sin(lastH), hy2 = Math.cos(lastH), cm = snap ? [snap.e, snap.n] : m;
       marks.forEach(function (f) { var dx = f.e - cm[0], dy = f.n - cm[1], al = dx * hx2 + dy * hy2, la = Math.abs(dx * hy2 - dy * hx2);
         if (f.k === 'school') { var ds = Math.sqrt(dx * dx + dy * dy); if (ds < 160 && al > -20 && (!sch || ds < sch.d)) sch = { k: 'school', d: ds }; return; }
+        if (f.k === 'radar') { if (al > 4 && al < 320 && la < 6 + al * 0.05 && (!rad || al < rad.d)) rad = { k: 'radar', d: al, max: f.max }; return; }
         if (al > 4 && al < 130 && la < 5 + al * 0.07 && (!nextMark || al < nextMark.d)) nextMark = { k: f.k, d: al }; }); }
+    if (rad) nextMark = rad;   // radar tem prioridade na plaquinha
     if (sch && (!nextMark || nextMark.d > 60)) nextMark = sch;
     // quanto mais perto de um cruzamento, mais a câmera sobe (0 = atrás do carro, 1 = de cima)
     var best = 0;

@@ -218,6 +218,7 @@ public final class CarReader {
         put(m, "doorFR", doorOpen(2, "getRFDoorState", "getRightFrontDoorState"));
 
         // --- Luzes ---
+        put(m, "odo", intOrNull("getTotalMileageValue"));
         put(m, "turnLight", intOrNull("getTurnLightState"));
         // sensores de estacionamento: um nível por sensor (0 livre, 2 longe, 3 médio, 4 perto), na ordem do carro
         try {

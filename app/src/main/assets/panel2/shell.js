@@ -10,6 +10,8 @@
     lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
     unlock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
     bolt: '<path d="M13 3 6 13h5l-1 8 7-10h-5z"/>',
+    wrench: '<path d="M14.5 6.5a4 4 0 0 0 5 5L11 20a2.1 2.1 0 0 1-3-3l8.5-8.5"/><path d="m14.5 6.5 3-3"/>',
+    radar: '<rect x="4" y="8" width="11" height="8" rx="1.5"/><path d="m15 11 5-2.5v7L15 13"/><circle cx="9.5" cy="12" r="1.6"/>',
     flow: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H14a4 4 0 0 1 4 4v5.5"/>',
     sig: '<rect x="8" y="2.5" width="8" height="19" rx="3"/><circle cx="12" cy="7" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="17" r="1.4"/>',
     walk: '<path d="M4 20 8 4M9.5 20l2-16M14.5 20l-2-16M20 20 16 4"/>',
@@ -249,6 +251,7 @@
     ['mvAuRest', 'Tela de descanso na recarga', 'Depois de 5 minutos sem toque: só %, potência e tempo, em letra grande', true],
     ['mvAu80', 'Avisar quando a bateria chegar a 80%', 'Som e voz, uma vez por recarga', true],
     ['mvAuTrip', 'Resumo ao estacionar', 'Distância, tempo e consumo por 8 segundos', true],
+    ['mvAuPlug', 'Lembrar de plugar em casa com menos de 30%', 'Ao estacionar em casa sem conectar o cabo', true],
     ['mvAuTyre', 'Avisar pneu perdendo pressão aos poucos', 'Compara cada pneu com os outros ao longo da semana', true]];
   function au(k) { var def = false, i; for (i = 0; i < AUTO.length; i++) if (AUTO[i][0] === k) def = AUTO[i][3]; try { var v = localStorage.getItem(k); return v == null ? def : v === '1'; } catch (e) { return def; } }
   // passos de ventilação e de temperatura em fila: o carro aceita um passo por vez
@@ -273,6 +276,43 @@
     tyreLog[day] = [d.pFL, d.pFR, d.pRL, d.pRR]; var ks = Object.keys(tyreLog).sort(); while (ks.length > 12) delete tyreLog[ks.shift()];
     try { localStorage.setItem('mvTyreLog', JSON.stringify(tyreLog)); } catch (e) {}
     var tr = tyreTrend(); if (tr && tr.bad >= 0 && au('mvAuTyre') && window.MVCopilot) setTimeout(function () { MVCopilot.fire('tyreSlow', 2, 'Pneu ' + TYRE_N[tr.bad] + ' perdendo pressão aos poucos. Vale calibrar.', 600); }, 9000); }
+  // ---------- Onde estacionei, casa e lembrete de plugar ----------
+  var parked = null, homePos = null; try { parked = JSON.parse(localStorage.getItem('mvParked') || 'null'); homePos = JSON.parse(localStorage.getItem('mvHomePos') || 'null'); } catch (e) {}
+  function setHome(lat, lon) { homePos = { lat: lat, lon: lon }; try { localStorage.setItem('mvHomePos', JSON.stringify(homePos)); } catch (e) {} }
+  function metersTo(p) { var g = window._gps; if (!g || !p) return null; var x = (p.lon - g.lon) * 111320 * Math.cos(g.lat * Math.PI / 180), y = (p.lat - g.lat) * 110540; return Math.sqrt(x * x + y * y); }
+  var plugT = null;
+  function onParked() { var g = window._gps; if (!g || window._demoOn) return;
+    var inf = window.MVStreets ? MVStreets.info() : null; parked = { lat: g.lat, lon: g.lon, t: Date.now(), name: (inf && inf.name) || '' };
+    try { localStorage.setItem('mvParked', JSON.stringify(parked)); } catch (e) {}
+    clearTimeout(plugT); var dh = metersTo(homePos);
+    if (au('mvAuPlug') && dh != null && dh < 150) plugT = setTimeout(function () { if (state === 'park' && !last.plugged && !last.charging && last.soc != null && last.soc < 30) { alertBar('Bateria em ' + Math.round(last.soc) + '%. Lembre de plugar o carro.', 2); snd('warn'); call('speak', 'Bateria em ' + Math.round(last.soc) + ' por cento. Lembre de plugar o carro.'); } }, 25000); }
+  function ago(ts) { var m = Math.round((Date.now() - ts) / 60000); return m < 1 ? 'agora há pouco' : m < 60 ? 'há ' + m + ' min' : m < 1440 ? 'há ' + Math.floor(m / 60) + ' h' : 'há ' + Math.floor(m / 1440) + (m < 2880 ? ' dia' : ' dias'); }
+  // ---------- Revisões: lembretes por quilometragem e por tempo. Os intervalos são ajustáveis; confira no manual. ----------
+  var SVC = [['rev', 'Revisão na concessionária', 20000, 12], ['rod', 'Rodízio dos pneus', 10000, 0], ['cab', 'Filtro de cabine', 20000, 12], ['fre', 'Fluido de freio', 0, 24], ['cal', 'Calibragem dos pneus', 0, 1]];
+  var svc = {}; try { svc = JSON.parse(localStorage.getItem('mvSvc') || '{}') || {}; } catch (e) {}
+  function svcSave() { try { localStorage.setItem('mvSvc', JSON.stringify(svc)); } catch (e) {} }
+  function svcOf(s) { var o = svc[s[0]] || {}; return { km: o.km != null ? o.km : s[2], mo: o.mo != null ? o.mo : s[3], doneKm: o.doneKm, doneT: o.doneT }; }
+  function svcDue(s) { var o = svcOf(s), odo = last.odo, r = { kmLeft: null, daysLeft: null, set: o.doneT != null };
+    if (!r.set) return r;
+    if (o.km && odo != null && o.doneKm != null) r.kmLeft = o.doneKm + o.km - odo;
+    if (o.mo) r.daysLeft = Math.round((o.doneT + o.mo * 30.44 * 86400000 - Date.now()) / 86400000);
+    r.late = (r.kmLeft != null && r.kmLeft <= 0) || (r.daysLeft != null && r.daysLeft <= 0); r.soon = !r.late && ((r.kmLeft != null && r.kmLeft <= 500) || (r.daysLeft != null && r.daysLeft <= (o.mo <= 1 ? 3 : 15)));
+    return r; }
+  function svcTxt(r) { if (!r.set) return 'sem data registrada'; var a = [];
+    if (r.kmLeft != null) a.push(r.kmLeft > 0 ? 'faltam ' + r.kmLeft.toLocaleString('pt-BR') + ' km' : 'passou ' + Math.abs(r.kmLeft).toLocaleString('pt-BR') + ' km');
+    if (r.daysLeft != null) a.push(r.daysLeft > 60 ? 'faltam ' + Math.round(r.daysLeft / 30) + ' meses' : r.daysLeft > 0 ? 'faltam ' + r.daysLeft + (r.daysLeft === 1 ? ' dia' : ' dias') : r.daysLeft === 0 ? 'vence hoje' : 'venceu há ' + Math.abs(r.daysLeft) + ' dias');
+    return a.join(' · ') || 'registrado'; }
+  var svcSaid = false;
+  function svcTick() { if (svcSaid || !window.MVCopilot || window._demoOn) return; svcSaid = true;
+    setTimeout(function () { var due = SVC.map(function (s) { return [s, svcDue(s)]; }).filter(function (x) { return x[1].late || x[1].soon; })[0];
+      if (due) MVCopilot.fire('svc', 1, due[0][1] + ': ' + svcTxt(due[1]) + '.', 600); }, 20000); }
+  // ---------- Modo limpeza: a tela ignora toques para passar o pano. Sai segurando o dedo por 3 segundos. ----------
+  var cleanT = null, cleanOn = false;
+  function cleanSet(v) { cleanOn = v; $('clean').classList.toggle('on', v); $('clean').classList.remove('hold'); clearTimeout(cleanT); if (v) closeSheet(); }
+  (function () { var el = $('clean');
+    function down(e) { e.preventDefault(); el.classList.add('hold'); clearTimeout(cleanT); cleanT = setTimeout(function () { cleanSet(false); snd('tap'); }, 3000); }
+    function up() { el.classList.remove('hold'); clearTimeout(cleanT); }
+    el.addEventListener('touchstart', down, { passive: false }); el.addEventListener('touchend', up); el.addEventListener('touchcancel', up); el.addEventListener('mousedown', down); el.addEventListener('mouseup', up); el.addEventListener('mouseleave', up); })();
   // números que rolam em vez de pular
   var rollCur = {}, rollTo = {}, rollI = null;
   function roll(id, v) { if (rollCur[id] == null || Math.abs(v - rollCur[id]) <= 1) { rollCur[id] = rollTo[id] = v; $(id).textContent = v; return; }
@@ -311,7 +351,7 @@
   try { pathColor = localStorage.getItem('mvPath') || pathColor; } catch (e) {}
   var aerial = true; try { aerial = localStorage.getItem('mvAerial') !== '0'; } catch (e) {}
   var portSide = 'FR'; try { portSide = localStorage.getItem('mvPort') || 'FR'; } catch (e) {}
-  var TABS = [['controls', 'car', 'Controles'], ['nav', 'pin', 'Navegar'], ['charge', 'bolt', 'Recarga'], ['tyres', 'tyre', 'Pneus'], ['climate', 'fan', 'Clima'], ['auto', 'flow', 'Automações'], ['system', 'gear', 'Sistema']];
+  var TABS = [['controls', 'car', 'Controles'], ['nav', 'pin', 'Navegar'], ['charge', 'bolt', 'Recarga'], ['tyres', 'tyre', 'Pneus'], ['climate', 'fan', 'Clima'], ['service', 'wrench', 'Revisões'], ['auto', 'flow', 'Automações'], ['system', 'gear', 'Sistema']];
   TABS.forEach(function (t) {
     var b = document.createElement('button'); b.innerHTML = '<i data-ic="' + t[1] + '"></i><span>' + t[2] + '</span>'; b.setAttribute('data-tab', t[0]);
     b.addEventListener('click', function () { openSheet(t[0]); }); $('smenu').appendChild(b);
@@ -396,6 +436,7 @@
         tile('fan', 'Ar-condicionado', d.acOn ? fmt(d.acSet, '°', 1) : 'Desligado', d.acOn ? 'on' : '') +
         tile('plug', 'Cabo de recarga', d.plugged ? 'Conectado' : 'Desconectado', d.plugged ? 'on' : '') +
         '</div><div class="rowi"><span>Modo silencioso</span><span class="seg"><button data-quiet="1" class="' + (window.MVSound && MVSound.quiet() ? 'on' : '') + '">' + (window.MVSound && MVSound.quiet() ? 'Ligado' : 'Desligado') + '</button></span></div>' +
+        '<div class="rowi"><span>Limpar a tela</span><span class="seg"><button data-clean="1">Travar toques</button></span></div>' +
         '<p class="note">No modo silencioso os avisos leves tocam baixinho; os de perigo continuam no volume normal.</p>' +
         '<p class="note">Esta tela mostra o estado do carro. O MINI VISION só envia comandos ao ar-condicionado; travas e vidros ficam com o carro.</p>';
     },
@@ -406,6 +447,7 @@
         finderRes.map(function (r, i) { return '<div class="rowi rowb" role="button" data-res="' + i + '"><span>' + esc(r.label) + '</span><span>' + esc(r.km) + '</span></div>'; }).join('') +
         (finderMsg ? '<div class="rowi"><span>' + esc(finderMsg) + '</span><span></span></div>' : '') +
         '<div class="rowi rowb" role="button" data-go="home"><span>Casa</span><span>Rua 3500, 97</span></div>' +
+        (parked ? '<div class="rowi rowb" role="button" data-go="parked"><span>Onde estacionei' + (parked.name ? ' · ' + esc(parked.name) : '') + '</span><span>' + ago(parked.t) + '</span></div>' : '') +
         '<div class="rowi rowb" role="button" data-go="maps"><span>Abrir o Google Maps</span><span>com trânsito</span></div></div>' +
         '<p class="note">A rota é traçada pelo mapa aberto, sem informação de trânsito. Para trânsito ao vivo, use o Google Maps.</p>';
     },
@@ -438,6 +480,13 @@
           function dv(v) { return (v > 0 ? '+' : v < 0 ? '−' : '') + (tr.kpa ? Math.abs(Math.round(v)) : Math.abs(v).toFixed(1).replace('.', ',')); }
           return '<h3>Tendência · ' + tr.days + (tr.days === 1 ? ' dia' : ' dias') + '</h3><div class="rows">' + TYRE_N.map(function (n, i) { return row(n.charAt(0).toUpperCase() + n.slice(1), dv(tr.df[i]) + (i === tr.bad ? ' · perdendo pressão' : '')); }).join('') + '</div>'; })() +
         '<p class="note">Valores na unidade que o carro informa.</p>';
+    },
+    service: function (d) {
+      return '<h2>Revisões</h2><div class="rows">' + row('Hodômetro', d.odo != null ? d.odo.toLocaleString('pt-BR') + ' km' : 'o carro não informou') + '</div>' +
+        '<div class="rows">' + SVC.map(function (s) { var o = svcOf(s), r = svcDue(s);
+          return '<div class="rowi rule"><span><b>' + s[1] + '</b><small style="color:' + (r.late ? 'var(--red)' : r.soon ? 'var(--amber)' : '') + '">' + svcTxt(r) + '</small><small>a cada ' + [o.km ? o.km.toLocaleString('pt-BR') + ' km' : '', o.mo ? (o.mo === 1 ? '1 mês' : o.mo + ' meses') : ''].filter(Boolean).join(' ou ') + '</small></span>' +
+            '<span class="seg">' + (s[2] ? '<button data-svk="' + s[0] + ',-1">− km</button><button data-svk="' + s[0] + ',1">+ km</button>' : '') + '<button data-svd="' + s[0] + '" class="on">Feito hoje</button></span></div>'; }).join('') + '</div>' +
+        '<p class="note">Toque em "Feito hoje" quando fizer cada serviço: o app conta a partir daí e avisa ao ligar o carro quando estiver perto. Os intervalos são um ponto de partida; confira os do manual do seu carro e ajuste.</p>';
     },
     auto: function () {
       return '<h2>Automações</h2><p class="note">O carro reage sozinho ao contexto. Cada regra liga e desliga aqui.</p><div class="rows">' + AUTO.map(function (a) { var on = au(a[0]);
@@ -498,8 +547,8 @@
   function renderSheet() {
     [].forEach.call($('smenu').children, function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === tab); });
     var moving = state === 'drive' && (last.speed || 0) > 3 && !window._demoOn && !window._simDet;
-    [].forEach.call($('smenu').children, function (b) { var k = b.getAttribute('data-tab'); b.classList.toggle('lock', moving && (k === 'system' || k === 'auto')); });
-    if (moving && (tab === 'system' || tab === 'auto')) { if (renderSheet._lk !== tab) { renderSheet._lk = tab; $('sbody').innerHTML = '<h2>' + (tab === 'auto' ? 'Automações' : 'Sistema') + '</h2><div class="lockmsg"><i data-ic="lock"></i><b>Disponível com o carro parado</b><span>Com o carro andando, os ajustes ficam travados para a sua atenção ficar na via.</span></div>'; paintIcons($('sbody')); } return; }
+    [].forEach.call($('smenu').children, function (b) { var k = b.getAttribute('data-tab'); b.classList.toggle('lock', moving && (k === 'system' || k === 'auto' || k === 'service')); });
+    if (moving && (tab === 'system' || tab === 'auto' || tab === 'service')) { if (renderSheet._lk !== tab) { renderSheet._lk = tab; $('sbody').innerHTML = '<h2>' + (tab === 'auto' ? 'Automações' : tab === 'service' ? 'Revisões' : 'Sistema') + '</h2><div class="lockmsg"><i data-ic="lock"></i><b>Disponível com o carro parado</b><span>Com o carro andando, os ajustes ficam travados para a sua atenção ficar na via.</span></div>'; paintIcons($('sbody')); } return; }
     renderSheet._lk = null;
     $('sbody').innerHTML = VIEWS[tab](last); paintIcons($('sbody'));
   }
@@ -560,6 +609,10 @@
     var acb = e.target.closest('[data-ac]'); if (acb) { acDo(acb.getAttribute('data-ac')); setTimeout(renderSheet, 2200); return; }
     var mo = e.target.closest('[data-model]'); if (mo) { aiModel = mo.getAttribute('data-model'); try { localStorage.setItem('mvModel', aiModel); } catch (e8) {} renderSheet(); return; }
     if (e.target.closest('[data-skeys]')) { if (!call('sendKeys')) toast('Disponível no aplicativo instalado'); return; }
+    if (e.target.closest('[data-clean]')) { if (state === 'drive') { toast('Disponível com o carro parado'); return; } cleanSet(true); return; }
+    var svd = e.target.closest('[data-svd]'); if (svd) { var sk = svd.getAttribute('data-svd'); svc[sk] = svc[sk] || {}; svc[sk].doneT = Date.now(); svc[sk].doneKm = last.odo != null ? last.odo : null; svcSave(); toast('Registrado'); renderSheet(); return; }
+    var svk = e.target.closest('[data-svk]'); if (svk) { var pp = svk.getAttribute('data-svk').split(','), sd = SVC.filter(function (x) { return x[0] === pp[0]; })[0]; svc[pp[0]] = svc[pp[0]] || {};
+      svc[pp[0]].km = Math.max(5000, Math.min(40000, svcOf(sd).km + 5000 * parseInt(pp[1], 10))); svcSave(); renderSheet(); return; }
     var aub = e.target.closest('[data-au]'); if (aub) { var ak = aub.getAttribute('data-au'); try { localStorage.setItem(ak, au(ak) ? '0' : '1'); } catch (e9) {} snd('tap'); renderSheet(); return; }
     if (e.target.closest('[data-quiet]')) { if (window.MVSound) { MVSound.setQuiet(!MVSound.quiet()); toast(MVSound.quiet() ? 'Modo silencioso ligado' : 'Modo silencioso desligado'); } renderSheet(); return; }
     var gsb = e.target.closest('[data-gas]'); if (gsb) { gasPrice = Math.max(3, Math.min(12, Math.round((gasPrice + 0.1 * parseInt(gsb.getAttribute('data-gas'), 10)) * 100) / 100)); try { localStorage.setItem('mvGasPrice', String(gasPrice)); } catch (e10) {} renderSheet(); return; }
@@ -586,10 +639,11 @@
       var what = g.getAttribute('data-go');
       if (what === 'stop') { MVNav.stop(true); renderSheet(); }
       else if (what === 'maps') { if (!call('openApp', pick(MAPS) || MAPS[0])) toast('Disponível no carro'); else closeSheet(); }
+      else if (what === 'parked' && parked) { goTo({ lat: parked.lat, lon: parked.lon, label: 'Onde estacionei' }); }
       else if (what === 'home') {   // o endereço é localizado na hora, pelo mapa: nada de coordenada chutada
         finderMsg = 'Localizando sua casa…'; renderSheet();
         geocode('Rua 3500, 97, Balneário Camboriú', function (res) {
-          if (res && res.length) { finderMsg = ''; goTo({ lat: res[0].lat, lon: res[0].lon, label: 'Casa' }); }
+          if (res && res.length) { finderMsg = ''; setHome(res[0].lat, res[0].lon); goTo({ lat: res[0].lat, lon: res[0].lon, label: 'Casa' }); }
           else { finderMsg = res == null ? 'Sem conexão para localizar o endereço.' : 'Não achei o endereço de casa no mapa.'; if (tab === 'nav') renderSheet(); } });
       }
     }
@@ -628,18 +682,19 @@
   var revWas = false, hotDone = false;
   var RADAR_ANG = [-38, 38, -142, 142, -90, 90, -13, 13, 180], parkNear = false;
   // o que vem à frente, pelo mapa: semáforo, faixa de pedestre, lombada, escola e a velocidade para a curva
-  var AH = { signal: ['Semáforo', 'sig'], cross: ['Faixa de pedestre', 'walk'], bump: ['Lombada', 'bump'], school: ['Escola', 'school'] }, ahSaid = {}, ahKey = '';
+  var AH = { radar: ['Radar', 'radar'], signal: ['Semáforo', 'sig'], cross: ['Faixa de pedestre', 'walk'], bump: ['Lombada', 'bump'], school: ['Escola', 'school'] }, ahSaid = {}, ahKey = '', radarSaid = false;
   function paintAhead(inf, sp, rain) {
     var el = $('aheadTag'), nx = inf && inf.next, cv = inf && inf.curveKmh, show = null;
     if (cv && rain) cv = Math.max(15, Math.floor(cv * 0.85 / 5) * 5);
     if (cv && cv < 70 && sp > cv + 7) show = { ic: 'curve', a: 'Curva', b: cv + ' km/h', hot: sp > cv + 18 };
-    else if (nx && AH[nx.k] && (nx.k === 'school' || nx.d < 110)) show = { ic: AH[nx.k][1], a: AH[nx.k][0], b: nx.k === 'school' ? 'por perto' : (Math.max(10, Math.round(nx.d / 10) * 10) + ' m'), hot: (nx.k === 'bump' && sp > 35 && nx.d < 60) || (nx.k === 'school' && sp > 35) };
+    else if (nx && AH[nx.k] && (nx.k === 'school' || nx.k === 'radar' || nx.d < 110)) show = { ic: AH[nx.k][1], a: AH[nx.k][0] + (nx.k === 'radar' && nx.max ? ' ' + nx.max : ''), b: nx.k === 'school' ? 'por perto' : (Math.max(10, Math.round(nx.d / 10) * 10) + ' m'), hot: (nx.k === 'bump' && sp > 35 && nx.d < 60) || (nx.k === 'school' && sp > 35) || (nx.k === 'radar' && sp > ((nx.max || (inf && inf.max) || 999) + 2)) };
+    if (show && show.ic === 'radar' && !radarSaid) { radarSaid = true; snd(show.hot ? 'warn' : 'info'); } if (!show || show.ic !== 'radar') radarSaid = false;
     var key = show ? show.ic + show.a : '';
     if (key !== ahKey) { ahKey = key; el.className = 'ahead' + (show ? ' on' : ''); if (show) { el.firstElementChild.setAttribute('data-ic', show.ic); ic(el.firstElementChild, show.ic); el.children[1].textContent = show.a; } }
     if (show) { el.children[2].textContent = show.b; el.classList.toggle('hot', !!show.hot); }
     // som só no que pede ação: lombada ou escola com velocidade alta, curva bem acima do sugerido. Um aviso por ocorrência.
     if (show && show.hot && window.MVCopilot) { var id = 'ah' + show.ic; if (!ahSaid[id]) { ahSaid[id] = 1;
-      MVCopilot.fire(id, 2, show.ic === 'curve' ? 'Curva à frente: reduza para ' + cv + ' km/h.' : show.ic === 'bump' ? 'Lombada à frente: reduza.' : 'Escola por perto: reduza.', 0.3); } }
+      MVCopilot.fire(id, 2, show.ic === 'curve' ? 'Curva à frente: reduza para ' + cv + ' km/h.' : show.ic === 'radar' ? 'Radar à frente: você está acima do limite.' : show.ic === 'bump' ? 'Lombada à frente: reduza.' : 'Escola por perto: reduza.', 0.3); } }
     for (var k2 in ahSaid) if (!show || 'ah' + show.ic !== k2) delete ahSaid[k2];
   }
   function turnDir(t) { return t === 2 ? -1 : t === 3 ? 1 : 0; }
@@ -648,7 +703,7 @@
 
   function setState(s) { if (s !== 'park' && window.MVWelcome) MVWelcome.close();
     if (s === state) return; var wasDrive = state === 'drive', tp = trip; state = s; $('app').setAttribute('data-state', s);
-    if (wasDrive && s !== 'drive') tripSummary(tp); if (s !== 'charge') restSet(false);
+    if (wasDrive && s !== 'drive') { tripSummary(tp); onParked(); } if (s === 'drive' && cleanOn) cleanSet(false); if (s !== 'charge') restSet(false);
     if (has3d) { Car3D.setMode(s === 'drive' ? 'drive' : 'park'); Car3D.setCharge(s === 'charge', !!last.charging || last.chargePower > 0.3); setTimeout(function () { Car3D.resize(); }, 60); }
     $('app').classList.remove('split'); $('chgMap').lastElementChild.textContent = 'Mapa';
     setTimeout(function () { if (window.mvMap) window.mvMap.invalidateSize(); }, 80);
@@ -691,7 +746,7 @@
     if ((g === 'R') !== revWas) { revWas = g === 'R'; if (au('mvAuDuck')) call('duckMusic', revWas); }
     if (!hotDone && d.ok && d.outTemp != null && !window._demoOn) { hotDone = true;
       if (au('mvAuHot') && MV().acFan && d.outTemp >= 28 && d.acOn && d.fan && d.fan < 6 && !d.charging) { var upN = 6 - d.fan; steps('acFan', upN); toast('Calor lá fora: ventilação forte por 2 minutos'); setTimeout(function () { steps('acFan', -upN); }, 120000); } }
-    tyreTick(d);
+    tyreTick(d); svcTick();
     // bateria
     var soc = d.soc == null ? null : Math.round(d.soc);
     $('soc').textContent = soc == null ? '--' : soc;

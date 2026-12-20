@@ -7,7 +7,7 @@
       openApp: noop, openSpotify: noop, dial: noop, startVoice: noop, navigateTo: noop, checkUpdate: noop, openDiagnostic: noop, openSettings: noop,
       mediaToggle: noop, mediaNext: noop, mediaPrev: noop, speak: noop }; }
   var d = { ok: true, soc: 75, rangeKm: 303, speed: 0, gearRaw: 3, reverse: false, outTemp: 26, lockFL: 1, lockFR: 1, lockRL: 1, lockRR: 1,
-    beltDriver: 0, dayLight: 0, plugged: false, charging: false, pFL: 36, pFR: 36, pRL: 35, pRR: 35, acOn: 1, acSet: 22, fan: 2, tyre: 0, turnLight: 0, wiper: 0 };
+    odo: 8412, beltDriver: 0, dayLight: 0, plugged: false, charging: false, pFL: 36, pFR: 36, pRL: 35, pRR: 35, acOn: 1, acSet: 22, fan: 2, tyre: 0, turnLight: 0, wiper: 0 };
   var mode = 'P', t = 0, fastDemo = false, slowDemo = false;
   // ruas de exemplo para a prévia (uma malha de quarteirões em volta do trajeto), usadas quando não há carro
   function demoWays() {
@@ -31,7 +31,7 @@
   function demoMarks() { var o = [-26.9895, -48.6310], A2 = 0.00105, B2 = 0.00118;
     return [{ k: 'cross', lat: o[0] - 1.12 * A2, lon: o[1] - 2 * B2 }, { k: 'signal', lat: o[0] - 0.09 * A2, lon: o[1] - 2 * B2 }, { k: 'cross', lat: o[0] + 0.13 * A2, lon: o[1] - 2 * B2 },
       { k: 'bump', lat: o[0] + 1.45 * A2, lon: o[1] - 2 * B2 }, { k: 'cross', lat: o[0] + 2 * A2, lon: o[1] - 0.9 * B2 }, { k: 'school', lat: o[0] + 2.25 * A2, lon: o[1] + 0.5 * B2 },
-      { k: 'bump', lat: o[0] + 2 * A2, lon: o[1] + 1.5 * B2 }, { k: 'signal', lat: o[0] + 0.1 * A2, lon: o[1] + 3 * B2 }, { k: 'cross', lat: o[0] - 2 * A2, lon: o[1] + 1.1 * B2 }, { k: 'signal', lat: o[0] - 2 * A2, lon: o[1] + 0.1 * B2 }]; }
+      { k: 'bump', lat: o[0] + 2 * A2, lon: o[1] + 1.5 * B2 }, { k: 'radar', lat: o[0] + 2 * A2, lon: o[1] + 2.4 * B2, max: 40 }, { k: 'signal', lat: o[0] + 0.1 * A2, lon: o[1] + 3 * B2 }, { k: 'cross', lat: o[0] - 2 * A2, lon: o[1] + 1.1 * B2 }, { k: 'signal', lat: o[0] - 2 * A2, lon: o[1] + 0.1 * B2 }]; }
   if (!hasCar) { window._demoWays = demoWays(); window._demoBuildings = demoBuildings(); window._demoMarks = demoMarks(); }
   var O = [-26.9895, -48.6310], A = 0.00105, B = 0.00118;
   var LOOP = [[O[0] - 2 * A, O[1] - 2 * B], [O[0] + 2 * A, O[1] - 2 * B], [O[0] + 2 * A, O[1] + 3 * B], [O[0] - 2 * A, O[1] + 3 * B]];

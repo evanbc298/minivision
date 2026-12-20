@@ -427,6 +427,16 @@ button::-moz-focus-inner{border:0}
 .lockmsg b{font-weight:400;font-size:1.15em;color:var(--tx);margin-bottom:.5em}
 .lockmsg span{max-width:24em;font-size:.9em}
 
+/* modo limpeza */
+.clean{position:absolute;top:0;right:0;bottom:0;left:0;z-index:990;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;color:#8b9199;-webkit-user-select:none;user-select:none}
+.clean.on{display:flex}
+.clean b{font-weight:300;font-size:2em;color:#d7dadd;margin-bottom:.4em}
+.clean span{font-size:1em}
+.clean small{font-size:.85em;margin-top:1em;color:#5d636b}
+.cleanbar{width:16em;height:.25em;border-radius:1em;background:#1c1f23;margin-top:2.2em;overflow:hidden}
+.cleanbar i{display:block;height:100%;width:0;background:#d7dadd;transition:width .2s}
+.clean.hold .cleanbar i{width:100%;transition:width 3s linear}
+
 /* ---- ajustes para navegadores internos antigos (sem "gap" em caixas flexíveis) ---- */
 #dock>.dk-temp{margin-left:1.6em}
 .infos b{margin-right:.6em}
