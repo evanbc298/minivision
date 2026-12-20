@@ -258,6 +258,7 @@
     ['mvAuRest', 'Tela de descanso na recarga', 'Depois de 5 minutos sem toque: só %, potência e tempo, em letra grande', true],
     ['mvAu80', 'Avisar quando a bateria chegar a 80%', 'Som e voz, uma vez por recarga', true],
     ['mvAuTrip', 'Resumo ao estacionar', 'Distância, tempo e consumo por 8 segundos', true],
+    ['mvAuBack', 'Voltar sozinho depois de abrir o Spotify', 'O MINI VISION retorna à frente após o tempo escolhido', true],
     ['mvAuPlug', 'Lembrar de plugar em casa com menos de 30%', 'Ao estacionar em casa sem conectar o cabo', true],
     ['mvAuTyre', 'Avisar pneu perdendo pressão aos poucos', 'Compara cada pneu com os outros ao longo da semana', true]];
   function au(k) { var def = false, i; for (i = 0; i < AUTO.length; i++) if (AUTO[i][0] === k) def = AUTO[i][3]; try { var v = localStorage.getItem(k); return v == null ? def : v === '1'; } catch (e) { return def; } }
@@ -500,7 +501,8 @@
     },
     auto: function () {
       return '<h2>Automações</h2><p class="note">O carro reage sozinho ao contexto. Cada regra liga e desliga aqui.</p><div class="rows">' + AUTO.map(function (a) { var on = au(a[0]);
-        return '<div class="rowi rule"><span><b>' + a[1] + '</b><small>' + a[2] + '</small></span><span class="seg"><button data-au="' + a[0] + '" class="' + (on ? 'on' : '') + '">' + (on ? 'Ligada' : 'Desligada') + '</button></span></div>'; }).join('') + '</div>' +
+        var extra = (a[0] === 'mvAuBack' && MV().getReturnSeconds) ? '<button data-backsec="-5">‹</button><button>' + MV().getReturnSeconds() + ' s</button><button data-backsec="5">›</button>' : '';
+        return '<div class="rowi rule"><span><b>' + a[1] + '</b><small>' + a[2] + '</small></span><span class="seg">' + extra + '<button data-au="' + a[0] + '" class="' + (on ? 'on' : '') + '">' + (on ? 'Ligada' : 'Desligada') + '</button></span></div>'; }).join('') + '</div>' +
         '<p class="note">As regras só mexem no volume do aparelho e na ventilação. Nenhuma toca em travas, vidros ou na condução.</p>';
     },
     climate: function (d) {
@@ -630,7 +632,8 @@
       svc[pp[0]].km = Math.max(5000, Math.min(40000, svcOf(sd).km + 5000 * parseInt(pp[1], 10))); svcSave(); renderSheet(); return; }
     if (e.target.closest('[data-keytest]')) { if (!MV().testKeys) { toast('Disponível no aplicativo instalado'); return; } keyTesting = true; keyTest = null; MV().testKeys(); renderSheet(); return; }
     if (e.target.closest('[data-home]')) { var hv = !MV().homeOn(); if (!call('setHome', hv)) toast('A central não permitiu'); else toast(hv ? 'Escolha MINI VISION na tela que abrir' : 'Voltou para a tela inicial da BYD'); setTimeout(renderSheet, 300); return; }
-    var aub = e.target.closest('[data-au]'); if (aub) { var ak = aub.getAttribute('data-au'); try { localStorage.setItem(ak, au(ak) ? '0' : '1'); } catch (e9) {} snd('tap'); renderSheet(); return; }
+    var bks = e.target.closest('[data-backsec]'); if (bks) { call('setReturnSeconds', MV().getReturnSeconds() + parseInt(bks.getAttribute('data-backsec'), 10)); renderSheet(); return; }
+    var aub = e.target.closest('[data-au]'); if (aub) { var ak = aub.getAttribute('data-au'); try { localStorage.setItem(ak, au(ak) ? '0' : '1'); } catch (e9) {} if (ak === 'mvAuBack') call('setBool', 'backMusic', au(ak)); snd('tap'); renderSheet(); return; }
     if (e.target.closest('[data-quiet]')) { if (window.MVSound) { MVSound.setQuiet(!MVSound.quiet()); toast(MVSound.quiet() ? 'Modo silencioso ligado' : 'Modo silencioso desligado'); } renderSheet(); return; }
     var gsb = e.target.closest('[data-gas]'); if (gsb) { gasPrice = Math.max(3, Math.min(12, Math.round((gasPrice + 0.1 * parseInt(gsb.getAttribute('data-gas'), 10)) * 100) / 100)); try { localStorage.setItem('mvGasPrice', String(gasPrice)); } catch (e10) {} renderSheet(); return; }
     if (e.target.closest('[data-rkeys]')) { if (!call('receiveKeys')) toast('Disponível no aplicativo instalado'); return; }

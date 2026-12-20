@@ -685,6 +685,20 @@ public class PanelActivity extends Activity {
         return s.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ");
     }
 
+    // Volta sozinho: depois de abrir o Spotify pelo MINI VISION, o app retorna à frente passado um tempo.
+    private final Runnable returnRun = () -> {
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            if (am != null) am.moveTaskToFront(getTaskId(), 0);
+        } catch (Throwable ignore) { }
+        KeepService.openPanel(getApplicationContext(), "volta do Spotify");
+    };
+
+    private void scheduleReturn(int seconds) {
+        ui.removeCallbacks(returnRun);
+        ui.postDelayed(returnRun, Math.max(8, Math.min(120, seconds)) * 1000L);
+    }
+
     // Botões do volante: com o MINI VISION na frente, as teclas de mídia chegam aqui em vez de ir para o Spotify.
     // O app não fica com elas: repassa na hora ao tocador que estiver ativo. A última tecla recebida vai para o Relatório.
     private volatile String lastKey = "nenhuma";
@@ -758,6 +772,7 @@ public class PanelActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        ui.removeCallbacks(returnRun);   // já voltou: cancela a volta automática
         fullscreen();
         // checa atualização ao voltar pro app, no máximo a cada 10 min
         long now = System.currentTimeMillis();
@@ -1729,6 +1744,12 @@ public class PanelActivity extends Activity {
         /** Situação de cada liberação, para a tela mostrar com clareza. */
         /** Última posição conhecida (do sistema ou a última que o app viu), para traçar rota antes de o GPS pegar sinal. "lat,lon,idadeEmMinutos" ou "". */
         @android.webkit.JavascriptInterface
+        public void setReturnSeconds(int s) { prefs.edit().putInt("backMusicSec", Math.max(8, Math.min(120, s))).apply(); }
+
+        @android.webkit.JavascriptInterface
+        public int getReturnSeconds() { return prefs.getInt("backMusicSec", 20); }
+
+        @android.webkit.JavascriptInterface
         public String autoInfo() {   // última vez que o app se abriu sozinho, e por qual aviso da central
             return prefs.getString("autoLast", "");
         }
@@ -1898,7 +1919,7 @@ public class PanelActivity extends Activity {
 
         @android.webkit.JavascriptInterface
         public boolean setBool(String key, boolean v) {
-            if (!"sideCam".equals(key) && !"sideCamSwap".equals(key) && !"autoStart".equals(key) && !"detectOn".equals(key)) return false;   // só estes ajustes
+            if (!"sideCam".equals(key) && !"sideCamSwap".equals(key) && !"autoStart".equals(key) && !"detectOn".equals(key) && !"backMusic".equals(key)) return false;   // só estes ajustes
             if ("autoStart".equals(key)) { if (v) KeepService.start(PanelActivity.this); else stopService(new Intent(PanelActivity.this, KeepService.class)); }
             prefs.edit().putBoolean(key, v).apply();
             return true;
@@ -1924,6 +1945,7 @@ public class PanelActivity extends Activity {
             boolean ok = openApp("com.vivid.music.byd") || openApp("com.spotify.music");
             // abre já tocando: se o sistema deixa controlar a música, manda tocar logo depois de abrir
             if (ok) ui.postDelayed(() -> mediaControl("play"), 1800);
+            if (ok && prefs.getBoolean("backMusic", true)) scheduleReturn(prefs.getInt("backMusicSec", 20));
             return ok;
         }
 
