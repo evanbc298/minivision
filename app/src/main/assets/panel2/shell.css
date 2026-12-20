@@ -384,8 +384,8 @@ button::-moz-focus-inner{border:0}
 .simtag{position:absolute;right:1.2em;bottom:1em;z-index:6;font-size:.72em;letter-spacing:.14em;text-transform:uppercase;color:var(--tx2);border:1px solid var(--line);border-radius:2em;padding:.35em .9em;background:rgba(12,13,15,.7)}
 
 /* via em tela cheia ao andar */
-.viachip{display:none}
-[data-state=drive] .viachip{display:inline-flex;position:absolute;left:1.6em;bottom:1em;z-index:6}
+.viachip{display:none!important}
+[data-state=drive] .viachip{display:inline-flex!important;position:absolute;left:1.6em;bottom:1em;z-index:6}
 #app.viafull[data-state=drive]{grid-template-columns:100% 0}
 #app.viafull[data-state=drive] #right{visibility:hidden}
 #app.viafull[data-state=drive] .cards{display:none}

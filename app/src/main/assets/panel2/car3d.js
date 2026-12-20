@@ -29,7 +29,7 @@ window.Car3D = (function(){
   // posições da câmera: parado (3/4 de cima) e andando (atrás, olhando a via)
   var camPos = null, camLook = null, camPosTarget = null, camLookTarget = null;
   var CAM_PARK = { p: [2.7, 2.05, -4.75], l: [0, 0.62, 0] };   // parado: o Mini grande, ocupando o painel
-  var CAM_CHG = { p: [3.5, 2.7, -6.1], l: [0, 0.55, 0] };        // recarga: mais aberto, para caber o carregador
+  var CAM_CHG = { p: [2.87, 2.31, -5.0], l: [0, 0.55, 0] };        // recarga: mais aberto, para caber o carregador
   var CAM_TOP = { p: [0, 30, -9.5], l: [0, 0, 6.5] };   // vista de cima: cruzamentos e rotatórias
   var overhead = 0, overheadCur = 0;
   var CAM_DRIVE = { p: [0, 7.0, -13.0], l: [0, 0.4, 8] };   // mais alta e afastada: dá para ver o entorno
