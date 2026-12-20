@@ -682,12 +682,7 @@ public class DiagnosticActivity extends Activity {
     private ClassLoader bmmLoader;
     private int avmId = -1;
 
-    private Class<?> bmmClass(String name) throws ClassNotFoundException {
-        try { return Class.forName(name); } catch (ClassNotFoundException e) { /* não está no caminho do app: carrega do arquivo do sistema */ }
-        if (bmmLoader == null) bmmLoader = new dalvik.system.PathClassLoader("/system/framework/bmmcamera.jar",
-                "/system/lib64:/system/lib:/vendor/lib64:/vendor/lib", getClassLoader());
-        return Class.forName(name, true, bmmLoader);
-    }
+    private Class<?> bmmClass(String name) throws ClassNotFoundException { return Bmm.cls(this, name); }
 
     /** Só leitura: números das câmeras e funções disponíveis. */
     private void avmInfo() {

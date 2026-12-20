@@ -371,12 +371,7 @@ public class PanelActivity extends Activity {
 
     private static final class SurfaceTextureHolder { final android.graphics.SurfaceTexture st; SurfaceTextureHolder(android.graphics.SurfaceTexture s) { st = s; } }
 
-    private Class<?> bmmClass(String name) throws ClassNotFoundException {
-        try { return Class.forName(name); } catch (ClassNotFoundException e) { /* não está no caminho do app */ }
-        if (bmmLoader == null) bmmLoader = new dalvik.system.PathClassLoader("/system/framework/bmmcamera.jar",
-                "/system/lib64:/system/lib:/vendor/lib64:/vendor/lib", getClassLoader());
-        return Class.forName(name, true, bmmLoader);
-    }
+    private Class<?> bmmClass(String name) throws ClassNotFoundException { return Bmm.cls(this, name); }
 
     private int avmCameraId() {
         try {
