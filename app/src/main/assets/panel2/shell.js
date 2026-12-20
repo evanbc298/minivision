@@ -81,7 +81,8 @@
       open(); $('aiQ').textContent = text; $('aiA').textContent = ''; st('think', 'Pensando');
       // no carro, a pergunta vai para o modelo escolhido junto com o estado do veículo; sem isso, responde daqui
       lastQ = text;
-      var sent = MV().askAssistant2 ? call('askAssistant2', text, carContext(), JSON.stringify(hist), aiModel) : call('askAssistant', text, carContext());
+      window._mvWelcomeAsk = false;
+    var sent = MV().askAssistant2 ? call('askAssistant2', text, carContext(), JSON.stringify(hist), aiModel) : call('askAssistant', text, carContext());
       if (!sent) timer = setTimeout(function () { reply(localAnswer(text)); }, 700);
       else timer = setTimeout(function () { reply('Sem resposta do Claude agora.'); }, 50000);   // a resposta chega por onAssistantResult
     }
@@ -112,7 +113,7 @@
     else if (t.name === 'navegar_para' && a.destino) geocode(a.destino, function (res) {
       if (res && res.length) { if (window.MVNav) MVNav.start({ lat: res[0].lat, lon: res[0].lon, label: res[0].label }); } else toast(res == null ? 'Sem conexão para achar o destino.' : 'Não achei "' + a.destino + '" no mapa.'); });
   }
-  window.onAssistantResult = function (r) { r = r || {}; (r.tools || []).forEach(function (t) { try { runTool(t); } catch (e) {} }); AI.reply(r.text || ((r.tools || []).length ? 'Feito.' : 'Não consegui uma resposta agora.')); };
+  window.onAssistantResult = function (r) { r = r || {}; if (window._mvWelcomeAsk) { window._mvWelcomeAsk = false; if (window.MVWelcome) MVWelcome.fromClaude(r.text || ''); return; } (r.tools || []).forEach(function (t) { try { runTool(t); } catch (e) {} }); AI.reply(r.text || ((r.tools || []).length ? 'Feito.' : 'Não consegui uma resposta agora.')); };
   // onde o carro está, em palavras (bairro e cidade), para o assistente
   var whereTxt = '', whereAt = null;
   function whereAmI() {
@@ -445,6 +446,14 @@
     // travas
     var lk = locked(d);
     var lkKnown = ['lockFL', 'lockFR', 'lockRL', 'lockRR'].some(function (k) { return d[k] != null; });
+    var inf = [];
+    if (d.doorFL === 1) inf.push(['warn', 'Porta do motorista aberta']); if (d.doorFR === 1) inf.push(['warn', 'Porta do passageiro aberta']);
+    if (d.dayLight === 1 || d.dayLight === 2) inf.push(['on', 'Luzes ligadas']);
+    if (d.acOn) inf.push(['on', 'Ar ligado' + (d.acSet != null ? ' · ' + fmt(d.acSet, '°', 1).replace('.', ',') : '') + (d.fan ? ' · ventilação ' + d.fan : '')]);
+    if (d.tyre != null && d.tyre !== 0) inf.push(['warn', 'Confira os pneus']);
+    if (d.outTemp != null) inf.push(['', 'Lá fora ' + fmt(d.outTemp, '°')]);
+    var infH = inf.map(function (x) { return '<div class="' + x[0] + '"><b></b>' + x[1] + '</div>'; }).join('');
+    if ($('infos')._h !== infH) { $('infos')._h = infH; $('infos').innerHTML = infH; }
     $('tagLock').classList.toggle('unk', !lkKnown); $('stLock').style.opacity = lkKnown ? '' : '.35';
     $('tagLock').classList.toggle('open', !lk); $('tagLock').lastElementChild.textContent = lk ? 'Travado' : 'Destravado';
     ic($('tagLock').firstElementChild, lk ? 'lock' : 'unlock'); ic($('stLock'), lk ? 'lock' : 'unlock'); $('stLock').classList.toggle('open', !lk);
@@ -579,11 +588,31 @@
         $('wMore').textContent = ['Máx ' + Math.round(wx.max) + '°', 'mín ' + Math.round(wx.min) + '°', 'chuva ' + wx.rain + '%'].concat(wx.day && wx.uv != null ? ['UV ' + Math.round(wx.uv)] : []).join(' · ');
       }
       $('wTipIcon').innerHTML = svg(low ? 'storm' : t[0]);
-      $('wTip').textContent = low ? 'Bateria em ' + last.soc + '%: vale recarregar antes de um trajeto longo.' : t[1];
+      if (!$('wTip').getAttribute('data-ai')) $('wTip').textContent = low ? 'Bateria em ' + last.soc + '%: vale recarregar antes de um trajeto longo.' : t[1];
       $('wCar').textContent = carLine();
       $('wDest').innerHTML = '<button data-w="home">Casa</button>' + recents.slice(0, 3).map(function (r, i) { return '<button data-w="r' + i + '">' + esc(String(r.label).split(',')[0]) + '</button>'; }).join('') + '<button data-w="find" class="ghost">Buscar destino</button>';
     }
+    var asked = false, typing = null;
+    function askClaude() {   // a saudação é escrita na hora pelo Claude, com o tempo e o carro; a frase pronta fica só de reserva
+      if (asked || !open || !(MV().hasAssistantKey && MV().hasAssistantKey() && MV().askAssistant2)) return false;
+      asked = true; var ctx = {}; try { ctx = JSON.parse(carContext()); } catch (e) {}
+      if (wx) { var s = sky(wx.code, wx.day); ctx.clima = { agora: s[1], temperatura_c: Math.round(wx.temp), maxima_c: Math.round(wx.max), minima_c: Math.round(wx.min), chance_de_chuva_pct: wx.rain, indice_uv: wx.day ? Math.round(wx.uv) : null, vento_kmh: Math.round(wx.wind), e_dia: !!wx.day, cidade: city || null }; }
+      var n = new Date(); ctx.agora = WD[n.getDay()] + ', ' + n.getDate() + ' de ' + MO[n.getMonth()] + ', ' + n.getHours() + 'h' + ('0' + n.getMinutes()).slice(-2);
+      window._mvWelcomeAsk = true; $('wTip').parentNode.classList.add('think');
+      var ok = call('askAssistant2', '[Boas-vindas] ' + userName + ' acabou de ligar o carro. Dê as boas-vindas em no máximo duas frases curtas, com naturalidade e do seu jeito, sem repetir a saudação de sempre. Use o clima e o estado do carro do contexto e dê uma dica útil para agora (sol, chuva, bateria, trânsito do horário). Não use ferramentas e não faça perguntas.', JSON.stringify(ctx), '[]', 'claude-haiku-5-5');
+      if (!ok) { window._mvWelcomeAsk = false; $('wTip').parentNode.classList.remove('think'); return false; }
+      setTimeout(function () { if (window._mvWelcomeAsk) { window._mvWelcomeAsk = false; $('wTip').parentNode.classList.remove('think'); say(); } }, 9000);
+      return true;
+    }
+    function fromClaude(text) {
+      $('wTip').parentNode.classList.remove('think');
+      text = String(text || '').trim(); if (!open || !text) { say(); return; }
+      var words = text.split(/\s+/), i = 0, tipEl = $('wTip'); tipEl.textContent = ''; tipEl.setAttribute('data-ai', '1'); arm(22000);
+      clearInterval(typing); typing = setInterval(function () { tipEl.textContent += (i ? ' ' : '') + words[i++]; if (i >= words.length) clearInterval(typing); }, 55);
+      if (aiVoice && !spoken) { spoken = true; call('speak', text); }
+    }
     function say() {
+      if (window._mvWelcomeAsk) return;
       if (spoken || !open || !aiVoice) return; spoken = true;
       var s = wx ? sky(wx.code, wx.day) : null;
       call('speak', greet() + ', ' + userName + '. ' + (wx ? Math.round(wx.temp) + ' graus, ' + s[1].toLowerCase() + (city ? ' em ' + city : '') + '. ' : '') + $('wTip').textContent);
@@ -598,7 +627,7 @@
         .then(function (r) { return r.json(); }).then(function (j) {
           var c = j.current, d = j.daily; if (!c || !d) return;
           wx = { temp: c.temperature_2m, code: c.weather_code, day: c.is_day, wind: c.wind_speed_10m, max: d.temperature_2m_max[0], min: d.temperature_2m_min[0], rain: d.precipitation_probability_max[0] || 0, uv: d.uv_index_max[0] };
-          save(); paint(); setTimeout(say, 400);
+          save(); paint(); if (!askClaude()) setTimeout(say, 400);
         }).catch(function () {});
       fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=pt-BR&lat=' + p.lat + '&lon=' + p.lon)
         .then(function (r) { return r.json(); }).then(function (x) { var a = x.address || {}; city = a.city || a.town || a.village || a.municipality || ''; save(); paint(); }).catch(function () {});
@@ -611,7 +640,8 @@
       if (open || !el) return; open = true; spoken = false; el.style.display = 'flex'; paint();
       requestAnimationFrame(function () { el.classList.add('on'); });
       var tries = 0; (function need() { if (!open) return; if (!fetchWx() && tries++ < 10) setTimeout(need, 1500); })();
-      setTimeout(say, 3500); arm(16000);
+      $('wTip').removeAttribute('data-ai'); asked = false;
+      setTimeout(function () { if (!askClaude()) say(); }, 3500); arm(16000);
     }
     if (el) {
       el.addEventListener('pointerdown', function () { arm(30000); });
@@ -623,7 +653,7 @@
         else { var r = recents[parseInt(w.slice(1), 10)]; if (r) goTo(r); }
       });
     }
-    return { show: show, close: close, paint: paint, isOpen: function () { return open; }, setName: function (n) { userName = n || 'Evan'; try { localStorage.setItem('mvUser', userName); } catch (e) {} } };
+    return { show: show, close: close, paint: paint, fromClaude: fromClaude, isOpen: function () { return open; }, setName: function (n) { userName = n || 'Evan'; try { localStorage.setItem('mvUser', userName); } catch (e) {} } };
   })();
 
   function tick() { var n = new Date(); $('clock').textContent = ('0' + n.getHours()).slice(-2) + ':' + ('0' + n.getMinutes()).slice(-2); }
