@@ -11,8 +11,8 @@ android {
         // A central do Mini roda Android 10 (API 29).
         minSdk 28
         targetSdk 29
-        versionCode 126
-        versionName '9.8-travas-e-cinto'
+        versionCode 127
+        versionName '9.9-volante'
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
     }
 

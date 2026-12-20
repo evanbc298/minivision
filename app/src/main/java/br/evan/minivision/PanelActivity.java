@@ -685,6 +685,29 @@ public class PanelActivity extends Activity {
         return s.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ");
     }
 
+    // Botões do volante: com o MINI VISION na frente, as teclas de mídia chegam aqui em vez de ir para o Spotify.
+    // O app não fica com elas: repassa na hora ao tocador que estiver ativo. A última tecla recebida vai para o Relatório.
+    private volatile String lastKey = "nenhuma";
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent ev) {
+        try {
+            int code = ev.getKeyCode();
+            if (ev.getAction() == android.view.KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0)
+                lastKey = code + " (" + android.view.KeyEvent.keyCodeToString(code).replace("KEYCODE_", "") + ")";
+            boolean media = code == android.view.KeyEvent.KEYCODE_MEDIA_NEXT || code == android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                    || code == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == android.view.KeyEvent.KEYCODE_MEDIA_PLAY
+                    || code == android.view.KeyEvent.KEYCODE_MEDIA_PAUSE || code == android.view.KeyEvent.KEYCODE_MEDIA_STOP
+                    || code == android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || code == android.view.KeyEvent.KEYCODE_MEDIA_REWIND
+                    || code == android.view.KeyEvent.KEYCODE_HEADSETHOOK;
+            if (media) {
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+                if (am != null) { am.dispatchMediaKeyEvent(new android.view.KeyEvent(ev)); return true; }
+            }
+        } catch (Throwable ignore) { }
+        return super.dispatchKeyEvent(ev);
+    }
+
     private void mediaControl(String action) {
         MediaController c = currentController();
         if (c == null) {
@@ -1775,6 +1798,7 @@ public class PanelActivity extends Activity {
             try {
                 sb.append("Android ").append(android.os.Build.VERSION.RELEASE).append(" · ").append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL).append('\n');
                 sb.append("Abriu sozinho pela última vez: ").append(prefs.getString("autoLast", "nunca")).append("\n");
+                sb.append("Última tecla recebida (volante): ").append(lastKey).append("\n");
                 sb.append("GPS: ").append(gpsStatusText()).append("\n");
                 sb.append("Liberações: GPS ").append(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ? "sim" : "NÃO")
                         .append(" · câmera ").append(checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED ? "sim" : "NÃO")
