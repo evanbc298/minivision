@@ -213,6 +213,9 @@ public final class CarReader {
         put(m, "lockRL", intOrNull("getLRDoorLockState"));
         put(m, "lockRR", intOrNull("getRRDoorLockState"));
         put(m, "beltDriver", intOrNull("getSafetyBeltMsrState", "getSafetyBeltReminder"));
+        // cinto do motorista, pela leitura direta do banco (1 = afivelado). Quando existe, vale mais que o lembrete acima.
+        Integer beltRaw = intArg("getSafetyBeltStatus", 1);
+        if (beltRaw != null) { put(m, "beltRaw", beltRaw); put(m, "beltDriver", (beltRaw & 0xFFFF) == 1 ? 0 : 1); }
         // Porta aberta (para o desenho 3D abrir a porta). Leitura experimental: nomes e áreas a confirmar no carro.
         put(m, "doorFL", doorOpen(1, "getLFDoorState", "getLeftFrontDoorState"));
         put(m, "doorFR", doorOpen(2, "getRFDoorState", "getRightFrontDoorState"));
@@ -286,6 +289,22 @@ public final class CarReader {
     }
 
     /** 1 = aberta, 0 = fechada, null = o carro não informa. Tenta o getter direto e depois getDoorState(área). */
+    /** Chama um getter que recebe um número (ex.: qual banco), no primeiro aparelho que o tiver. */
+    private Integer intArg(String getter, int arg) {
+        for (Object dev : devices) {
+            try {
+                Method me = dev.getClass().getMethod(getter, int.class);
+                Object r = me.invoke(dev, arg);
+                if (r instanceof Number) return ((Number) r).intValue();
+            } catch (NoSuchMethodException e) {
+                // este aparelho não tem: tenta o próximo
+            } catch (Throwable t) {
+                return null;
+            }
+        }
+        return null;
+    }
+
     private Integer doorOpen(int area, String... direct) {
         Integer v = intOrNull(direct);
         if (v == null) {

@@ -139,7 +139,7 @@
   var sample = 0, SAMPLES = ['Quanto tenho de bateria?', 'Como estão os pneus?', 'O carro está trancado?', 'Está carregando?'];
   function carContext() {
     var d = last, si = window._demoRoad || (window.MVStreets ? MVStreets.info() : null), w = window.MVCopilot ? MVCopilot.wx() : null;
-    return JSON.stringify({ bateria_pct: d.soc, autonomia_km: d.rangeKm, marcha: gearOf(d), velocidade_kmh: d.speed, portas_travadas: locked(d),
+    return JSON.stringify({ bateria_pct: d.soc, autonomia_km: d.rangeKm, marcha: gearOf(d), velocidade_kmh: d.speed, portas_travadas: lockState(d) == null ? 'sem leitura' : locked(d),
       carregando: !!d.charging, cabo_conectado: !!d.plugged, potencia_kw: d.chargePower, minutos_para_completar: d.chargeRestMin,
       pneus: [d.pFL, d.pFR, d.pRL, d.pRR], aviso_pneus: !!(d.tyre && d.tyre !== 0), temperatura_externa_c: d.outTemp,
       ar_ligado: !!d.acOn, ar_temperatura_c: d.acSet, farois: d.dayLight === 1 || d.dayLight === 2,
@@ -154,7 +154,7 @@
     var d = last, t = q.toLowerCase(), has = function () { return [].some.call(arguments, function (w) { return t.indexOf(w) >= 0; }); };
     if (has('bateria', 'autonomia', 'quanto')) return 'Você está com ' + fmt(d.soc) + '% de bateria, cerca de ' + fmt(d.rangeKm) + ' km de autonomia.';
     if (has('pneu')) return (d.tyre && d.tyre !== 0) ? 'O carro está avisando para verificar a pressão dos pneus.' : 'Os pneus estão em ordem: ' + [d.pFL, d.pFR, d.pRL, d.pRR].map(psi).join(', ') + '.';
-    if (has('tranc', 'trava', 'porta')) return locked(d) ? 'Sim, todas as portas estão travadas.' : 'Não, há porta destravada.';
+    if (has('tranc', 'trava', 'porta')) return lockState(d) == null ? 'O carro não informou o estado das travas.' : locked(d) ? 'Sim, todas as portas estão travadas.' : 'Não, há porta destravada.';
     if (has('carreg', 'recarga', 'cabo')) return d.charging ? 'Sim, a ' + fmt(d.chargePower, ' kW', 1).replace('.', ',') + '. Faltam ' + rest(d.chargeRestMin) + ' para completar.' : (d.plugged ? 'O cabo está conectado, mas a recarga está parada.' : 'Não, o cabo não está conectado.');
     if (has('temperatura', 'calor', 'frio', 'clima')) return 'Lá fora está ' + fmt(d.outTemp, '°') + (d.acOn ? ' e o ar está em ' + fmt(d.acSet, '°', 1) + '.' : ' e o ar está desligado.');
     return 'Sem conexão com o modelo agora. Consigo responder sobre bateria, pneus, portas, recarga e clima.';
@@ -388,7 +388,10 @@
   }
   var fmt = function (v, u, n) { return v == null ? '--' : (typeof v === 'number' ? v.toFixed(n || 0) : v) + (u || ''); };
   var psi = function (v) { return v == null ? '--' : (v > 50 ? '' + Math.round(v) : v.toFixed(1)); };
-  var locked = function (d) { return ['lockFL', 'lockFR', 'lockRL', 'lockRR'].every(function (k) { return d[k] !== 0; }); };
+  // trava: o carro informa 1 = destravada e 2 = travada. Qualquer porta destravada conta; sem leitura válida, o app não afirma nada.
+  var lockState = function (d) { var v = ['lockFL', 'lockFR', 'lockRL', 'lockRR'].map(function (k) { return d[k]; }).filter(function (x) { return x === 1 || x === 2; });
+    return !v.length ? null : v.some(function (x) { return x === 1; }) ? false : true; };
+  var locked = function (d) { return lockState(d) === true; };
   var rest = function (m) { if (m == null) return '--'; var h = Math.floor(m / 60), r = m % 60; return (h ? h + ' h ' : '') + r + ' min'; };
   function tile(icon, title, sub, cls) { return '<div class="tile ' + (cls || '') + '"><i data-ic="' + icon + '"></i><b>' + title + '</b><small>' + sub + '</small></div>'; }
   // ---------- Sessão de recarga: o que entrou desde que o cabo foi ligado ----------
@@ -436,9 +439,9 @@
     controls: function (d) {
       var lk = locked(d), lights = d.dayLight === 1 || d.dayLight === 2;
       return '<h2>Controles</h2><div class="tiles">' +
-        tile(lk ? 'lock' : 'unlock', 'Portas', lk ? 'Travadas' : 'Destravadas', lk ? '' : 'warn') +
+        tile(lk ? 'lock' : 'unlock', 'Portas', lockState(d) == null ? 'Sem leitura' : lk ? 'Travadas' : 'Destravadas', lockState(d) === false ? 'warn' : '') +
         tile('sun', 'Faróis', lights ? 'Ligados' : 'Desligados', lights ? 'on' : '') +
-        tile('belt', 'Cinto do motorista', d.beltDriver ? 'Solto' : 'Afivelado', d.beltDriver ? 'warn' : '') +
+        tile('belt', 'Cinto do motorista', d.beltDriver == null ? 'Sem leitura' : d.beltDriver ? 'Solto' : 'Afivelado', d.beltDriver ? 'warn' : '') +
         tile('drop', 'Limpador', d.wiper ? 'Ligado' : 'Desligado', d.wiper ? 'on' : '') +
         tile('fan', 'Ar-condicionado', d.acOn ? fmt(d.acSet, '°', 1) : 'Desligado', d.acOn ? 'on' : '') +
         tile('plug', 'Cabo de recarga', d.plugged ? 'Conectado' : 'Desconectado', d.plugged ? 'on' : '') +
@@ -511,7 +514,7 @@
       var CP = window.MVCopilot;
       if (showReport) { var rep = ''; try { rep = (MV().report && MV().report()) || 'Disponível no carro.'; } catch (e) { rep = 'Erro ao montar o relatório.'; }
         var m = /Chrome\/(\d+)/.exec(navigator.userAgent || '');
-        return '<h2>Relatório</h2><p class="note">Tire uma foto desta tela inteira e me mande. Role se precisar.</p><pre class="rep">MINI VISION ' + esc(window.MV_VERSION || '') + ' · navegador ' + (m ? m[1] : '?') + '\nSeta (valor do carro): ' + (last.turnRaw == null ? '--' : last.turnRaw) + ' · fase do pisca: ' + (last.turnFlash == null ? '--' : last.turnFlash) + ' · o app entendeu: ' + (last.turnLight === 2 ? 'esquerda' : last.turnLight === 3 ? 'direita' : 'nenhuma') + ' · sensores: ' + (last.radar == null ? '--' : last.radar) + ' · hodômetro: ' + (last.odo == null ? '--' : last.odo) + '\n' + esc(rep) + '</pre><button class="btn" data-rep="0">Voltar</button>'; }
+        return '<h2>Relatório</h2><p class="note">Tire uma foto desta tela inteira e me mande. Role se precisar.</p><pre class="rep">MINI VISION ' + esc(window.MV_VERSION || '') + ' · navegador ' + (m ? m[1] : '?') + '\nSeta (valor do carro): ' + (last.turnRaw == null ? '--' : last.turnRaw) + ' · fase do pisca: ' + (last.turnFlash == null ? '--' : last.turnFlash) + ' · o app entendeu: ' + (last.turnLight === 2 ? 'esquerda' : last.turnLight === 3 ? 'direita' : 'nenhuma') + ' · sensores: ' + (last.radar == null ? '--' : last.radar) + ' · hodômetro: ' + (last.odo == null ? '--' : last.odo) + '\nTravas (valor do carro, 1 = destravada, 2 = travada): ' + [last.lockFL, last.lockFR, last.lockRL, last.lockRR].map(function (x) { return x == null ? '--' : x; }).join(' ') + ' · cinto: ' + (last.beltRaw == null ? '--' : last.beltRaw) + '\n' + esc(rep) + '</pre><button class="btn" data-rep="0">Voltar</button>'; }
       return '<h2>Sistema</h2><div class="rows">' + row('MINI VISION', window.MV_VERSION || 'prévia') + row('Veículo', 'BYD Dolphin Mini') + row('Navegador interno', (function () { var m = /Chrome\/(\d+)/.exec(navigator.userAgent || ''); return m ? 'versão ' + m[1] : 'desconhecido'; })()) + '</div>' +
         '<div class="rowi"><span>Tomada de recarga</span><span class="seg"><button data-port="FR" class="' + (portSide === 'FR' ? 'on' : '') + '">Dianteira direita</button><button data-port="RL" class="' + (portSide === 'RL' ? 'on' : '') + '">Traseira esquerda</button></span></div>' +
         '<div class="rowi"><span>Assistente (Claude)</span><span class="seg"><button data-sys="setAssistantKey" class="' + (call('hasAssistantKey') && MV().hasAssistantKey ? 'on' : '') + '">' + (MV().hasAssistantKey && MV().hasAssistantKey() ? 'Conectado · trocar chave' : 'Configurar chave') + '</button></span></div>' +
@@ -770,7 +773,7 @@
     $('range').textContent = fmt(d.rangeKm);
     // travas
     var lk = locked(d);
-    var lkKnown = ['lockFL', 'lockFR', 'lockRL', 'lockRR'].some(function (k) { return d[k] != null; });
+    var lkKnown = lockState(d) != null;
     var inf = [];
     if (d.doorFL === 1) inf.push(['warn', 'Porta do motorista aberta']); if (d.doorFR === 1) inf.push(['warn', 'Porta do passageiro aberta']);
     if (d.dayLight === 1 || d.dayLight === 2) inf.push(['on', 'Luzes ligadas']);
@@ -780,7 +783,7 @@
     var infH = inf.map(function (x) { return '<div class="' + x[0] + '"><b></b>' + x[1] + '</div>'; }).join('');
     if ($('infos')._h !== infH) { $('infos')._h = infH; $('infos').innerHTML = infH; }
     $('tagLock').classList.toggle('unk', !lkKnown); $('stLock').style.opacity = lkKnown ? '' : '.35';
-    $('tagLock').classList.toggle('open', !lk); $('tagLock').lastElementChild.textContent = lk ? 'Travado' : 'Destravado';
+    $('tagLock').classList.toggle('open', !lk); $('tagLock').lastElementChild.textContent = !lkKnown ? 'Travas: sem leitura' : lk ? 'Travado' : 'Destravado';
     ic($('tagLock').firstElementChild, lk ? 'lock' : 'unlock'); ic($('stLock'), lk ? 'lock' : 'unlock'); $('stLock').classList.toggle('open', !lk);
     $('outTemp').textContent = fmt(d.outTemp, '°');
     // clima (só leitura)
@@ -830,8 +833,8 @@
     $('limit').textContent = lim || ''; $('limit').classList.toggle('on', !!lim);
     var over = !!lim && sp > lim + 3;
     $('speedBox').classList.toggle('over', over);
-    var doorOpen = state === 'drive' && sp > 5 && !lk;
-    if (doorOpen && !doorSaid && window.MVCopilot) MVCopilot.fire('door', 3, 'Porta destravada com o carro andando.', 1); doorSaid = doorOpen;
+    var doorOpen = state === 'drive' && sp > 20 && lkKnown && !lk;
+    if (doorOpen && !doorSaid && window.MVCopilot) MVCopilot.fire('door', 2, 'Portas destravadas com o carro andando.', 15); doorSaid = doorOpen;
     // atenção a motos e ciclistas (sem câmera: é um lembrete de hábito, não uma detecção)
     var td = turnDir(d.turnLight);
     if (window.MVCopilot) {

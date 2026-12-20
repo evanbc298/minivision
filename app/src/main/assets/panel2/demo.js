@@ -6,7 +6,7 @@
     window.MiniVision = { getInt: function (k, d) { return d; }, getBool: function (k, d) { return d; },
       openApp: noop, openSpotify: noop, dial: noop, startVoice: noop, navigateTo: noop, checkUpdate: noop, openDiagnostic: noop, openSettings: noop,
       mediaToggle: noop, mediaNext: noop, mediaPrev: noop, speak: noop }; }
-  var d = { ok: true, soc: 75, rangeKm: 303, speed: 0, gearRaw: 3, reverse: false, outTemp: 26, lockFL: 1, lockFR: 1, lockRL: 1, lockRR: 1,
+  var d = { ok: true, soc: 75, rangeKm: 303, speed: 0, gearRaw: 3, reverse: false, outTemp: 26, lockFL: 2, lockFR: 2, lockRL: 2, lockRR: 2,
     odo: 8412, beltDriver: 0, dayLight: 0, plugged: false, charging: false, pFL: 36, pFR: 36, pRL: 35, pRR: 35, acOn: 1, acSet: 22, fan: 2, tyre: 0, turnLight: 0, wiper: 0 };
   var mode = 'P', t = 0, fastDemo = false, slowDemo = false;
   // ruas de exemplo para a prévia (uma malha de quarteirões em volta do trajeto), usadas quando não há carro
@@ -116,7 +116,7 @@
       b('Chuva', function () { d.wiper = d.wiper ? 0 : 1; }, function () { return !!d.wiper; }),
       b('Faróis', function () { d.dayLight = d.dayLight ? 0 : 1; }, function () { return !!d.dayLight; }),
       b('Bateria 9%', function () { d.soc = d.soc === 9 ? 75 : 9; d.rangeKm = d.soc === 9 ? 34 : 303; }, function () { return d.soc === 9; }),
-      b('Porta', function () { d.doorFL = d.doorFL ? 0 : 1; d.lockFL = d.doorFL ? 0 : 1; }, function () { return d.doorFL === 1; }),
+      b('Porta', function () { d.doorFL = d.doorFL ? 0 : 1; d.lockFL = d.doorFL ? 1 : 2; }, function () { return d.doorFL === 1; }),
       b('Detecção (simulação)', function () { stopTour(); window.MVDemo.detect(); }, function () { return !!simT; }),
       b('Assistente', function () { document.getElementById('dkVoice').click(); }, function () { return false; })];
     function paint() { bs.forEach(function (e) { e.classList.toggle('on', e._k()); });
