@@ -374,7 +374,13 @@
   $('fanUp').addEventListener('click', function () { acDo('up'); });
   $('acPw').addEventListener('click', function () { acDo(last.acOn ? 'off' : 'on'); });
   if (MV().acFan) $('dkFan').style.display = 'flex';
-  $('acPw').style.display = 'none';   // volta quando o comando de ligar o ar for confirmado no carro
+  // só ganha botão o que o teste do Diagnóstico confirmou no carro
+  function acPaintCaps() { var c = {}; try { c = JSON.parse((MV().acCaps && MV().acCaps()) || '{}'); } catch (e) {}
+    $('acPw').style.display = c.power ? '' : 'none'; $('acAc').style.display = c.comp ? '' : 'none'; $('tempCtl').style.display = c.temp ? 'inline-block' : 'none'; }
+  acPaintCaps(); document.addEventListener('visibilitychange', function () { if (!document.hidden) acPaintCaps(); });
+  $('acAc').addEventListener('click', function () { if (Date.now() - acBusy < 900) return; acBusy = Date.now(); snd('tap'); var on = !$('acAc').classList.contains('on'); if (call('acComp', on)) $('acAc').classList.toggle('on', on); });
+  $('tempDown').addEventListener('click', function () { if (Date.now() - acBusy < 900) return; acBusy = Date.now(); snd('tap'); call('acTemp', -1); });
+  $('tempUp').addEventListener('click', function () { if (Date.now() - acBusy < 900) return; acBusy = Date.now(); snd('tap'); call('acTemp', 1); });
   $('search').addEventListener('click', function () { openSheet('nav'); });
   $('sclose').addEventListener('click', closeSheet);
   $('chgMap').addEventListener('click', function () {

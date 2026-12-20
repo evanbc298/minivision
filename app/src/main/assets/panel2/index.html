@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>MINI VISION</title>
 <link rel="stylesheet" href="../panel/vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="shell.css?v=97">
+<link rel="stylesheet" href="shell.css?v=98">
 </head>
 <body>
 <div id="app" data-state="park">
@@ -119,24 +119,34 @@
   <footer id="dock">
     <button class="dk dk-car" id="dkCar" aria-label="Controles"><i data-ic="car"></i></button>
     <button class="dk dk-temp" id="dkTemp" aria-label="Climatização"><i data-ic="fan"></i><span id="acSet">--</span><small id="acState">desligado</small></button>
-    <div class="dkfan" id="dkFan" style="display:none" aria-label="Ventilação"><button class="dk" id="fanDown" aria-label="Menos ventilação">−</button><span class="fanlv"><small>vent.</small><b id="fanLv">–</b></span><button class="dk" id="fanUp" aria-label="Mais ventilação">+</button><button class="dk dk-pw" id="acPw" aria-label="Ligar ou desligar o ar">Ligar</button></div>
+    <div class="dkfan" id="dkFan" style="display:none" aria-label="Ventilação"><button class="dk" id="fanDown" aria-label="Menos ventilação">−</button><span class="fanlv"><small>vent.</small><b id="fanLv">–</b></span><button class="dk" id="fanUp" aria-label="Mais ventilação">+</button><button class="dk dk-pw" id="acPw" aria-label="Ligar ou desligar o ar">Ligar</button><button class="dk dk-pw" id="acAc" style="display:none" aria-label="Compressor do ar">A/C</button><span id="tempCtl" style="display:none"><button class="dk" id="tempDown" aria-label="Menos temperatura">−°</button><button class="dk" id="tempUp" aria-label="Mais temperatura">+°</button></span></div>
     <div class="apps" id="apps"></div>
     <button class="dk dk-vol" id="dkVoice" aria-label="Assistente de voz"><i data-ic="mic"></i></button>
   </footer>
 
   <div class="toast" id="toast"></div>
 </div>
-<script>window.MV_GLB="../panel/models/mini.glb";window.MV_VERSION="6.9 (97)";</script>
+<script>window.MV_GLB="../panel/models/mini.glb";window.MV_VERSION="7.0 (98)";</script>
+<script>
+/* Ajustes guardados no aparelho: recupera o que a tela perdeu e copia para lá tudo que for salvo */
+(function(){ try { var MV=window.MiniVision; if(!MV||!MV.storeAll) return; var all=JSON.parse(MV.storeAll()||'{}'), k;
+  for(k in all){ if(localStorage.getItem(k)===null) localStorage.setItem(k, all[k]); }
+  for(var i=0;i<localStorage.length;i++){ k=localStorage.key(i); if(k&&k.indexOf('mv')===0&&all[k]===undefined) MV.storeSet(k, localStorage.getItem(k)); }
+  var set=Storage.prototype.setItem, del=Storage.prototype.removeItem;
+  Storage.prototype.setItem=function(key,val){ set.call(this,key,val); try{ if(String(key).indexOf('mv')===0) MV.storeSet(String(key), String(val)); }catch(e){} };
+  Storage.prototype.removeItem=function(key){ del.call(this,key); try{ if(String(key).indexOf('mv')===0) MV.storeSet(String(key), null); }catch(e){} };
+} catch(e){} })();
+</script>
 <script src="../panel/vendor/leaflet/leaflet.js"></script>
-<script src="map.js?v=97"></script>
-<script src="nav.js?v=97"></script>
+<script src="map.js?v=98"></script>
+<script src="nav.js?v=98"></script>
 <script src="../panel/vendor/three/three.min.js"></script>
 <script src="../panel/vendor/three/GLTFLoader.js"></script>
-<script src="car3d.js?v=97"></script>
-<script src="streets.js?v=97"></script>
-<script src="sounds.js?v=97"></script>
-<script src="copilot.js?v=97"></script>
-<script src="demo.js?v=97"></script>
-<script src="shell.js?v=97"></script>
+<script src="car3d.js?v=98"></script>
+<script src="streets.js?v=98"></script>
+<script src="sounds.js?v=98"></script>
+<script src="copilot.js?v=98"></script>
+<script src="demo.js?v=98"></script>
+<script src="shell.js?v=98"></script>
 </body>
 </html>

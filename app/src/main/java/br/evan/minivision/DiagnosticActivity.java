@@ -678,7 +678,7 @@ public class DiagnosticActivity extends Activity {
     private CarReader acReader;
 
     private void acTestMenu() {
-        final String[] items = {"Ventilação: subir 1 nível", "Ventilação: descer 1 nível", "Ligar o ar", "Desligar o ar"};
+        final String[] items = {"Ventilação: subir 1 nível", "Ventilação: descer 1 nível", "Ligar o ar", "Desligar o ar", "Compressor (A/C que gela): ligar", "Compressor (A/C que gela): desligar", "Temperatura: subir 1 grau (experimental)", "Temperatura: descer 1 grau (experimental)"};
         new AlertDialog.Builder(this)
                 .setTitle("Teste do ar-condicionado")
                 .setItems(items, (d, which) -> new AlertDialog.Builder(this)
@@ -702,9 +702,15 @@ public class DiagnosticActivity extends Activity {
                 AcControl ac = new AcControl(acReader.acDevice());
                 if (!ac.available()) line("Não achei o aparelho de ar-condicionado nesta central.");
                 else {
-                    AcControl.Result r = which == 0 ? ac.fan(1) : which == 1 ? ac.fan(-1) : which == 2 ? ac.power(true) : ac.power(false);
+                    AcControl.Result r = which == 0 ? ac.fan(1) : which == 1 ? ac.fan(-1) : which == 2 ? ac.power(true) : which == 3 ? ac.power(false)
+                            : which == 4 ? ac.compressor(true) : which == 5 ? ac.compressor(false) : ac.temperature(which == 6 ? 1 : -1, -1);
+                    // o que o carro confirmou fica guardado: os botões do rodapé aparecem sozinhos
+                    android.content.SharedPreferences sp = getSharedPreferences("minivision", MODE_PRIVATE);
+                    if (r.obeyed && (which == 2 || which == 3)) sp.edit().putBoolean("acPowerOk", true).apply();
+                    if (r.obeyed && (which == 4 || which == 5)) sp.edit().putBoolean("acCompOk", true).apply();
+                    if (r.obeyed && which >= 6 && ac.okFmt >= 0) sp.edit().putInt("acTempFmt", ac.okFmt).apply();
                     line((r.obeyed ? "OBEDECEU" : r.sent ? "ENVIADO, mas a leitura não confirmou" : "NÃO ENVIADO") + " · " + r.detail);
-                    if (which == 0 || which == 1 || !r.sent) { line("Comandos que este carro oferece no ar:"); for (String c : ac.commands()) line("    " + c); }
+                    if (!r.obeyed) { line("Comandos que este carro oferece no ar:"); for (String c : ac.commands()) line("    " + c); }
                 }
             }
             runOnUiThread(() -> { reportView.setText(report.toString()); statusView.setText("Teste feito. Tire uma foto desta tela e me mande."); });

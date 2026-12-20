@@ -114,4 +114,61 @@ final class AcControl {
         Integer after = readInt("getAcWindLevel");
         return new Result(true, after != null && after == target, call + " · nível antes " + before + ", pedido " + target + ", depois " + after);
     }
+
+    private Integer readTemp() {
+        for (int zone : new int[]{1, 0}) {
+            try {
+                Object v = ac.getClass().getMethod("getTemprature", int.class).invoke(ac, zone);
+                if (v instanceof Number) { int t = ((Number) v).intValue(); if (t >= 16 && t <= 33) return t; }
+            } catch (Throwable ignored) { }
+        }
+        return null;
+    }
+
+    /** Compressor do ar (o "A/C" que gela): liga ou desliga. */
+    Result compressor(boolean on) {
+        if (ac == null) return new Result(false, false, "Aparelho de ar não encontrado.");
+        Integer before = readInt("getAcCompressorMode", "getAcCompressorManualSign");
+        String call;
+        try {
+            call = invoke("setAcCompressorMode", new int[]{0, on ? 1 : 0});
+            if (call == null) return new Result(false, false, "Este carro não oferece setAcCompressorMode(int, int).");
+        } catch (Throwable t) { return new Result(false, false, "A central recusou: " + err(t)); }
+        try { Thread.sleep(1800); } catch (InterruptedException ignored) { }
+        Integer after = readInt("getAcCompressorMode", "getAcCompressorManualSign");
+        return new Result(true, after != null && after == (on ? 1 : 0), call + " · compressor antes " + before + ", depois " + after);
+    }
+
+    /** As ordens de parâmetros que podem valer para a temperatura neste carro; o teste descobre qual. */
+    static int[] tempArgs(int fmt, int target) {
+        switch (fmt) {
+            case 0: return new int[]{1, target, 1, 0};   // zona, valor, unidade, origem
+            case 1: return new int[]{0, 1, target, 1};   // origem, zona, valor, unidade
+            case 2: return new int[]{1, target, 0, 1};   // zona, valor, origem, unidade
+            default: return null;
+        }
+    }
+
+    /** Muda a temperatura em 1 grau. fmt < 0: experimenta os formatos, um por vez, até a leitura confirmar. */
+    Result temperature(int delta, int fmt) {
+        if (ac == null) return new Result(false, false, "Aparelho de ar não encontrado.");
+        Integer before = readTemp();
+        if (before == null) return new Result(false, false, "Não consegui ler a temperatura ajustada (o ar precisa estar ligado).");
+        int target = Math.max(18, Math.min(32, before + delta));
+        if (target == before) return new Result(false, false, "A temperatura já está no limite (" + before + "°).");
+        StringBuilder log = new StringBuilder("antes " + before + "°, pedido " + target + "°");
+        int from = fmt >= 0 ? fmt : 0, to = fmt >= 0 ? fmt : 2;
+        for (int f = from; f <= to; f++) {
+            try {
+                String call = invoke("setAcTemperature", tempArgs(f, target));
+                if (call == null) return new Result(false, false, "Este carro não oferece setAcTemperature com 4 números.");
+                try { Thread.sleep(1700); } catch (InterruptedException ignored) { }
+                Integer after = readTemp();
+                log.append(" | formato ").append(f).append(": ").append(call).append(", leu ").append(after);
+                if (after != null && after == target) { okFmt = f; return new Result(true, true, log.toString()); }
+            } catch (Throwable t) { log.append(" | formato ").append(f).append(" recusado: ").append(err(t)); }
+        }
+        return new Result(true, false, log.toString());
+    }
+    int okFmt = -1;
 }

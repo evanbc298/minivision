@@ -1399,6 +1399,47 @@ public class PanelActivity extends Activity {
             return true;
         }
 
+        /** O que já foi confirmado no carro pelo teste do Diagnóstico: só isso ganha botão. */
+        @android.webkit.JavascriptInterface
+        public String acCaps() {
+            try { return new JSONObject().put("power", prefs.getBoolean("acPowerOk", false)).put("comp", prefs.getBoolean("acCompOk", false)).put("temp", prefs.getInt("acTempFmt", -1) >= 0).toString(); }
+            catch (Throwable t) { return "{}"; }
+        }
+
+        @android.webkit.JavascriptInterface
+        public boolean acComp(final boolean on) {
+            if (reader == null || !reader.isReady() || !prefs.getBoolean("acCompOk", false)) return false;
+            bg.post(() -> acReport(new AcControl(reader.acDevice()).compressor(on)));
+            return true;
+        }
+
+        @android.webkit.JavascriptInterface
+        public boolean acTemp(final int delta) {
+            final int fmt = prefs.getInt("acTempFmt", -1);
+            if (reader == null || !reader.isReady() || fmt < 0 || (delta != 1 && delta != -1)) return false;
+            bg.post(() -> acReport(new AcControl(reader.acDevice()).temperature(delta, fmt)));
+            return true;
+        }
+
+        // ---------- Ajustes da tela guardados no aparelho (nome da assistente, preferências), para não se perderem ----------
+        @android.webkit.JavascriptInterface
+        public String storeAll() {
+            try {
+                JSONObject o = new JSONObject();
+                for (Map.Entry<String, ?> e : getSharedPreferences("minivision_tela", MODE_PRIVATE).getAll().entrySet())
+                    if (e.getValue() instanceof String) o.put(e.getKey(), e.getValue());
+                return o.toString();
+            } catch (Throwable t) { return "{}"; }
+        }
+
+        @android.webkit.JavascriptInterface
+        public void storeSet(String k, String v) {
+            if (k == null || !k.startsWith("mv") || k.length() > 40) return;
+            SharedPreferences.Editor ed = getSharedPreferences("minivision_tela", MODE_PRIVATE).edit();
+            if (v == null) ed.remove(k); else if (v.length() < 20000) ed.putString(k, v);
+            ed.apply();
+        }
+
         @android.webkit.JavascriptInterface
         public boolean acPower(final boolean on) {
             if (reader == null || !reader.isReady()) return false;
