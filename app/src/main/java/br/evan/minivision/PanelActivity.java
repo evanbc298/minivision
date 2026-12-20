@@ -1194,6 +1194,33 @@ public class PanelActivity extends Activity {
         }
     }
 
+    private String keyProbe(String url, String key, boolean claude) {
+        if (key.isEmpty()) return "sem chave neste aparelho";
+        HttpURLConnection c = null;
+        try {
+            JSONObject body = claude
+                    ? new JSONObject().put("model", "claude-haiku-5-5").put("max_tokens", 1).put("messages", new JSONArray().put(new JSONObject().put("role", "user").put("content", "oi")))
+                    : new JSONObject().put("model", "gpt-4o-mini-tts").put("voice", prefs.getString("openaiVoice", "marin")).put("input", "oi").put("response_format", "mp3");
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setRequestMethod("POST"); c.setConnectTimeout(8000); c.setReadTimeout(20000); c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            if (claude) { c.setRequestProperty("x-api-key", key); c.setRequestProperty("anthropic-version", "2023-06-01"); }
+            else c.setRequestProperty("Authorization", "Bearer " + key);
+            try (OutputStream o = c.getOutputStream()) { o.write(body.toString().getBytes("UTF-8")); }
+            int code = c.getResponseCode();
+            if (code == 200) return "funcionando";
+            String msg = "";
+            try (InputStream es = c.getErrorStream()) {
+                if (es != null) { ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] b = new byte[2048]; int n; while ((n = es.read(b)) > 0 && bo.size() < 6000) bo.write(b, 0, n);
+                    JSONObject e = new JSONObject(bo.toString("UTF-8")).optJSONObject("error"); if (e != null) msg = e.optString("message", ""); }
+            } catch (Throwable ignore) { }
+            if (msg.length() > 110) msg = msg.substring(0, 110);
+            return (code == 401 ? "chave recusada (apagada ou errada)" : code == 429 ? "sem crédito ou limite atingido" : code == 403 ? "chave sem permissão para este serviço" : "erro " + code) + (msg.isEmpty() ? "" : " · " + msg);
+        } catch (java.net.UnknownHostException e) { return "sem internet";
+        } catch (Throwable t) { return "falhou: " + (t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage());
+        } finally { if (c != null) c.disconnect(); }
+    }
+
     // ---------- Voz natural (serviço de voz da OpenAI) ----------
     private android.media.MediaPlayer voicePlayer;
     private volatile int voiceSeq = 0;
@@ -1600,6 +1627,25 @@ public class PanelActivity extends Activity {
 
         @android.webkit.JavascriptInterface
         public void mediaPause() { ui.post(() -> mediaControl("pause")); }
+
+        @android.webkit.JavascriptInterface
+        public String keyInfo() {   // só o final de cada chave, para conferir celular e carro sem expor a chave
+            try {
+                String ck = prefs.getString("claudeKey", ""), ok = prefs.getString("openaiKey", "");
+                return new JSONObject().put("claude", ck.isEmpty() ? "" : "…" + ck.substring(Math.max(0, ck.length() - 4)))
+                        .put("openai", ok.isEmpty() ? "" : "…" + ok.substring(Math.max(0, ok.length() - 4))).toString();
+            } catch (Throwable t) { return "{}"; }
+        }
+
+        /** Testa as duas chaves de verdade (um pedido mínimo a cada serviço) e devolve o resultado em palavras. */
+        @android.webkit.JavascriptInterface
+        public void testKeys() {
+            new Thread(() -> {
+                final String c = keyProbe("https://api.anthropic.com/v1/messages", prefs.getString("claudeKey", ""), true);
+                final String o = keyProbe("https://api.openai.com/v1/audio/speech", prefs.getString("openaiKey", ""), false);
+                ui.post(() -> { try { web.evaluateJavascript("window.onKeyTest && window.onKeyTest(" + new JSONObject().put("claude", c).put("openai", o) + ");", null); } catch (Throwable ignore) { } });
+            }, "teste-chaves").start();
+        }
 
         @android.webkit.JavascriptInterface
         public boolean hasAssistantKey() { return !prefs.getString("claudeKey", "").isEmpty(); }

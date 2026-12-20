@@ -216,6 +216,8 @@
   var sideErrAt = 0;
   window.onSideCamError = function (m) { if (Date.now() - sideErrAt > 15000) { sideErrAt = Date.now(); toast('Câmera lateral: ' + m); } };
   window.onPerms = function () { if ($('sheet').classList.contains('on')) renderSheet(); };
+  var keyTest = null, keyTesting = false;
+  window.onKeyTest = function (r) { keyTest = r || {}; keyTesting = false; if ($('sheet').classList.contains('on')) renderSheet(); };
   window.onAssistantKey = function () { paintKey(); if ($('sheet').classList.contains('on')) renderSheet(); if (MV().hasAssistantKey && MV().hasAssistantKey()) toast('Claude conectado'); };
   $('dkVoice').addEventListener('click', function () { AI.listen(); });
   $('aiX').addEventListener('click', function () { AI.close(); });
@@ -525,6 +527,10 @@
           return '<div class="rowi"><span>Abrir ao ligar o carro</span><span class="seg"><button data-pref="autoStart" class="' + (on ? 'on' : '') + '">' + (on ? 'Ligado' : 'Desligado') + '</button>' + (ov ? '<button class="on">Liberado</button>' : '<button data-sys="askOverlay">Liberar "exibir sobre outros apps"</button>') + '</span></div>'; })() : '') +
         (MV().sideCamTest ? '<div class="rowi"><span>Câmera lateral na seta</span><span class="seg"><button data-pref="sideCam" class="' + ((MV().getBool ? MV().getBool('sideCam', true) : true) ? 'on' : '') + '">' + ((MV().getBool ? MV().getBool('sideCam', true) : true) ? 'Ligada' : 'Desligada') + '</button><button data-sidetest="L">Ver esquerda</button><button data-sidetest="R">Ver direita</button><button data-pref="sideCamSwap" class="' + ((MV().getBool && MV().getBool('sideCamSwap', false)) ? 'on' : '') + '">Inverter lados</button></span></div>' : '') +
         '<div class="rowi"><span>Câmeras do carro</span><span class="seg"><button data-sys="openCameraTest">Testar agora</button></span></div>' +
+        (MV().keyInfo ? (function () { var ki = {}; try { ki = JSON.parse(MV().keyInfo() || '{}'); } catch (e) {}
+          function kl(name, v, res) { return '<div class="rowi"><span>' + name + '</span><span style="max-width:64%;text-align:right;color:' + (!v ? 'var(--amber)' : res && res !== 'funcionando' ? 'var(--red)' : res ? 'var(--green)' : 'var(--tx2)') + '">' + (v ? 'guardada (termina em ' + esc(v.replace('…', '')) + ')' : 'não está neste aparelho') + (res ? ' · ' + esc(res) : '') + '</span></div>'; }
+          return '<h3>Chaves neste aparelho</h3><div class="rows">' + kl('Claude (assistente)', ki.claude, keyTest && keyTest.claude) + kl('OpenAI (voz natural)', ki.openai, keyTest && keyTest.openai) + '</div>' +
+            '<div class="rowi"><span>Conferir se funcionam</span><span class="seg"><button data-keytest="1" class="on">' + (keyTesting ? 'Testando…' : 'Testar agora') + '</button></span></div>'; })() : '') +
         '<div class="rowi"><span>Chaves sem digitar</span><span class="seg"><button data-rkeys="1">Receber do celular</button><button data-skeys="1">Enviar para o carro</button></span></div>' +
         '<div class="rowi"><span>Nome do assistente</span><span class="seg"><input id="aiNameIn" class="mini" type="text" maxlength="16" placeholder="Ex.: Luna" value="' + esc(aiName) + '"><button data-ainame="1">Salvar</button></span></div>' +
         (function () { var vs = []; try { vs = JSON.parse((MV().listVoices && MV().listVoices()) || '[]'); } catch (e) {}
@@ -613,6 +619,7 @@
     var svd = e.target.closest('[data-svd]'); if (svd) { var sk = svd.getAttribute('data-svd'); svc[sk] = svc[sk] || {}; svc[sk].doneT = Date.now(); svc[sk].doneKm = last.odo != null ? last.odo : null; svcSave(); toast('Registrado'); renderSheet(); return; }
     var svk = e.target.closest('[data-svk]'); if (svk) { var pp = svk.getAttribute('data-svk').split(','), sd = SVC.filter(function (x) { return x[0] === pp[0]; })[0]; svc[pp[0]] = svc[pp[0]] || {};
       svc[pp[0]].km = Math.max(5000, Math.min(40000, svcOf(sd).km + 5000 * parseInt(pp[1], 10))); svcSave(); renderSheet(); return; }
+    if (e.target.closest('[data-keytest]')) { if (!MV().testKeys) { toast('Disponível no aplicativo instalado'); return; } keyTesting = true; keyTest = null; MV().testKeys(); renderSheet(); return; }
     var aub = e.target.closest('[data-au]'); if (aub) { var ak = aub.getAttribute('data-au'); try { localStorage.setItem(ak, au(ak) ? '0' : '1'); } catch (e9) {} snd('tap'); renderSheet(); return; }
     if (e.target.closest('[data-quiet]')) { if (window.MVSound) { MVSound.setQuiet(!MVSound.quiet()); toast(MVSound.quiet() ? 'Modo silencioso ligado' : 'Modo silencioso desligado'); } renderSheet(); return; }
     var gsb = e.target.closest('[data-gas]'); if (gsb) { gasPrice = Math.max(3, Math.min(12, Math.round((gasPrice + 0.1 * parseInt(gsb.getAttribute('data-gas'), 10)) * 100) / 100)); try { localStorage.setItem('mvGasPrice', String(gasPrice)); } catch (e10) {} renderSheet(); return; }
