@@ -18,16 +18,44 @@ window.MVStreets = (function () {
       if (seen[key] == null) seen[key] = wi; else if (seen[key] !== wi && seen[key] !== -1) { seen[key] = -1; junctions.push({ e: m[0], n: m[1], r: 32 }); }
     }); });
   }
+  // prédios ao redor: contornos do mapa aberto, só os mais próximos, para não pesar
+  var showBuild = true; try { showBuild = localStorage.getItem('mvBuild') !== '0'; } catch (e) {}
+  function loadBuildings(list, lat, lon) {   // list: [{pts:[[lat,lon],...], h}]
+    if (!(window.Car3D && Car3D.setBuildings)) return;
+    if (!showBuild) { Car3D.setBuildings([]); return; }
+    var c = meters(lat, lon), out = list.map(function (b) {
+      var pts = b.pts.map(function (p) { return meters(p[0], p[1]); }), sx = 0, sy = 0;
+      pts.forEach(function (q) { sx += q[0]; sy += q[1]; });
+      var cx = sx / pts.length - c[0], cy = sy / pts.length - c[1];
+      return { pts: pts, h: b.h, d: cx * cx + cy * cy };
+    }).filter(function (b) { return b.d < 150 * 150; }).sort(function (a, b) { return a.d - b.d; }).slice(0, 160);
+    Car3D.setBuildings(out);
+  }
+  function fetchBuildings(lat, lon) {
+    if (!showBuild) return;
+    if (window._demoBuildings) { loadBuildings(window._demoBuildings, lat, lon); return; }
+    var q = '[out:json][timeout:12];way[building](around:230,' + lat + ',' + lon + ');out geom;';
+    fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var list = (j.elements || []).filter(function (e) { return e.geometry && e.geometry.length > 3; }).map(function (e) {
+          var tg = e.tags || {}, h = parseFloat(tg.height) || (parseFloat(tg['building:levels']) * 3) || 0;
+          if (!h) { var k = 0, s2 = String(e.id); for (var i = 0; i < s2.length; i++) k = (k * 31 + s2.charCodeAt(i)) % 97; h = 5 + (k % 9); }   // sem altura no mapa: de 5 a 13 m, sempre a mesma para o mesmo prédio
+          return { pts: e.geometry.map(function (g) { return [g.lat, g.lon]; }), h: h };
+        });
+        loadBuildings(list, lat, lon);
+      }).catch(function () {});
+  }
   function fetchAround(lat, lon) {
     if (busy || Date.now() - lastTry < 8000) return; busy = true; lastTry = Date.now();
-    if (window._demoWays) { fetchAt = { lat: lat, lon: lon }; load(window._demoWays); busy = false; return; }
+    if (window._demoWays) { fetchAt = { lat: lat, lon: lon }; load(window._demoWays); fetchBuildings(lat, lon); busy = false; return; }
     var q = '[out:json][timeout:12];way[highway~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(_link)?$"](around:420,' + lat + ',' + lon + ');out geom;';
     fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q) })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         var ways = (j.elements || []).filter(function (e) { return e.geometry && e.geometry.length > 1; })
           .map(function (e) { return { type: e.tags && e.tags.highway, name: e.tags && e.tags.name, max: e.tags && parseInt(e.tags.maxspeed, 10) || null, round: !!(e.tags && (e.tags.junction === 'roundabout' || e.tags.junction === 'circular')), pts: e.geometry.map(function (g) { return [g.lat, g.lon]; }) }; });
-        if (ways.length) { fetchAt = { lat: lat, lon: lon }; load(ways); }
+        if (ways.length) { fetchAt = { lat: lat, lon: lon }; load(ways); setTimeout(function () { fetchBuildings(lat, lon); }, 1200); }
       }).catch(function () {}).then(function () { busy = false; });
   }
   function onGps(lat, lon, headingDeg) {
@@ -104,5 +132,5 @@ window.MVStreets = (function () {
   }
   var lastH = null, current = null, curve = 0;
   function dist(a, b) { var x = (b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180), y = (b.lat - a.lat) * 110540; return Math.sqrt(x * x + y * y); }
-  return { reset: function () { fetchAt = null; lastTry = 0; }, info: function () { return current ? { name: current.name, max: current.max, type: current.type, curve: curve } : null; }, setAerial: function (on) { aerial = !!on; if (!on && window.Car3D && Car3D.setOverhead) Car3D.setOverhead(0); }, onGps: onGps, speed: function () { return kmh; } };
+  return { setBuildings: function (v) { showBuild = !!v; try { localStorage.setItem('mvBuild', v ? '1' : '0'); } catch (e) {} if (!v && window.Car3D && Car3D.setBuildings) Car3D.setBuildings([]); else if (fetchAt) fetchBuildings(fetchAt.lat, fetchAt.lon); }, buildings: function () { return showBuild; }, reset: function () { fetchAt = null; lastTry = 0; }, info: function () { return current ? { name: current.name, max: current.max, type: current.type, curve: curve } : null; }, setAerial: function (on) { aerial = !!on; if (!on && window.Car3D && Car3D.setOverhead) Car3D.setOverhead(0); }, onGps: onGps, speed: function () { return kmh; } };
 })();

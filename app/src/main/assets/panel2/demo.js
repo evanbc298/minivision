@@ -16,7 +16,18 @@
     for (i = -5; i <= 5; i++) { w.push(line(i, false, i % 3 === 0 ? 'secondary' : 'residential')); w.push(line(i, true, i % 2 === 0 ? 'tertiary' : 'residential')); }
     return w;
   }
-  if (!hasCar) window._demoWays = demoWays();
+  // prédios de mentira para a demonstração: de um a três blocos em cada quadra, com alturas variadas
+  function demoBuildings() {
+    var o = [-26.9895, -48.6310], dLat = 0.00105, dLon = 0.00118, out = [], i, k, n;
+    for (i = -5; i < 5; i++) for (k = -5; k < 5; k++) for (n = 0; n < 4; n++) {
+      // quatro prédios por quadra, um em cada canto, recuados da rua
+      var seed = Math.abs((i * 7 + k * 13 + n * 5) % 11), a = n % 2, b2 = n > 1 ? 1 : 0;
+      var la0 = o[0] + (i + 0.11 + a * 0.43) * dLat, la1 = la0 + (0.30 + (seed % 3) * 0.02) * dLat, lo0 = o[1] + (k + 0.11 + b2 * 0.43) * dLon, lo1 = lo0 + (0.30 + (seed % 4) * 0.02) * dLon;
+      out.push({ pts: [[la0, lo0], [la0, lo1], [la1, lo1], [la1, lo0]], h: 6 + seed * 2.4 });
+    }
+    return out;
+  }
+  if (!hasCar) { window._demoWays = demoWays(); window._demoBuildings = demoBuildings(); }
   var O = [-26.9895, -48.6310], A = 0.00105, B = 0.00118;
   var LOOP = [[O[0] - 2 * A, O[1] - 2 * B], [O[0] + 2 * A, O[1] - 2 * B], [O[0] + 2 * A, O[1] + 3 * B], [O[0] - 2 * A, O[1] + 3 * B]];
   function pos(u) { var n = LOOP.length, i = Math.floor(u) % n, f = u - Math.floor(u), a = LOOP[i], b = LOOP[(i + 1) % n];
@@ -58,12 +69,12 @@
   function inTour() { var T = [function () { mode = 'P'; d.turnLight = 0; }, function () { mode = 'D'; }, function () { d.turnLight = 2; }, function () { d.turnLight = 0; mode = 'C'; }];
     T[inStep++ % T.length](); push(); }
   window.MVDemo = { auto: !hasCar, detect: function () {
-    if (simT) { simStop(); if (simOwn) { clearInterval(simOwn); simOwn = null; window._demoOn = false; window._demoWays = null; if (window.MVStreets) MVStreets.reset(); if (window._applyCar && window._realLast) window._applyCar(window._realLast()); } return false; }
-    if (hasCar && !window._demoOn) { window._demoOn = true; window._demoWays = demoWays(); if (window.MVStreets) MVStreets.reset(); simOwn = setInterval(push, 500); }
+    if (simT) { simStop(); if (simOwn) { clearInterval(simOwn); simOwn = null; window._demoOn = false; window._demoWays = null; window._demoBuildings = null; if (window.Car3D && Car3D.setBuildings) Car3D.setBuildings([]); if (window.MVStreets) MVStreets.reset(); if (window._applyCar && window._realLast) window._applyCar(window._realLast()); } return false; }
+    if (hasCar && !window._demoOn) { window._demoOn = true; window._demoWays = demoWays(); window._demoBuildings = demoBuildings(); if (window.MVStreets) MVStreets.reset(); simOwn = setInterval(push, 500); }
     simStart(); push(); return true;
   }, toggle: function () {
-    if (inApp) { clearInterval(inApp[0]); clearInterval(inApp[1]); inApp = null; window._demoOn = false; window._demoWays = null; if (window.MVStreets) MVStreets.reset(); return false; }
-    window._demoOn = true; window._demoWays = demoWays(); if (window.MVStreets) MVStreets.reset(); inTour(); inApp = [setInterval(inTour, 6000), setInterval(push, 900)]; return true;
+    if (inApp) { clearInterval(inApp[0]); clearInterval(inApp[1]); inApp = null; window._demoOn = false; window._demoWays = null; window._demoBuildings = null; if (window.Car3D && Car3D.setBuildings) Car3D.setBuildings([]); if (window.MVStreets) MVStreets.reset(); return false; }
+    window._demoOn = true; window._demoWays = demoWays(); window._demoBuildings = demoBuildings(); if (window.MVStreets) MVStreets.reset(); inTour(); inApp = [setInterval(inTour, 6000), setInterval(push, 900)]; return true;
   }, start: function () {
     document.documentElement.classList.add('framed');
     function fit() { var k = Math.min(window.innerWidth / 1280, window.innerHeight / 660, 1.6);

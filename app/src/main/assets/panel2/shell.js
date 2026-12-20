@@ -371,6 +371,7 @@
             li(st.musica, 'Nome da música', 'A central bloqueia') + '</div>' +
             '<div class="rowi"><span>Pedir o que falta</span><span class="seg"><button data-sys="askPerms">Pedir agora</button><button data-sys="openAppPerms">Abrir permissões</button></span></div>'; })() +
         (MV().detectMs ? '<div class="rowi"><span>Detecção na via (experimental)</span><span class="seg"><button data-pref="detectOn" class="' + (MV().getBool('detectOn', false) ? 'on' : '') + '">' + (MV().getBool('detectOn', false) ? 'Ligada' : 'Desligada') + '</button><button>' + (MV().detectMs() ? MV().detectMs() + ' ms por ciclo' : 'só andando') + '</button></span></div>' : '') +
+        (window.MVStreets && MVStreets.buildings ? '<div class="rowi"><span>Prédios na via</span><span class="seg"><button data-build="1" class="' + (MVStreets.buildings() ? 'on' : '') + '">' + (MVStreets.buildings() ? 'Ligados' : 'Desligados') + '</button></span></div>' : '') +
         '<div class="rowi"><span>Como vai ser a detecção</span><span class="seg"><button data-simdet="1" class="' + (window._simDet ? 'on' : '') + '">' + (window._simDet ? 'Parar a simulação' : 'Ver simulação') + '</button></span></div>' +
         '<div class="rowi"><span>Relatório para o Claude</span><span class="seg"><button data-rep="1" class="on">Abrir (tirar foto)</button></span></div>' +
         (MV().canOverlay ? (function () { var on = MV().getBool('autoStart', true), ov = MV().canOverlay();
@@ -448,6 +449,7 @@
     var vz = e.target.closest('[data-voz]'); if (vz) { call('setVoice', vz.getAttribute('data-voz')); setTimeout(renderSheet, 300); return; }
     var pr = e.target.closest('[data-price]'); if (pr) { chgPrice = Math.max(0, Math.min(5, Math.round((chgPrice + 0.05 * parseInt(pr.getAttribute('data-price'), 10)) * 100) / 100)); try { localStorage.setItem('mvChgPrice', String(chgPrice)); } catch (e8) {} renderSheet(); return; }
     if (e.target.closest('[data-simdet]')) { var onS = window.MVDemo && MVDemo.detect && MVDemo.detect(); toast(onS ? 'Simulação: nada disto vem das câmeras' : 'Simulação encerrada'); if (onS) closeSheet(); else renderSheet(); return; }
+    if (e.target.closest('[data-build]')) { MVStreets.setBuildings(!MVStreets.buildings()); renderSheet(); return; }
     var rp = e.target.closest('[data-rep]'); if (rp) { showReport = rp.getAttribute('data-rep') === '1'; renderSheet(); $('sbody').scrollTop = 0; return; }
     var stt = e.target.closest('[data-sidetest]'); if (stt) { closeSheet(); call('sideCamTest', stt.getAttribute('data-sidetest')); return; }
     var prf = e.target.closest('[data-pref]'); if (prf) { var pk = prf.getAttribute('data-pref'), cur = MV().getBool ? MV().getBool(pk, pk === 'sideCam' || pk === 'autoStart') : false; call('setBool', pk, !cur); renderSheet(); return; }

@@ -489,6 +489,35 @@ window.Car3D = (function(){
     } else { streetsMesh = streetsLine = null; }
     applyWet(); applyStreetVis();
   }
+  // ---------- Prédios: blocos cinza simples em volta da via, a partir do contorno de cada construção ----------
+  // list: [{ pts: [[leste, norte], ...] (metros), h: altura em metros }]. Tudo vira uma malha só, para pesar pouco.
+  var buildMesh = null;
+  function setBuildings(list){
+    if (!scene) return;
+    if (!streetsSpin){ streetsSpin = new THREE.Group(); streetsMove = new THREE.Group(); streetsSpin.add(streetsMove); scene.add(streetsSpin); }
+    if (buildMesh){ streetsMove.remove(buildMesh); buildMesh.geometry.dispose(); buildMesh = null; }
+    if (!list || !list.length) return;
+    var pos = [];
+    function tri(a, b, c){ pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); }
+    list.forEach(function(b){
+      var p = b.pts.slice(), n = p.length;
+      if (n > 3 && Math.abs(p[0][0] - p[n - 1][0]) < 0.01 && Math.abs(p[0][1] - p[n - 1][1]) < 0.01){ p.pop(); n--; }
+      if (n < 3 || n > 40) return;
+      var h = Math.max(3, Math.min(60, b.h || 8)), i, ring = [];
+      for (i = 0; i < n; i++) ring.push(new THREE.Vector2(-p[i][0], p[i][1]));
+      for (i = 0; i < n; i++){                              // paredes
+        var a = ring[i], c = ring[(i + 1) % n];
+        tri([a.x, 0, a.y], [c.x, 0, c.y], [c.x, h, c.y]); tri([a.x, 0, a.y], [c.x, h, c.y], [a.x, h, a.y]);
+      }
+      var faces = THREE.ShapeUtils.triangulateShape(ring, []);   // teto
+      for (i = 0; i < faces.length; i++){ var f = faces[i]; tri([ring[f[0]].x, h, ring[f[0]].y], [ring[f[1]].x, h, ring[f[1]].y], [ring[f[2]].x, h, ring[f[2]].y]); }
+    });
+    if (!pos.length) return;
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    buildMesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x3a4049, roughness: 1, metalness: 0, side: THREE.DoubleSide, fog: false }));
+    streetsMove.add(buildMesh);
+  }
   var wet = false;
   function applyWet(){ if (streetsMesh) streetsMesh.material.color.set(wet ? 0x1f2226 : 0x2b2e33); if (streetsLine) streetsLine.material.color.set(wet ? 0x6b717a : 0x565b63); }
   function applyStreetVis(){
@@ -646,6 +675,7 @@ window.Car3D = (function(){
     setStreets: setStreets,
     setWet: function(on){ wet = !!on; applyWet(); },
     setPathAhead: setPathAhead,
+    setBuildings: setBuildings,
     setObjects: function(list){ objList = list || []; },
     setOverhead: function(k){ overhead = Math.max(0, Math.min(1, k || 0)); },
     setPose: function(e, n, headingRad){ poseT.e = e; poseT.n = n; if (headingRad != null) poseT.h = headingRad;
