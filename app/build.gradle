@@ -11,8 +11,8 @@ android {
         // A central do Mini roda Android 10 (API 29).
         minSdk 28
         targetSdk 29
-        versionCode 90
-        versionName '6.2-tela-cheia-na-central'
+        versionCode 91
+        versionName '6.3-chaves-pelo-celular'
     }
 
     // Chave fixa: assim cada versão nova instala por cima da anterior, sem precisar desinstalar.

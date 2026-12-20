@@ -158,7 +158,8 @@
   $('dkVoice').addEventListener('click', function () { AI.listen(); });
   $('aiX').addEventListener('click', function () { AI.close(); });
   // sem chave do Claude: o próprio cartão oferece o atalho para colar, sem precisar achar no menu
-  function paintKey() { $('ai').classList.toggle('nokey', !!MV().hasAssistantKey && !MV().hasAssistantKey()); $('ai').classList.toggle('novoice', !!MV().hasVoiceKey && !MV().hasVoiceKey()); }
+  function paintKey() { $('ai').classList.toggle('nokey', !!MV().hasAssistantKey && !MV().hasAssistantKey()); $('ai').classList.toggle('novoice', !!MV().hasVoiceKey && !MV().hasVoiceKey()); $('aiRKeys').style.display = ($('ai').classList.contains('nokey') || $('ai').classList.contains('novoice')) && MV().receiveKeys ? 'block' : 'none'; }
+  $('aiRKeys').addEventListener('click', function () { AI.hold(); if (!call('receiveKeys')) toast('Disponível no aplicativo instalado'); });
   $('aiVKey').addEventListener('click', function () { AI.hold(); if (!call('setVoiceKey')) toast('Disponível no aplicativo instalado'); });
   $('aiKey').addEventListener('click', function () { AI.hold(); if (!call('setAssistantKey')) toast('Disponível no aplicativo instalado'); });
   $('aiForm').addEventListener('submit', function (e) { e.preventDefault(); var v = $('aiIn').value.trim(); if (!v) return; $('aiIn').value = ''; $('aiIn').blur(); AI.heard(v); });
@@ -305,6 +306,7 @@
         (function () { var has = !!(MV().hasVoiceKey && MV().hasVoiceKey()), cur = has && MV().getCloudVoice ? MV().getCloudVoice() : '';
           return '<div class="rowi"><span>Voz natural (OpenAI)</span><span class="seg"><button data-vkey="1" class="' + (has ? 'on' : '') + '">' + (has ? 'Conectada · trocar chave' : 'Colar a chave') + '</button></span></div>' +
             (has ? '<div class="rowi"><span>Timbre</span><span class="seg">' + [['marin', 'Marin'], ['coral', 'Coral'], ['shimmer', 'Shimmer'], ['sage', 'Sage']].map(function (v) { return '<button data-cvoz="' + v[0] + '" class="' + (cur === v[0] ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</span></div>' : ''); })() +
+        '<div class="rowi"><span>Chaves sem digitar</span><span class="seg"><button data-rkeys="1">Receber do celular</button></span></div>' +
         '<div class="rowi"><span>Nome do assistente</span><span class="seg"><input id="aiNameIn" class="mini" type="text" maxlength="16" placeholder="Ex.: Luna" value="' + esc(aiName) + '"><button data-ainame="1">Salvar</button></span></div>' +
         (function () { var vs = []; try { vs = JSON.parse((MV().listVoices && MV().listVoices()) || '[]'); } catch (e) {}
           return vs.length ? '<div class="rowi"><span>Voz</span><span class="seg">' + vs.slice(0, 8).map(function (v, i) { return '<button data-voz="' + esc(v.name) + '" class="' + (v.on ? 'on' : '') + '">Voz ' + (i + 1) + (v.online ? ' (online)' : '') + '</button>'; }).join('') + '</span></div>' : ''; })() +
@@ -347,6 +349,7 @@
     var vz = e.target.closest('[data-voz]'); if (vz) { call('setVoice', vz.getAttribute('data-voz')); setTimeout(renderSheet, 300); return; }
     var pr = e.target.closest('[data-price]'); if (pr) { chgPrice = Math.max(0, Math.min(5, Math.round((chgPrice + 0.05 * parseInt(pr.getAttribute('data-price'), 10)) * 100) / 100)); try { localStorage.setItem('mvChgPrice', String(chgPrice)); } catch (e8) {} renderSheet(); return; }
     var mo = e.target.closest('[data-model]'); if (mo) { aiModel = mo.getAttribute('data-model'); try { localStorage.setItem('mvModel', aiModel); } catch (e8) {} renderSheet(); return; }
+    if (e.target.closest('[data-rkeys]')) { if (!call('receiveKeys')) toast('Disponível no aplicativo instalado'); return; }
     if (e.target.closest('[data-vkey]')) { if (!call('setVoiceKey')) toast('Disponível no aplicativo instalado'); return; }
     var cv = e.target.closest('[data-cvoz]'); if (cv) { call('setCloudVoice', cv.getAttribute('data-cvoz')); setTimeout(renderSheet, 200); return; }
     if (e.target.closest('[data-aivoice]')) { aiVoice = !aiVoice; try { localStorage.setItem('mvAiVoice', aiVoice ? '1' : '0'); } catch (e6) {} renderSheet(); return; }
@@ -398,7 +401,7 @@
   }
   (function () { var cv = $('car3d'), px = null;
     cv.addEventListener('pointerdown', function (e) { if (state === 'drive' || !has3d) return; px = e.clientX; try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
-    cv.addEventListener('pointermove', function (e) { if (px == null) return; Car3D.drag((e.clientX - px) * 0.012); px = e.clientX; });
+    cv.addEventListener('pointermove', function (e) { if (px == null) return; if (state === 'charge') { px = e.clientX; return; } Car3D.drag((e.clientX - px) * 0.012); px = e.clientX; });
     ['pointerup', 'pointercancel'].forEach(function (n) { cv.addEventListener(n, function () { if (px != null) { px = null; Car3D.dragEnd(); } }); });
   })();
   window.addEventListener('resize', function () { if (has3d) Car3D.resize(); if (window.mvMap) window.mvMap.invalidateSize(); markDot(); });
@@ -413,7 +416,7 @@
 
   function setState(s) { if (s !== 'park' && window.MVWelcome) MVWelcome.close();
     if (s === state) return; state = s; $('app').setAttribute('data-state', s);
-    if (has3d) { Car3D.setMode(s === 'drive' ? 'drive' : 'park'); Car3D.setCharge(s === 'charge', !!last.charging); setTimeout(function () { Car3D.resize(); }, 60); }
+    if (has3d) { Car3D.setMode(s === 'drive' ? 'drive' : 'park'); Car3D.setCharge(s === 'charge', !!last.charging || last.chargePower > 0.3); setTimeout(function () { Car3D.resize(); }, 60); }
     $('app').classList.remove('split'); $('chgMap').lastElementChild.textContent = 'Mapa';
     setTimeout(function () { if (window.mvMap) window.mvMap.invalidateSize(); }, 80);
     if (booted) snd(s === 'drive' ? 'drive' : s === 'charge' ? 'charge' : 'park'); booted = true;
@@ -494,7 +497,7 @@
     }
     // 3D
     if (has3d) {
-      Car3D.setState(d); Car3D.setSpeed(sp); if (Car3D.setDoors) Car3D.setDoors(d.doorFL === 1 && sp < 8, d.doorFR === 1 && sp < 8); if (state === 'charge') Car3D.setCharge(true, !!d.charging); Car3D.setSignal(turnDir(d.turnLight));
+      Car3D.setState(d); Car3D.setSpeed(sp); if (Car3D.setDoors) Car3D.setDoors(d.doorFL === 1 && sp < 8, d.doorFR === 1 && sp < 8); if (state === 'charge') Car3D.setCharge(true, !!d.charging || d.chargePower > 0.3); Car3D.setSignal(turnDir(d.turnLight));
       Car3D.setSteer(d.steer != null ? Math.max(-1, Math.min(1, d.steer / 200)) : turnDir(d.turnLight) * 0.4);
     }
     // chuva: vale o limpador do carro, que é instantâneo

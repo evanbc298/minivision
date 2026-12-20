@@ -646,6 +646,110 @@ public class PanelActivity extends Activity {
 
     // ---------- Assistente (Claude) ----------
     // A chave é digitada pelo dono do carro e fica só nas preferências privadas deste app.
+    // ---------- Receber as chaves pelo celular, sem digitar na central ----------
+    // Enquanto a janela está aberta, o app atende uma página simples na rede local (a do roteador do celular).
+    // A página pede o código de 4 dígitos mostrado na central. Fechou a janela, o atendimento para.
+    private java.net.ServerSocket keyServer;
+
+    private void stopKeyServer() {
+        try { if (keyServer != null) keyServer.close(); } catch (Throwable ignore) { }
+        keyServer = null;
+    }
+
+    private static String localAddresses(int port) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            for (java.util.Enumeration<java.net.NetworkInterface> en = java.net.NetworkInterface.getNetworkInterfaces(); en.hasMoreElements(); ) {
+                java.net.NetworkInterface ni = en.nextElement();
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                for (java.util.Enumeration<java.net.InetAddress> ad = ni.getInetAddresses(); ad.hasMoreElements(); ) {
+                    java.net.InetAddress a = ad.nextElement();
+                    if (a instanceof java.net.Inet4Address) sb.append("http://").append(a.getHostAddress()).append(':').append(port).append('\n');
+                }
+            }
+        } catch (Throwable ignore) { }
+        return sb.toString().trim();
+    }
+
+    private void receiveKeys() {
+        stopKeyServer();
+        final int port = 8787;
+        final String code = String.valueOf(1000 + new java.security.SecureRandom().nextInt(9000));
+        final java.net.ServerSocket srv;
+        try { srv = new java.net.ServerSocket(port); keyServer = srv; }
+        catch (Throwable t) { new AlertDialog.Builder(this).setMessage("Não consegui abrir o recebimento de chaves nesta central.").setPositiveButton("OK", null).show(); return; }
+        String addrs = localAddresses(port);
+        final AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Receber as chaves do celular")
+                .setMessage(addrs.isEmpty() ? "A central não está em nenhuma rede. Conecte-a ao roteador do celular e tente de novo."
+                        : "No celular que está roteando a internet para o carro, abra no navegador:\n\n" + addrs
+                        + "\n\nCódigo: " + code + "\n\nCole as chaves lá e toque em Enviar. Esta janela fecha sozinha em 5 minutos.")
+                .setNegativeButton("Fechar", null)
+                .setOnDismissListener(d -> { if (keyServer == srv) stopKeyServer(); })
+                .show();
+        ui.postDelayed(() -> { if (dlg.isShowing()) dlg.dismiss(); }, 5 * 60 * 1000);
+        new Thread(() -> {
+            int wrong = 0;
+            while (!srv.isClosed()) {
+                try (java.net.Socket sk = srv.accept()) {
+                    sk.setSoTimeout(8000);
+                    InputStream in = sk.getInputStream();
+                    ByteArrayOutputStream head = new ByteArrayOutputStream();
+                    int b, st = 0;
+                    while (head.size() < 16000 && (b = in.read()) >= 0) {   // lê o cabeçalho até a linha em branco
+                        head.write(b);
+                        st = (b == '\r' && (st == 0 || st == 2)) ? st + 1 : (b == '\n' && (st == 1 || st == 3)) ? st + 1 : 0;
+                        if (st == 4) break;
+                    }
+                    String h = head.toString("UTF-8");
+                    boolean post = h.startsWith("POST ");
+                    String msg = "";
+                    if (post) {
+                        int len = 0;
+                        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)content-length:\\s*(\\d+)").matcher(h);
+                        if (m.find()) len = Math.min(8000, Integer.parseInt(m.group(1)));
+                        byte[] body = new byte[len]; int got = 0;
+                        while (got < len) { int n = in.read(body, got, len - got); if (n < 0) break; got += n; }
+                        java.util.Map<String, String> f = new java.util.HashMap<>();
+                        for (String kv : new String(body, 0, got, "UTF-8").split("&")) {
+                            int eq = kv.indexOf('=');
+                            if (eq > 0) f.put(java.net.URLDecoder.decode(kv.substring(0, eq), "UTF-8"), java.net.URLDecoder.decode(kv.substring(eq + 1), "UTF-8").trim());
+                        }
+                        if (!code.equals(f.get("codigo"))) {
+                            msg = "Código errado. Confira o número na tela do carro.";
+                            if (++wrong >= 5) { ui.post(dlg::dismiss); }
+                        } else {
+                            String ck = f.get("claude"), ok = f.get("openai");
+                            SharedPreferences.Editor ed = prefs.edit(); int n = 0;
+                            if (ck != null && !ck.isEmpty()) { ed.putString("claudeKey", ck); n++; }
+                            if (ok != null && !ok.isEmpty()) { ed.putString("openaiKey", ok); n++; }
+                            ed.apply();
+                            msg = n == 0 ? "Nenhuma chave foi preenchida." : "Pronto: " + n + (n == 1 ? " chave guardada" : " chaves guardadas") + " no carro. Pode fechar esta página.";
+                            if (n > 0) ui.post(() -> {
+                                dlg.dismiss();
+                                web.evaluateJavascript("window.onAssistantKey && window.onAssistantKey(); window.onVoiceKey && window.onVoiceKey();", null);
+                            });
+                        }
+                    }
+                    String page = "<!doctype html><html lang=pt-BR><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+                            + "<title>MINI VISION</title><body style='font-family:sans-serif;background:#0c0d0f;color:#f2f3f5;padding:22px;max-width:520px;margin:auto'>"
+                            + "<h2 style='font-weight:400'>MINI VISION · chaves</h2>"
+                            + (msg.isEmpty() ? "" : "<p style='padding:12px;border-radius:10px;background:#1c2430'>" + msg + "</p>")
+                            + "<form method=post action='/'><p>Código mostrado no carro<br><input name=codigo inputmode=numeric maxlength=4 style='font-size:22px;width:120px;padding:8px'></p>"
+                            + "<p>Chave do Claude (opcional)<br><input name=claude type=password autocomplete=off style='width:100%;padding:10px'></p>"
+                            + "<p>Chave da OpenAI, para a voz (opcional)<br><input name=openai type=password autocomplete=off style='width:100%;padding:10px'></p>"
+                            + "<p><button style='font-size:18px;padding:12px 26px;border-radius:24px;border:0;background:#3e6ae1;color:#fff'>Enviar para o carro</button></p></form></body></html>";
+                    byte[] out = page.getBytes("UTF-8");
+                    OutputStream o = sk.getOutputStream();
+                    o.write(("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: " + out.length + "\r\nConnection: close\r\n\r\n").getBytes("UTF-8"));
+                    o.write(out); o.flush();
+                } catch (Throwable t) {
+                    if (srv.isClosed()) break;
+                }
+            }
+        }, "chaves").start();
+    }
+
     // ---------- Voz natural (serviço de voz da OpenAI) ----------
     private android.media.MediaPlayer voicePlayer;
     private volatile int voiceSeq = 0;
@@ -1074,6 +1178,9 @@ public class PanelActivity extends Activity {
         public void startVoice() { ui.post(PanelActivity.this::startVoice); }
 
         @android.webkit.JavascriptInterface
+        public void receiveKeys() { ui.post(PanelActivity.this::receiveKeys); }
+
+        @android.webkit.JavascriptInterface
         public boolean hasVoiceKey() { return !prefs.getString("openaiKey", "").isEmpty(); }
 
         @android.webkit.JavascriptInterface
@@ -1124,6 +1231,7 @@ public class PanelActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        stopKeyServer();
         stopCloudVoice();
         running = false;
         if (bgThread != null) bgThread.quitSafely();
