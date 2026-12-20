@@ -25,6 +25,7 @@ window.Car3D = (function(){
   var hemi = null, keyLight = null, skyDay = null, skyNight = null, lightPool = null;
   var lightsOn = false;
   var userYaw = 0, dragging = false, dragAt = 0;
+  var blindDir = 0;
   var sigStrong = false, pathMesh = null, sigLeft = null, sigRight = null, signalDir = 0, sigBlink = 0;
   // posições da câmera: parado (3/4 de cima) e andando (atrás, olhando a via)
   var camPos = null, camLook = null, camPosTarget = null, camLookTarget = null;
@@ -513,6 +514,61 @@ window.Car3D = (function(){
     } else { streetsMesh = streetsLine = null; }
     applyWet(); applyStreetVis();
   }
+  // ---------- Sinais do mapa: faixa de pedestre, lombada e semáforo, cada um no seu lugar da rua ----------
+  // list: [{ k: 'cross'|'bump'|'signal', e, n (metros), dx, dy (direção da rua), w (largura da rua) }]
+  var featMeshes = [];
+  function setFeatures(list){
+    if (!scene || !streetsMove) return;
+    featMeshes.forEach(function(m){ streetsMove.remove(m); if (m.geometry) m.geometry.dispose(); }); featMeshes = [];
+    list = (list || []).slice(0, 90);
+    var zp = [], zi = [], zv = 0, bp = [], bi = [], bv = 0, pp = [], pi = [], pv = 0;
+    function quad(P, I, v, cx, cz, ux, uz, hu, vx, vz, hv, y){   // retângulo no chão: centro, eixo u (meia medida hu), eixo v (meia medida hv)
+      P.push(cx - ux * hu - vx * hv, y, cz - uz * hu - vz * hv, cx + ux * hu - vx * hv, y, cz + uz * hu - vz * hv, cx - ux * hu + vx * hv, y, cz - uz * hu + vz * hv, cx + ux * hu + vx * hv, y, cz + uz * hu + vz * hv);
+      I.push(v, v + 2, v + 1, v + 1, v + 2, v + 3); }
+    list.forEach(function(f){
+      var cx = -f.e, cz = f.n, dx = -(f.dx || 0), dz = (f.dy == null ? 1 : f.dy), nx = -dz, nz = dx, W = f.w || 6;
+      if (f.k === 'cross'){   // zebra: listras no sentido da rua, lado a lado na largura
+        var n = Math.max(3, Math.round((W - 0.6) / 1.0));
+        for (var i = 0; i < n; i++){ var off = -W / 2 + 0.55 + i * ((W - 1.1) / (n - 1)); quad(zp, zi, zv, cx + nx * off, cz + nz * off, dx, dz, 1.5, nx, nz, 0.25, -0.02); zv += 4; }
+      } else if (f.k === 'bump'){   // lombada: faixa amarela atravessando a rua, em três gomos
+        for (var j = -1; j <= 1; j++){ quad(bp, bi, bv, cx + dx * j * 0.5, cz + dz * j * 0.5, nx, nz, W / 2 - 0.15, dx, dz, 0.16, -0.015); bv += 4; }
+      } else if (f.k === 'signal'){   // semáforo: linha de retenção no chão e um poste na beira da rua
+        quad(zp, zi, zv, cx, cz, nx, nz, W / 2 - 0.2, dx, dz, 0.2, -0.02); zv += 4;
+        var px = cx + nx * (W / 2 + 0.7), pz = cz + nz * (W / 2 + 0.7), s = 0.09, hgt = 4.2;
+        [[1, 0], [0, 1]].forEach(function(ax){   // poste em cruz (duas placas finas), barato de desenhar
+          pp.push(px - ax[0] * s, 0, pz - ax[1] * s, px + ax[0] * s, 0, pz + ax[1] * s, px - ax[0] * s, hgt, pz - ax[1] * s, px + ax[0] * s, hgt, pz + ax[1] * s); pi.push(pv, pv + 2, pv + 1, pv + 1, pv + 2, pv + 3); pv += 4; });
+        [[1, 0], [0, 1]].forEach(function(ax){ var b = 0.26;
+          pp.push(px - ax[0] * b, hgt, pz - ax[1] * b, px + ax[0] * b, hgt, pz + ax[1] * b, px - ax[0] * b, hgt + 1.3, pz - ax[1] * b, px + ax[0] * b, hgt + 1.3, pz + ax[1] * b); pi.push(pv, pv + 2, pv + 1, pv + 1, pv + 2, pv + 3); pv += 4; });
+      }
+    });
+    function mesh(P, I, color){ if (!P.length) return; var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
+      var m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: color, side: THREE.DoubleSide, fog: false })); streetsMove.add(m); featMeshes.push(m); }
+    mesh(zp, zi, 0x9aa0a9); mesh(bp, bi, 0xc9981a); mesh(pp, pi, 0x7b828c);
+  }
+  // ---------- Sensores de estacionamento: arcos em volta do carro, pela leitura do próprio carro ----------
+  // zones: [{ a: ângulo em graus a partir da frente, no sentido horário, lv: 0 livre | 1 longe | 2 médio | 3 perto }]
+  var parkGroup = null, parkArcs = {}, parkZones = [], parkOn = false;
+  var PARK_COL = [0, 0x39c36b, 0xf2b61f, 0xff3b30], PARK_R = [0, 1.15, 0.7, 0.3];
+  function arcGeo(aDeg, gap){
+    var pos = [], idx = [], n = 10, span = 26 * Math.PI / 180, a0 = aDeg * Math.PI / 180 - span / 2, th = 0.16;
+    for (var i = 0; i <= n; i++){ var a = a0 + span * i / n, sx = -Math.sin(a), cz = Math.cos(a);
+      var r1x = 0.95 + gap, r1z = 2.05 + gap; pos.push(sx * r1x, 0.05, cz * r1z, sx * (r1x + th), 0.05, cz * (r1z + th));
+      if (i < n){ var v = i * 2; idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); } }
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
+  }
+  function setPark(zones){ parkZones = zones || []; parkOn = parkZones.some(function(z){ return z.lv > 0; }); }
+  function tickPark(A){
+    if (!scene) return;
+    if (!parkGroup){ parkGroup = new THREE.Group(); scene.add(parkGroup); }
+    var seen = {};
+    parkZones.forEach(function(z){
+      var id = 'z' + z.a, m = parkArcs[id]; seen[id] = 1;
+      if (!m){ m = parkArcs[id] = new THREE.Mesh(arcGeo(z.a, 1.15), new THREE.MeshBasicMaterial({ color: 0x39c36b, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, fog: false })); m.userData.lv = 0; parkGroup.add(m); }
+      if (z.lv > 0 && z.lv !== m.userData.lv){ m.userData.lv = z.lv; m.geometry.dispose(); m.geometry = arcGeo(z.a, PARK_R[z.lv]); m.material.color.setHex(PARK_COL[z.lv]); }
+      m.userData.want = z.lv > 0 ? (z.lv === 3 ? 0.95 : 0.8) : 0;
+    });
+    for (var id in parkArcs){ var m = parkArcs[id]; if (!seen[id]) m.userData.want = 0; m.material.opacity += ((m.userData.want || 0) - m.material.opacity) * A(0.3); m.visible = m.material.opacity > 0.02; }
+  }
   // ---------- Prédios: blocos cinza simples em volta da via, a partir do contorno de cada construção ----------
   // list: [{ pts: [[leste, norte], ...] (metros), h: altura em metros }]. Tudo vira uma malha só, para pesar pouco.
   var buildMesh = null;
@@ -654,7 +710,7 @@ window.Car3D = (function(){
     if (parts.door_FL) parts.door_FL.rotation.y = -doorCur.L * 1.08;
     if (parts.door_FR) parts.door_FR.rotation.y = doorCur.R * 1.08;
     if (driveMode && camPosTarget){   // a câmera sobe ao chegar num cruzamento e desce depois dele
-      overheadCur += (overhead - overheadCur) * A(0.035);
+      overheadCur += ((parkOn ? Math.max(overhead, 0.9) : overhead) - overheadCur) * A(parkOn ? 0.08 : 0.035);
       var k = overheadCur * overheadCur * (3 - 2 * overheadCur);
       camPosTarget.set(0, CAM_DRIVE.p[1] + (CAM_TOP.p[1] - CAM_DRIVE.p[1]) * k, CAM_DRIVE.p[2] + (CAM_TOP.p[2] - CAM_DRIVE.p[2]) * k);
       camLookTarget.set(0, CAM_DRIVE.l[1] + (CAM_TOP.l[1] - CAM_DRIVE.l[1]) * k, CAM_DRIVE.l[2] + (CAM_TOP.l[2] - CAM_DRIVE.l[2]) * k);
@@ -664,8 +720,13 @@ window.Car3D = (function(){
     // em trânsito lento a faixa fica mais forte e colada no carro: é o corredor por onde vem a moto
     var sigOp = driveMode ? ((sigStrong ? 0.34 : 0.18) + (sigStrong ? 0.26 : 0.14) * Math.abs(Math.sin(sigBlink))) : 0;
     if (sigLeft){ sigLeft.position.x += ((sigStrong ? 2.4 : 3.6) - sigLeft.position.x) * A(0.2); sigRight.position.x = -sigLeft.position.x; }
-    if (sigLeft) sigLeft.material.opacity += (((signalDir < 0) ? sigOp : 0) - sigLeft.material.opacity) * A(0.3);
-    if (sigRight) sigRight.material.opacity += (((signalDir > 0) ? sigOp : 0) - sigRight.material.opacity) * A(0.3);
+    // ponto cego: com veículo ao lado e a seta ligada, a faixa daquele lado fica vermelha e mais forte
+    var blOp = driveMode ? 0.5 + 0.32 * Math.abs(Math.sin(sigBlink * 1.7)) : 0;
+    if (sigLeft){ var bl = blindDir < 0; if (bl !== sigLeft.userData.bl){ sigLeft.userData.bl = bl; sigLeft.material.color.setHex(bl ? 0xff3226 : 0xff9f0a); }
+      sigLeft.material.opacity += ((bl ? blOp : (signalDir < 0) ? sigOp : 0) - sigLeft.material.opacity) * A(0.3); }
+    if (sigRight){ var br = blindDir > 0; if (br !== sigRight.userData.bl){ sigRight.userData.bl = br; sigRight.material.color.setHex(br ? 0xff3226 : 0xff9f0a); }
+      sigRight.material.opacity += ((br ? blOp : (signalDir > 0) ? sigOp : 0) - sigRight.material.opacity) * A(0.3); }
+    tickPark(A);
     renderer.render(scene, camera);
   }
 
@@ -692,6 +753,9 @@ window.Car3D = (function(){
     setSteer: function(x){ steer = Math.max(-1, Math.min(1, x || 0)); },
     setSpeed: function(kmh){ roadSpeed = Math.max(0, kmh || 0); },
     setSignal: function(dir){ signalDir = dir || 0; },
+    setBlind: function(dir){ blindDir = dir || 0; },
+    setFeatures: setFeatures,
+    setPark: setPark,
     drag: function(dx){ dragging = true; dragAt = Date.now(); userYaw += dx; },
     dragEnd: function(){ dragging = false; dragAt = Date.now(); },
     setSignalStrong: function(on){ sigStrong = !!on; },

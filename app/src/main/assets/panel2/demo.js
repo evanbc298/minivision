@@ -27,7 +27,12 @@
     }
     return out;
   }
-  if (!hasCar) { window._demoWays = demoWays(); window._demoBuildings = demoBuildings(); }
+  // sinais de exemplo no trajeto: faixa, semáforo, lombada e escola
+  function demoMarks() { var o = [-26.9895, -48.6310], A2 = 0.00105, B2 = 0.00118;
+    return [{ k: 'cross', lat: o[0] - 1.12 * A2, lon: o[1] - 2 * B2 }, { k: 'signal', lat: o[0] - 0.09 * A2, lon: o[1] - 2 * B2 }, { k: 'cross', lat: o[0] + 0.13 * A2, lon: o[1] - 2 * B2 },
+      { k: 'bump', lat: o[0] + 1.45 * A2, lon: o[1] - 2 * B2 }, { k: 'cross', lat: o[0] + 2 * A2, lon: o[1] - 0.9 * B2 }, { k: 'school', lat: o[0] + 2.25 * A2, lon: o[1] + 0.5 * B2 },
+      { k: 'bump', lat: o[0] + 2 * A2, lon: o[1] + 1.5 * B2 }, { k: 'signal', lat: o[0] + 0.1 * A2, lon: o[1] + 3 * B2 }, { k: 'cross', lat: o[0] - 2 * A2, lon: o[1] + 1.1 * B2 }, { k: 'signal', lat: o[0] - 2 * A2, lon: o[1] + 0.1 * B2 }]; }
+  if (!hasCar) { window._demoWays = demoWays(); window._demoBuildings = demoBuildings(); window._demoMarks = demoMarks(); }
   var O = [-26.9895, -48.6310], A = 0.00105, B = 0.00118;
   var LOOP = [[O[0] - 2 * A, O[1] - 2 * B], [O[0] + 2 * A, O[1] - 2 * B], [O[0] + 2 * A, O[1] + 3 * B], [O[0] - 2 * A, O[1] + 3 * B]];
   function pos(u) { var n = LOOP.length, i = Math.floor(u) % n, f = u - Math.floor(u), a = LOOP[i], b = LOOP[(i + 1) % n];
@@ -44,9 +49,9 @@
   var simSpeed = null, simT = null, simT0 = 0, simOwn = null;
   function lerp(a, b, k) { return a + (b - a) * Math.max(0, Math.min(1, k)); }
   function simFrame() {
-    var s = ((Date.now() - simT0) / 1000) % 36, o = [], red = s > 17 && s < 26;
+    var s = ((Date.now() - simT0) / 1000) % 46, o = [], red = s > 17 && s < 26;
     // velocidade do Mini: cruza, encosta no carro da frente, para no sinal, sai
-    simSpeed = s < 6 ? 46 : s < 11 ? lerp(46, 26, (s - 6) / 5) : s < 15 ? lerp(26, 44, (s - 11) / 4) : s < 18.5 ? lerp(44, 0, (s - 15) / 3.5) : s < 26 ? 0 : lerp(0, 42, (s - 26) / 5);
+    simSpeed = s < 6 ? 46 : s < 11 ? lerp(46, 26, (s - 6) / 5) : s < 15 ? lerp(26, 44, (s - 11) / 4) : s < 18.5 ? lerp(44, 0, (s - 15) / 3.5) : s < 26 ? 0 : lerp(0, 44, (s - 26) / 5);
     // carro à frente: aproxima, freia, fica perto, vai embora
     if (s < 16) o.push({ id: 'c1', k: 'car', x: 0, z: s < 6 ? lerp(34, 20, s / 6) : s < 10 ? lerp(20, 6, (s - 6) / 4) : lerp(6, 46, (s - 10) / 6), brake: s > 6 && s < 10.5 });
     // caminhão na faixa da direita, ficando para trás
@@ -59,22 +64,33 @@
     if (s > 18.5 && s < 25) o.push({ id: 'p1', k: 'person', x: lerp(7, -7, (s - 18.5) / 6.5), z: 12, alert: true });
     // bicicleta pela direita
     if (s > 27 && s < 35) o.push({ id: 'b1', k: 'bike', x: 2.3, z: lerp(22, -10, (s - 27) / 8) });
+    // ponto cego: carro emparelhado à esquerda enquanto a seta está ligada
+    if (s > 35.5 && s < 45) o.push({ id: 'c3', k: 'car', x: -3.5, z: s < 42 ? lerp(-16, -3.5, (s - 35.5) / 3) : lerp(-3.5, 30, (s - 42) / 3) });
+    var tw = (s > 38.5 && s < 43.5) ? 2 : 0; if (tw !== d.turnLight) { d.turnLight = tw; push(); }
     if (window.MVDetect) MVDetect.set(o, true);
   }
   function simStart() { simT0 = Date.now(); mode = 'D'; d.turnLight = 0; window._simDet = true; simT = setInterval(simFrame, 100); }
   function simStop() { clearInterval(simT); simT = null; simSpeed = null; window._simDet = false; if (window.MVDetect) MVDetect.set([], false); }
 
+  var parkT = null, parkT0 = 0;
+  function parkSim() { if (parkT) { clearInterval(parkT); parkT = null; d.radar = null; d.reverse = false; if (window.MVDetect) MVDetect.set([], false); push(); return false; }
+    parkT0 = Date.now(); mode = 'P'; d.reverse = true; parkT = setInterval(function () { var s = ((Date.now() - parkT0) / 1000) % 14, L = s < 2 ? 0 : s < 5 ? 2 : s < 8 ? 3 : s < 11 ? 4 : 0, R = s < 4 ? 0 : s < 7 ? 2 : s < 11 ? 3 : 0;
+      d.radar = [0, 0, L, R, 0, 0, 0, 0, Math.max(L, R) > 2 ? 3 : 0].join(','); d.speed = L === 4 ? 0 : 3; if (window._applyCar) window._applyCar(d); }, 300); return true; }
+  var doorT = null, doorT0 = 0;
+  function doorSim() { if (doorT) { clearInterval(doorT); doorT = null; window._simDet = false; if (window.MVDetect) MVDetect.set([], false); return false; }
+    doorT0 = Date.now(); mode = 'P'; d.reverse = false; window._simDet = true; push(); doorT = setInterval(function () { var s = ((Date.now() - doorT0) / 1000) % 9;
+      if (window.MVDetect) MVDetect.set(s > 1.5 && s < 7 ? [{ id: 'm9', k: 'moto', x: -1.9, z: lerp(-24, 14, (s - 1.5) / 5.5), alert: true }] : [], true); }, 100); return true; }
   // dentro do app (com o carro): só um passeio automático, ligado e desligado em Sistema
   var inApp = null, inStep = 0;
   function inTour() { var T = [function () { mode = 'P'; d.turnLight = 0; }, function () { mode = 'D'; }, function () { d.turnLight = 2; }, function () { d.turnLight = 0; mode = 'C'; }];
     T[inStep++ % T.length](); push(); }
-  window.MVDemo = { auto: !hasCar, detect: function () {
-    if (simT) { simStop(); if (simOwn) { clearInterval(simOwn); simOwn = null; window._demoOn = false; window._demoWays = null; window._demoBuildings = null; if (window.Car3D && Car3D.setBuildings) Car3D.setBuildings([]); if (window.MVStreets) MVStreets.reset(); if (window._applyCar && window._realLast) window._applyCar(window._realLast()); } return false; }
-    if (hasCar && !window._demoOn) { window._demoOn = true; window._demoWays = demoWays(); window._demoBuildings = demoBuildings(); if (window.MVStreets) MVStreets.reset(); simOwn = setInterval(push, 500); }
+  window.MVDemo = { auto: !hasCar, park: parkSim, door: doorSim, detect: function () {
+    if (simT) { simStop(); if (simOwn) { clearInterval(simOwn); simOwn = null; window._demoOn = false; window._demoWays = null; window._demoBuildings = null; window._demoMarks = null; if (window.Car3D && Car3D.setBuildings) Car3D.setBuildings([]); if (window.MVStreets) MVStreets.reset(); if (window._applyCar && window._realLast) window._applyCar(window._realLast()); } return false; }
+    if (hasCar && !window._demoOn) { window._demoOn = true; window._demoWays = demoWays(); window._demoBuildings = demoBuildings(); window._demoMarks = demoMarks(); if (window.MVStreets) MVStreets.reset(); simOwn = setInterval(push, 500); }
     simStart(); push(); return true;
   }, toggle: function () {
-    if (inApp) { clearInterval(inApp[0]); clearInterval(inApp[1]); inApp = null; window._demoOn = false; window._demoWays = null; window._demoBuildings = null; if (window.Car3D && Car3D.setBuildings) Car3D.setBuildings([]); if (window.MVStreets) MVStreets.reset(); return false; }
-    window._demoOn = true; window._demoWays = demoWays(); window._demoBuildings = demoBuildings(); if (window.MVStreets) MVStreets.reset(); inTour(); inApp = [setInterval(inTour, 6000), setInterval(push, 900)]; return true;
+    if (inApp) { clearInterval(inApp[0]); clearInterval(inApp[1]); inApp = null; window._demoOn = false; window._demoWays = null; window._demoBuildings = null; window._demoMarks = null; if (window.Car3D && Car3D.setBuildings) Car3D.setBuildings([]); if (window.MVStreets) MVStreets.reset(); return false; }
+    window._demoOn = true; window._demoWays = demoWays(); window._demoBuildings = demoBuildings(); window._demoMarks = demoMarks(); if (window.MVStreets) MVStreets.reset(); inTour(); inApp = [setInterval(inTour, 6000), setInterval(push, 900)]; return true;
   }, start: function () {
     document.documentElement.classList.add('framed');
     function fit() { var k = Math.min(window.innerWidth / 1280, window.innerHeight / 660, 1.6);
@@ -95,6 +111,8 @@
       b('Chuva forte em via rápida', function () { fastDemo = !fastDemo; d.wiper = fastDemo ? 2 : 0; if (fastDemo) mode = 'D';
         window._demoWx = fastDemo ? { mm: 9, gust: 30, day: true, next: 9, vis: 9000 } : { mm: 0, gust: 10, day: true, next: 0, vis: 20000 };
         window._demoRoad = fastDemo ? { name: 'BR-101', max: 80, type: 'trunk', curve: 0 } : null; }, function () { return fastDemo; }),
+      b('Manobra (sensores)', function () { parkSim(); }, function () { return !!parkT; }),
+      b('Moto ao abrir a porta', function () { doorSim(); }, function () { return !!doorT; }),
       b('Chuva', function () { d.wiper = d.wiper ? 0 : 1; }, function () { return !!d.wiper; }),
       b('Faróis', function () { d.dayLight = d.dayLight ? 0 : 1; }, function () { return !!d.dayLight; }),
       b('Bateria 9%', function () { d.soc = d.soc === 9 ? 75 : 9; d.rangeKm = d.soc === 9 ? 34 : 303; }, function () { return d.soc === 9; }),

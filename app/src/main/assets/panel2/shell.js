@@ -10,6 +10,11 @@
     lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
     unlock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
     bolt: '<path d="M13 3 6 13h5l-1 8 7-10h-5z"/>',
+    sig: '<rect x="8" y="2.5" width="8" height="19" rx="3"/><circle cx="12" cy="7" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="17" r="1.4"/>',
+    walk: '<path d="M4 20 8 4M9.5 20l2-16M14.5 20l-2-16M20 20 16 4"/>',
+    bump: '<path d="M2 18h3c2 0 3-7 7-7s5 7 7 7h3"/>',
+    school: '<path d="M3 9.5 12 5l9 4.5-9 4.5z"/><path d="M7 12v4c2.5 2 7.5 2 10 0v-4M21 9.5V15"/>',
+    curve: '<path d="M7 21V12a6 6 0 0 1 6-6h6M15.5 2.5 19 6l-3.5 3.5"/>',
     arrowL: '<path d="M11 5 4 12l7 7M4 12h16"/>', arrowR: '<path d="m13 5 7 7-7 7M20 12H4"/>',
     prev: '<path d="M18 6 9 12l9 6zM6 6v12"/>', next: '<path d="m6 6 9 6-9 6zM18 6v12"/>', play: '<path d="M8 5v14l11-7z"/>', pause: '<path d="M8 5v14M16 5v14"/>',
     search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
@@ -160,16 +165,21 @@
   // ---------- Detecção: recebe o que está em volta (das câmeras ou da simulação), desenha na via e avisa ----------
   window.MVDetect = (function () {
     var lastSay = {};
-    var SND = { perto: 'near', freio: 'brake', moto: 'moto', person: 'person', bike: 'person', verde: 'green' };
+    var SND = { perto: 'near', freio: 'brake', moto: 'moto', person: 'person', bike: 'person', verde: 'green', cego: 'blind', porta: 'blind' };
     function say(id, level, text, gapS) { var n = Date.now(); if (n - (lastSay[id] || 0) < gapS * 1000) return; lastSay[id] = n; alertBar(text, level); snd(SND[id] || (level >= 3 ? 'alert' : level === 2 ? 'warn' : 'info')); }
     function set(objs, sim) {
       objs = objs || [];
       if (has3d && Car3D.setObjects) Car3D.setObjects(objs);
       $('simTag').style.display = sim && objs.length ? 'block' : 'none';
-      var sp = last.speed || 0, light = null, i, o;
+      var sp = last.speed || 0, light = null, i, o, sideL = false, sideR = false, back = null, moving = state === 'drive';
       for (i = 0; i < objs.length; i++) {
         o = objs[i];
         if (o.k === 'light') { if (o.z > 0 && o.z < 60) light = o.color; continue; }
+        // ao lado e um pouco atrás: a região que o retrovisor não mostra bem
+        if (Math.abs(o.x) > 1.3 && Math.abs(o.x) < 4.8 && o.z > -9 && o.z < 1.5) { if (o.x < 0) sideL = true; else sideR = true; }
+        // vindo por trás, rente ao carro: perigo ao abrir a porta
+        if (!moving && (o.k === 'moto' || o.k === 'bike' || o.k === 'car' || o.k === 'truck') && o.z < -1 && o.z > -22 && Math.abs(o.x) > 0.9 && Math.abs(o.x) < 3.6) { if (!back || o.z > back.z) back = o; }
+        if (!moving) continue;
         var ahead = Math.abs(o.x) < 1.5 && o.z > 0;
         if ((o.k === 'car' || o.k === 'truck') && ahead) {
           if (sp > 8 && o.z < Math.max(5, sp * 0.22)) say('perto', 3, 'Muito perto do veículo à frente', 6);
@@ -178,6 +188,11 @@
         if (o.k === 'moto' && Math.abs(o.x) > 1.2 && Math.abs(o.x) < 3.2 && o.z > -7 && o.z < 5) say('moto', 2, o.x < 0 ? 'Moto passando pela esquerda' : 'Moto passando pela direita', 7);
         if ((o.k === 'person' || o.k === 'bike') && o.z > 0 && o.z < 16 && Math.abs(o.x) < 4.5) say(o.k, 2, o.k === 'person' ? 'Pedestre à frente' : 'Bicicleta à frente', 8);
       }
+      var td = turnDir(last.turnLight), blind = moving && sp > 6 ? ((td < 0 && sideL) ? -1 : (td > 0 && sideR) ? 1 : 0) : 0;
+      if (has3d && Car3D.setBlind) Car3D.setBlind(blind);
+      $('turnL').classList.toggle('danger', blind < 0); $('turnR').classList.toggle('danger', blind > 0);
+      if (blind) say('cego', 3, 'Veículo ao lado, à ' + (blind < 0 ? 'esquerda' : 'direita') + '. Espere para mudar de faixa.', 4);
+      if (back && last.gearRaw === 3) say('porta', 3, (back.k === 'moto' ? 'Moto' : back.k === 'bike' ? 'Bicicleta' : 'Veículo') + ' vindo por trás, à ' + (back.x < 0 ? 'esquerda' : 'direita') + '. Espere para abrir a porta.', 5);
       var tl = $('tlight'); tl.className = 'tlight' + (light ? ' on ' + light : '');
       if (light === 'green' && set._was === 'red') say('verde', 1, 'Sinal abriu', 5);
       set._was = light;
@@ -518,6 +533,22 @@
   var socSeen = null, socRiseAt = 0;
   var state = '', trip = { km: 0, t0: 0, last: 0 };
   function gearOf(d) { if (d.reverse) return 'R'; if (d.gearRaw === 3 || d.gearRaw == null) return 'P'; return 'D'; }
+  var RADAR_ANG = [-38, 38, -142, 142, -90, 90, -13, 13, 180], parkNear = false;
+  // o que vem à frente, pelo mapa: semáforo, faixa de pedestre, lombada, escola e a velocidade para a curva
+  var AH = { signal: ['Semáforo', 'sig'], cross: ['Faixa de pedestre', 'walk'], bump: ['Lombada', 'bump'], school: ['Escola', 'school'] }, ahSaid = {}, ahKey = '';
+  function paintAhead(inf, sp, rain) {
+    var el = $('aheadTag'), nx = inf && inf.next, cv = inf && inf.curveKmh, show = null;
+    if (cv && rain) cv = Math.max(15, Math.floor(cv * 0.85 / 5) * 5);
+    if (cv && cv < 70 && sp > cv + 7) show = { ic: 'curve', a: 'Curva', b: cv + ' km/h', hot: sp > cv + 18 };
+    else if (nx && AH[nx.k] && (nx.k === 'school' || nx.d < 110)) show = { ic: AH[nx.k][1], a: AH[nx.k][0], b: nx.k === 'school' ? 'por perto' : (Math.max(10, Math.round(nx.d / 10) * 10) + ' m'), hot: (nx.k === 'bump' && sp > 35 && nx.d < 60) || (nx.k === 'school' && sp > 35) };
+    var key = show ? show.ic + show.a : '';
+    if (key !== ahKey) { ahKey = key; el.className = 'ahead' + (show ? ' on' : ''); if (show) { el.firstElementChild.setAttribute('data-ic', show.ic); ic(el.firstElementChild, show.ic); el.children[1].textContent = show.a; } }
+    if (show) { el.children[2].textContent = show.b; el.classList.toggle('hot', !!show.hot); }
+    // som só no que pede ação: lombada ou escola com velocidade alta, curva bem acima do sugerido. Um aviso por ocorrência.
+    if (show && show.hot && window.MVCopilot) { var id = 'ah' + show.ic; if (!ahSaid[id]) { ahSaid[id] = 1;
+      MVCopilot.fire(id, 2, show.ic === 'curve' ? 'Curva à frente: reduza para ' + cv + ' km/h.' : show.ic === 'bump' ? 'Lombada à frente: reduza.' : 'Escola por perto: reduza.', 0.3); } }
+    for (var k2 in ahSaid) if (!show || 'ah' + show.ic !== k2) delete ahSaid[k2];
+  }
   function turnDir(t) { return t === 2 ? -1 : t === 3 ? 1 : 0; }
   var blink = false;
   setInterval(function () { blink = !blink; var dir = turnDir(last.turnLight); $('turnL').classList.toggle('on', blink && dir < 0); $('turnR').classList.toggle('on', blink && dir > 0); }, 430);
@@ -613,6 +644,10 @@
       Car3D.setState(d); Car3D.setSpeed(sp); if (Car3D.setDoors) Car3D.setDoors(d.doorFL === 1 && sp < 8, d.doorFR === 1 && sp < 8); if (state === 'charge') Car3D.setCharge(true, !!d.charging || d.chargePower > 0.3); Car3D.setSignal(turnDir(d.turnLight));
       Car3D.setSteer(d.steer != null ? Math.max(-1, Math.min(1, d.steer / 200)) : turnDir(d.turnLight) * 0.4);
     }
+    // sensores de estacionamento: o carro informa um nível por sensor; a tela só desenha (o bipe é o do próprio carro)
+    if (has3d && Car3D.setPark) { var rz = [];
+      if (d.radar != null && (gearOf(d) !== 'D' || sp < 15)) String(d.radar).split(',').forEach(function (v, ix) { var a = RADAR_ANG[ix], lv = { 2: 1, 3: 2, 4: 3 }[parseInt(v, 10)] || 0; if (a != null) rz.push({ a: a, lv: lv }); });
+      Car3D.setPark(rz); var near = rz.some(function (z) { return z.lv === 3; }); if (near && !parkNear) alertBar('Obstáculo muito perto', 2); parkNear = near; }
     // chuva: vale o limpador do carro, que é instantâneo
     var rain = d.wiper != null && d.wiper > 0;
     if (rain !== rainOn) { rainOn = rain; $('app').setAttribute('data-rain', rain ? 'on' : 'off'); if (has3d) Car3D.setWet(rain);
@@ -641,6 +676,7 @@
         curve: (inf && inf.curve) || 0, chargerKm: (g && window.nearestChargerKm) ? window.nearestChargerKm(g.lat, g.lon) : null });
     }
     $('street').textContent = (inf && inf.name) || '';
+    paintAhead(state === 'drive' && gearOf(d) === 'D' ? inf : null, sp, rain);
     if (window.mapSetSpeed && state === 'drive') window.mapSetSpeed(sp);
     if ($('sheet').classList.contains('on') && tab !== 'nav' && tab !== 'system') renderSheet();
   }

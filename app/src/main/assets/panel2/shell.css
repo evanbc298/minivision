@@ -391,6 +391,16 @@ button::-moz-focus-inner{border:0}
 #app.viafull[data-state=drive] .cards{display:none}
 #app.viafull[data-state=drive] #left{background:#0a0b0d}
 
+/* o que vem à frente, pelo mapa */
+.ahead{position:absolute;left:1.4em;top:8.5em;z-index:5;display:flex;align-items:center;padding:.38em .8em .38em .6em;border-radius:2em;border:1px solid var(--line);background:rgba(18,20,23,.78);color:var(--tx2);font-size:.84em;white-space:nowrap;opacity:0;transform:translateY(-.3em);transition:opacity .35s,transform .35s;pointer-events:none}.ahead>*+*{margin-left:.5em}
+.ahead.on{opacity:1;transform:none}
+.ahead i{flex:none;width:1.25em;height:1.25em;color:var(--tx)}
+.ahead b{font-weight:500;color:var(--tx)}
+.ahead.hot{border-color:rgba(240,160,48,.6)} .ahead.hot i,.ahead.hot span{color:var(--amber)}
+#app:not([data-state=drive]) .ahead{display:none}
+.turn.danger{color:var(--red);opacity:1}
+#app[data-state=drive] .alertbar{top:11em}
+
 /* ---- ajustes para navegadores internos antigos (sem "gap" em caixas flexíveis) ---- */
 #dock>.dk-temp{margin-left:1.6em}
 .infos b{margin-right:.6em}

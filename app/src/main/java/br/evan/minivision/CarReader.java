@@ -219,6 +219,16 @@ public final class CarReader {
 
         // --- Luzes ---
         put(m, "turnLight", intOrNull("getTurnLightState"));
+        // sensores de estacionamento: um nível por sensor (0 livre, 2 longe, 3 médio, 4 perto), na ordem do carro
+        try {
+            Object rd = call("getAllRadarProbeStates");
+            if (rd instanceof int[]) {
+                StringBuilder sb = new StringBuilder();
+                for (int v : (int[]) rd) { if (sb.length() > 0) sb.append(','); sb.append(v); }
+                m.put("radar", sb.toString());
+            }
+        } catch (Throwable ignored) {
+        }
         put(m, "dayLight", intOrNull("getDayTimeLightState", "getDayRunningLightState"));
         put(m, "reversingLight", intOrNull("getReversingLightState"));
 

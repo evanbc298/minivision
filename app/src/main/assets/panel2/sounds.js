@@ -37,6 +37,7 @@ window.MVSound = (function () {
     alert:  function () { [0, 0.42].forEach(function (d) { bell(987.77, d, 0.2, 0.40, 'triangle'); bell(739.99, d + 0.15, 0.3, 0.40, 'triangle'); }); },
     // avisos da detecção: cada situação tem o seu som, para reconhecer sem olhar a tela
     moto:   function () { glide(520, 980, 0, 0.22, 0.30); bell(1174.66, 0.20, 0.30, 0.30, 'triangle'); },          // sobe rápido: algo passando ao lado
+    blind:  function () { [0, 0.2].forEach(function (d) { bell(1318.5, d, 0.12, 0.44, 'triangle'); bell(932.33, d + 0.07, 0.16, 0.40, 'triangle'); }); },   // dois toques dissonantes e curtos: não mude de faixa
     near:   function () { [0, 0.16, 0.32].forEach(function (d) { bell(1046.5, d, 0.13, 0.42, 'triangle'); }); },    // três toques secos: muito perto
     brake:  function () { bell(783.99, 0, 0.2, 0.32, 'triangle'); bell(587.33, 0.14, 0.4, 0.32, 'triangle'); },     // desce: quem vai à frente freou
     person: function () { bell(698.46, 0, 0.32, 0.30); bell(698.46, 0.22, 0.5, 0.30); },                            // dois toques macios: gente por perto

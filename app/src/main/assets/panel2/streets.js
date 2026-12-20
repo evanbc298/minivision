@@ -3,7 +3,7 @@
 window.MVStreets = (function () {
   var WIDTH = { motorway: 14, trunk: 12, primary: 10, secondary: 9, tertiary: 8, residential: 6.5, unclassified: 6.5, living_street: 5.5, service: 4 };
   var junctions = [], aerial = true, W = [], ends = {};
-  var snap = null;
+  var snap = null, marks = [], pendingMarks = [], nextMark = null, curveKmh = null;
   var origin = null, fetchAt = null, busy = false, lastTry = 0, kmh = 0, prev = null;
   function meters(lat, lon) { return [(lon - origin.lon) * 111320 * Math.cos(origin.lat * Math.PI / 180), (lat - origin.lat) * 110540]; }
   function load(ways) {   // ways: [{type, pts:[[lat,lon],...]}]
@@ -12,6 +12,15 @@ window.MVStreets = (function () {
     if (window.Car3D && Car3D.setStreets) Car3D.setStreets(out);
     W = out; ends = {};
     W.forEach(function (w, wi) { [0, w.pts.length - 1].forEach(function (ix) { var kk = ek(w.pts[ix]); (ends[kk] = ends[kk] || []).push({ wi: wi, ix: ix }); }); });
+    marks = (pendingMarks || []).map(function (mk) {
+      var p = meters(mk.lat, mk.lon), best = null;
+      W.forEach(function (w) { for (var i = 0; i < w.pts.length - 1; i++) { var a = w.pts[i], b = w.pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy; if (l2 < 0.25) continue;
+        var tt = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)), qx = a[0] + dx * tt, qy = a[1] + dy * tt, d = Math.pow(p[0] - qx, 2) + Math.pow(p[1] - qy, 2);
+        if (!best || d < best.d) { var l = Math.sqrt(l2); best = { d: d, e: qx, n: qy, dx: dx / l, dy: dy / l, w: w.w }; } } });
+      if (mk.k === 'school') return { k: 'school', e: p[0], n: p[1] };
+      return best && best.d < 15 * 15 ? { k: mk.k, e: best.e, n: best.n, dx: best.dx, dy: best.dy, w: best.w } : null;
+    }).filter(Boolean);
+    if (window.Car3D && Car3D.setFeatures) Car3D.setFeatures(marks.filter(function (f) { return f.k !== 'school'; }));
     // cruzamentos: pontos que aparecem em duas ou mais ruas; rotatórias contam inteiras
     var seen = {}; junctions = [];
     ways.forEach(function (w, wi) { w.pts.forEach(function (p) {
@@ -50,12 +59,20 @@ window.MVStreets = (function () {
   }
   function fetchAround(lat, lon) {
     if (busy || Date.now() - lastTry < 8000) return; busy = true; lastTry = Date.now();
-    if (window._demoWays) { fetchAt = { lat: lat, lon: lon }; load(window._demoWays); fetchBuildings(lat, lon); busy = false; return; }
-    var q = '[out:json][timeout:12];way[highway~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(_link)?$"](around:420,' + lat + ',' + lon + ');out geom;';
+    if (window._demoWays) { fetchAt = { lat: lat, lon: lon }; pendingMarks = window._demoMarks || []; load(window._demoWays); fetchBuildings(lat, lon); busy = false; return; }
+    var q = '[out:json][timeout:12];way[highway~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(_link)?$"](around:420,' + lat + ',' + lon + ');' +
+      'node[highway~"^(traffic_signals|crossing)$"](around:420,' + lat + ',' + lon + ');node[traffic_calming~"^(bump|hump|table|yes)$"](around:420,' + lat + ',' + lon + ');' +
+      'nwr[amenity~"^(school|kindergarten)$"](around:320,' + lat + ',' + lon + '););out geom;';
+    q = q.replace('[timeout:12];way', '[timeout:12];(way');
     fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q) })
       .then(function (r) { return r.json(); })
       .then(function (j) {
-        var ways = (j.elements || []).filter(function (e) { return e.geometry && e.geometry.length > 1; })
+        var marks = [];
+        (j.elements || []).forEach(function (e) { var tg = e.tags || {}, k = tg.highway === 'traffic_signals' ? 'signal' : tg.highway === 'crossing' ? 'cross' : tg.traffic_calming ? 'bump' : tg.amenity ? 'school' : null; if (!k) return;
+          var la = e.lat, lo = e.lon; if (la == null && e.bounds) { la = (e.bounds.minlat + e.bounds.maxlat) / 2; lo = (e.bounds.minlon + e.bounds.maxlon) / 2; }
+          if (la != null) marks.push({ k: k, lat: la, lon: lo }); });
+        pendingMarks = marks;
+        var ways = (j.elements || []).filter(function (e) { return e.tags && e.tags.highway && e.geometry && e.geometry.length > 1; })
           .map(function (e) { return { type: e.tags && e.tags.highway, name: e.tags && e.tags.name, max: e.tags && parseInt(e.tags.maxspeed, 10) || null, lanes: e.tags && parseInt(e.tags.lanes, 10) || 0, oneway: !!(e.tags && (e.tags.oneway === 'yes' || e.tags.junction === 'roundabout')), round: !!(e.tags && (e.tags.junction === 'roundabout' || e.tags.junction === 'circular')), pts: e.geometry.map(function (g) { return [g.lat, g.lon]; }) }; });
         if (ways.length) { fetchAt = { lat: lat, lon: lon }; load(ways); setTimeout(function () { fetchBuildings(lat, lon); }, 1200); }
       }).catch(function () {}).then(function () { busy = false; });
@@ -74,6 +91,13 @@ window.MVStreets = (function () {
     if (window.Car3D && Car3D.setPose) Car3D.setPose(snap ? snap.e : m[0], snap ? snap.n : m[1], headingDeg == null ? null : headingDeg * Math.PI / 180);
     var rc = window.MVNav && MVNav.isActive && MVNav.isActive() && MVNav.coords ? MVNav.coords() : null, routed = rc ? alongRoute(rc, lat, lon) : null;
     if (window.Car3D && Car3D.setPathAhead) Car3D.setPathAhead(routed || street);
+    // o próximo sinal do mapa no caminho: à frente, na mesma rua (escola vale num raio maior, em qualquer lado)
+    nextMark = null; var sch = null;
+    if (lastH != null) { var hx2 = Math.sin(lastH), hy2 = Math.cos(lastH), cm = snap ? [snap.e, snap.n] : m;
+      marks.forEach(function (f) { var dx = f.e - cm[0], dy = f.n - cm[1], al = dx * hx2 + dy * hy2, la = Math.abs(dx * hy2 - dy * hx2);
+        if (f.k === 'school') { var ds = Math.sqrt(dx * dx + dy * dy); if (ds < 160 && al > -20 && (!sch || ds < sch.d)) sch = { k: 'school', d: ds }; return; }
+        if (al > 4 && al < 130 && la < 5 + al * 0.07 && (!nextMark || al < nextMark.d)) nextMark = { k: f.k, d: al }; }); }
+    if (sch && (!nextMark || nextMark.d > 60)) nextMark = sch;
     // quanto mais perto de um cruzamento, mais a câmera sobe (0 = atrás do carro, 1 = de cima)
     var best = 0;
     if (aerial) junctions.forEach(function (j) { var dx = j.e - m[0], dy = j.n - m[1], d = Math.sqrt(dx * dx + dy * dy);
@@ -124,6 +148,11 @@ window.MVStreets = (function () {
     if (out.length > 3) { var a0 = Math.atan2(out[1][0] - out[0][0], out[1][1] - out[0][1]);
       for (k = 2; k < out.length; k++) { var a1 = Math.atan2(out[k][0] - out[k - 1][0], out[k][1] - out[k - 1][1]), dd2 = Math.abs(a1 - a0); if (dd2 > Math.PI) dd2 = 2 * Math.PI - dd2; if (dd2 > curve) curve = dd2; } }
     curve = curve * 180 / Math.PI;
+    curveKmh = null;
+    if (out.length > 9) { var minR = 1e9;
+      for (k = 4; k < out.length - 4; k++) { var h0 = Math.atan2(out[k][0] - out[k - 4][0], out[k][1] - out[k - 4][1]), h1 = Math.atan2(out[k + 4][0] - out[k][0], out[k + 4][1] - out[k][1]), dh = Math.abs(h1 - h0); if (dh > Math.PI) dh = 2 * Math.PI - dh;
+        if (dh > 0.08) { var R = 12 / dh; if (R < minR) minR = R; } }   // 12 m de arco entre as duas medidas
+      if (minR < 400) curveKmh = Math.max(15, Math.floor(Math.sqrt(2.2 * minR) * 3.6 / 5) * 5); }
     return out;
   }
   // com rota ativa, a luz segue a rota (dobra na esquina certa) em vez da rua em frente
@@ -140,5 +169,5 @@ window.MVStreets = (function () {
   }
   var lastH = null, current = null, curve = 0;
   function dist(a, b) { var x = (b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180), y = (b.lat - a.lat) * 110540; return Math.sqrt(x * x + y * y); }
-  return { setBuildings: function (v) { showBuild = !!v; try { localStorage.setItem('mvBuild', v ? '1' : '0'); } catch (e) {} if (!v && window.Car3D && Car3D.setBuildings) Car3D.setBuildings([]); else if (fetchAt) fetchBuildings(fetchAt.lat, fetchAt.lon); }, buildings: function () { return showBuild; }, reset: function () { fetchAt = null; lastTry = 0; }, info: function () { return current ? { name: current.name, max: current.max, type: current.type, curve: curve } : null; }, setAerial: function (on) { aerial = !!on; if (!on && window.Car3D && Car3D.setOverhead) Car3D.setOverhead(0); }, onGps: onGps, speed: function () { return kmh; } };
+  return { setBuildings: function (v) { showBuild = !!v; try { localStorage.setItem('mvBuild', v ? '1' : '0'); } catch (e) {} if (!v && window.Car3D && Car3D.setBuildings) Car3D.setBuildings([]); else if (fetchAt) fetchBuildings(fetchAt.lat, fetchAt.lon); }, buildings: function () { return showBuild; }, reset: function () { fetchAt = null; lastTry = 0; }, info: function () { return current ? { name: current.name, max: current.max, type: current.type, curve: curve, curveKmh: curveKmh, lanes: current.lanes, next: nextMark } : null; }, setAerial: function (on) { aerial = !!on; if (!on && window.Car3D && Car3D.setOverhead) Car3D.setOverhead(0); }, onGps: onGps, speed: function () { return kmh; } };
 })();
