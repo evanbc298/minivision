@@ -149,6 +149,11 @@
   }
   window.onVoiceResult = function (text) { AI.heard(text); };
   window.onAssistantReply = function (text) { AI.reply(text); };
+  window.onVoiceKey = function () {   // com a voz natural conectada, ela passa a falar as respostas
+    if (MV().hasVoiceKey && MV().hasVoiceKey()) { aiVoice = true; try { localStorage.setItem('mvAiVoice', '1'); } catch (e) {} toast('Voz natural conectada'); }
+    if ($('sheet').classList.contains('on')) renderSheet(); };
+  var voiceErrAt = 0;
+  window.onVoiceError = function (m) { if (Date.now() - voiceErrAt > 20000) { voiceErrAt = Date.now(); toast('Voz indisponível: ' + m); } };
   window.onAssistantKey = function () { paintKey(); if ($('sheet').classList.contains('on')) renderSheet(); if (MV().hasAssistantKey && MV().hasAssistantKey()) toast('Claude conectado'); };
   $('dkVoice').addEventListener('click', function () { AI.listen(); });
   $('aiX').addEventListener('click', function () { AI.close(); });
@@ -300,6 +305,9 @@
         (function () { var vs = []; try { vs = JSON.parse((MV().listVoices && MV().listVoices()) || '[]'); } catch (e) {}
           return vs.length ? '<div class="rowi"><span>Voz</span><span class="seg">' + vs.slice(0, 8).map(function (v, i) { return '<button data-voz="' + esc(v.name) + '" class="' + (v.on ? 'on' : '') + '">Voz ' + (i + 1) + (v.online ? ' (online)' : '') + '</button>'; }).join('') + '</span></div>' : ''; })() +
         '<div class="rowi"><span>Modelo do assistente</span><span class="seg">' + [['claude-fable-5-2', 'Mais capaz'], ['claude-sonnet-5-5', 'Equilibrado'], ['claude-haiku-5-5', 'Mais rápido']].map(function (m) { return '<button data-model="' + m[0] + '" class="' + (aiModel === m[0] ? 'on' : '') + '">' + m[1] + '</button>'; }).join('') + '</span></div>' +
+        (function () { var has = !!(MV().hasVoiceKey && MV().hasVoiceKey()), cur = has && MV().getCloudVoice ? MV().getCloudVoice() : '';
+          return '<div class="rowi"><span>Voz natural (OpenAI)</span><span class="seg"><button data-vkey="1" class="' + (has ? 'on' : '') + '">' + (has ? 'Conectada · trocar chave' : 'Colar a chave') + '</button></span></div>' +
+            (has ? '<div class="rowi"><span>Timbre</span><span class="seg">' + [['marin', 'Marin'], ['coral', 'Coral'], ['shimmer', 'Shimmer'], ['sage', 'Sage']].map(function (v) { return '<button data-cvoz="' + v[0] + '" class="' + (cur === v[0] ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</span></div>' : ''); })() +
         '<div class="rowi"><span>Assistente fala as respostas</span><span class="seg"><button data-aivoice="1" class="' + (aiVoice ? 'on' : '') + '">' + (aiVoice ? 'Ligado' : 'Desligado') + '</button></span></div>' +
         '<div class="rowi"><span>Voz na navegação</span><span class="seg"><button data-navvoice="1" class="' + (window._navVoice ? 'on' : '') + '">' + (window._navVoice ? 'Ligada' : 'Desligada') + '</button></span></div>' +
         '<div class="rowi"><span>Copiloto de segurança</span><span class="seg"><button data-cop="toggle" class="' + (CP && CP.isOn() ? 'on' : '') + '">' + (CP && CP.isOn() ? 'Ligado' : 'Desligado') + '</button></span></div>' +
@@ -338,6 +346,8 @@
     var vz = e.target.closest('[data-voz]'); if (vz) { call('setVoice', vz.getAttribute('data-voz')); setTimeout(renderSheet, 300); return; }
     var pr = e.target.closest('[data-price]'); if (pr) { chgPrice = Math.max(0, Math.min(5, Math.round((chgPrice + 0.05 * parseInt(pr.getAttribute('data-price'), 10)) * 100) / 100)); try { localStorage.setItem('mvChgPrice', String(chgPrice)); } catch (e8) {} renderSheet(); return; }
     var mo = e.target.closest('[data-model]'); if (mo) { aiModel = mo.getAttribute('data-model'); try { localStorage.setItem('mvModel', aiModel); } catch (e8) {} renderSheet(); return; }
+    if (e.target.closest('[data-vkey]')) { if (!call('setVoiceKey')) toast('Disponível no aplicativo instalado'); return; }
+    var cv = e.target.closest('[data-cvoz]'); if (cv) { call('setCloudVoice', cv.getAttribute('data-cvoz')); setTimeout(renderSheet, 200); return; }
     if (e.target.closest('[data-aivoice]')) { aiVoice = !aiVoice; try { localStorage.setItem('mvAiVoice', aiVoice ? '1' : '0'); } catch (e6) {} renderSheet(); return; }
     if (e.target.closest('[data-navvoice]')) { window._navVoice = !window._navVoice; try { localStorage.setItem('mvNavVoice', window._navVoice ? '1' : '0'); } catch (e7) {} renderSheet(); return; }
     var cp = e.target.closest('[data-cop]'), vo = e.target.closest('[data-voice]');

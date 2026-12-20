@@ -256,6 +256,7 @@ public class PanelActivity extends Activity {
     // ---------- Comandos de voz ----------
 
     private void startVoice() {
+        stopCloudVoice();   // ela para de falar quando você vai falar
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 40);
@@ -645,6 +646,104 @@ public class PanelActivity extends Activity {
 
     // ---------- Assistente (Claude) ----------
     // A chave é digitada pelo dono do carro e fica só nas preferências privadas deste app.
+    // ---------- Voz natural (serviço de voz da OpenAI) ----------
+    private android.media.MediaPlayer voicePlayer;
+    private volatile int voiceSeq = 0;
+    private static final String VOICE_STYLE = "Fale em português do Brasil, com voz feminina, calorosa e natural, em ritmo de conversa, "
+            + "como uma assistente simpática dentro do carro. Sem tom de locução nem de leitura.";
+
+    private void askVoiceKey() {
+        final android.widget.EditText in = new android.widget.EditText(this);
+        in.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        in.setHint("sk-...");
+        new AlertDialog.Builder(this)
+                .setTitle("Chave da OpenAI (voz natural)")
+                .setMessage("Cole a chave criada em platform.openai.com. Ela fica guardada só neste aparelho e é usada apenas para gerar a voz.")
+                .setView(in)
+                .setPositiveButton("Salvar", (d, w) -> {
+                    String k = in.getText().toString().trim();
+                    if (!k.isEmpty()) prefs.edit().putString("openaiKey", k).apply();
+                    web.evaluateJavascript("window.onVoiceKey && window.onVoiceKey();", null);
+                    if (!k.isEmpty()) cloudSpeak(k, "Oi! Agora eu falo assim com você.");
+                })
+                .setNeutralButton("Remover", (d, w) -> {
+                    prefs.edit().remove("openaiKey").apply();
+                    web.evaluateJavascript("window.onVoiceKey && window.onVoiceKey();", null);
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void stopCloudVoice() {
+        voiceSeq++;
+        try { if (voicePlayer != null) { voicePlayer.release(); voicePlayer = null; } } catch (Throwable ignore) { }
+    }
+
+    /** Gera a fala na nuvem, guarda num arquivo temporário e toca. Se falhar, fica em silêncio e avisa na tela. */
+    private void cloudSpeak(final String key, final String text) {
+        final int seq = ++voiceSeq;
+        new Thread(() -> {
+            HttpURLConnection c = null;
+            try {
+                JSONObject body = new JSONObject().put("model", "gpt-4o-mini-tts")
+                        .put("voice", prefs.getString("openaiVoice", "marin"))
+                        .put("input", text.length() > 1500 ? text.substring(0, 1500) : text)
+                        .put("instructions", VOICE_STYLE).put("response_format", "mp3");
+                c = (HttpURLConnection) new URL("https://api.openai.com/v1/audio/speech").openConnection();
+                c.setRequestMethod("POST"); c.setConnectTimeout(8000); c.setReadTimeout(30000); c.setDoOutput(true);
+                c.setRequestProperty("Authorization", "Bearer " + key);
+                c.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream o = c.getOutputStream()) { o.write(body.toString().getBytes("UTF-8")); }
+                int code = c.getResponseCode();
+                if (code != 200) {
+                    String msg = "erro " + code;
+                    try (InputStream es = c.getErrorStream()) {
+                        if (es != null) {
+                            ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] b = new byte[2048]; int n;
+                            while ((n = es.read(b)) > 0 && bo.size() < 6000) bo.write(b, 0, n);
+                            JSONObject e = new JSONObject(bo.toString("UTF-8")).optJSONObject("error");
+                            if (e != null) msg = e.optString("message", msg);
+                        }
+                    } catch (Throwable ignore) { }
+                    throw new RuntimeException(code == 401 ? "chave da OpenAI recusada" : code == 429 ? "sem crédito ou limite atingido na OpenAI" : msg);
+                }
+                final File f = new File(getCacheDir(), "voz-" + (seq % 3) + ".mp3");
+                try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(f)) {
+                    byte[] b = new byte[8192]; int n;
+                    while ((n = in.read(b)) > 0) out.write(b, 0, n);
+                }
+                if (seq != voiceSeq) return;   // já pediram outra fala
+                ui.post(() -> playVoiceFile(f, seq));
+            } catch (Throwable t) {
+                final String m = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                ui.post(() -> web.evaluateJavascript("window.onVoiceError && window.onVoiceError('" + esc(m.length() > 140 ? m.substring(0, 140) : m) + "');", null));
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }, "voz").start();
+    }
+
+    private void playVoiceFile(File f, int seq) {
+        if (seq != voiceSeq) return;
+        try {
+            if (voicePlayer != null) { voicePlayer.release(); voicePlayer = null; }
+            final android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+            final android.media.MediaPlayer mp = new android.media.MediaPlayer();
+            mp.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            mp.setDataSource(f.getAbsolutePath());
+            mp.prepare();
+            // abaixa a música enquanto ela fala e devolve o volume ao terminar
+            if (am != null) am.requestAudioFocus(null, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+            mp.setOnCompletionListener(p -> { try { p.release(); } catch (Throwable ignore) { } if (voicePlayer == p) voicePlayer = null; if (am != null) am.abandonAudioFocus(null); });
+            voicePlayer = mp;
+            mp.start();
+        } catch (Throwable t) {
+            web.evaluateJavascript("window.onVoiceError && window.onVoiceError('não consegui tocar o áudio');", null);
+        }
+    }
+
     private void askClaudeKey() {
         final android.widget.EditText in = new android.widget.EditText(this);
         in.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -975,7 +1074,29 @@ public class PanelActivity extends Activity {
         public void startVoice() { ui.post(PanelActivity.this::startVoice); }
 
         @android.webkit.JavascriptInterface
+        public boolean hasVoiceKey() { return !prefs.getString("openaiKey", "").isEmpty(); }
+
+        @android.webkit.JavascriptInterface
+        public void setVoiceKey() { ui.post(PanelActivity.this::askVoiceKey); }
+
+        @android.webkit.JavascriptInterface
+        public String getCloudVoice() { return prefs.getString("openaiVoice", "marin"); }
+
+        @android.webkit.JavascriptInterface
+        public void setCloudVoice(String name) {
+            if (name == null || !name.matches("[a-z]{3,12}")) return;
+            prefs.edit().putString("openaiVoice", name).apply();
+            String k = prefs.getString("openaiKey", "");
+            if (!k.isEmpty()) cloudSpeak(k, "Oi! Esta é a minha voz. Que tal?");
+        }
+
+        @android.webkit.JavascriptInterface
+        public void stopSpeak() { ui.post(() -> { stopCloudVoice(); try { if (ttsReady) tts.stop(); } catch (Throwable ignore) { } }); }
+
+        @android.webkit.JavascriptInterface
         public void speak(String text) {
+            final String vk = prefs.getString("openaiKey", "");
+            if (!vk.isEmpty() && text != null && !text.trim().isEmpty()) { cloudSpeak(vk, text); return; }
             if (ttsReady && prefs.getBoolean("voice", true) && text != null) {
                 tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "cmd");
             }
@@ -1003,6 +1124,7 @@ public class PanelActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        stopCloudVoice();
         running = false;
         if (bgThread != null) bgThread.quitSafely();
         if (tts != null) {
