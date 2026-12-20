@@ -170,6 +170,7 @@ public class DiagnosticActivity extends Activity {
         actions.addView(button("Comandos de ar", false, v -> runCommandsOnly()));
         actions.addView(button("Teste do ar (em P)", false, v -> acTestMenu()));
         actions.addView(button("Sensores ao vivo", false, v -> toggleSensors()));
+        actions.addView(button("Câmera 360 (teste)", true, v -> avmTestAsk()));
         actions.addView(button("Câmeras BYD", false, v -> runCameraProbe()));
         actions.addView(button("Permissões do app", false, v -> openAppPermissions()));
         actions.addView(button("Salvar relatório", false, v -> askWhereToSave()));
@@ -229,9 +230,10 @@ public class DiagnosticActivity extends Activity {
             line("Permissão de câmera do Android: " + granted(Manifest.permission.CAMERA));
             line("Navegador/sistema: Android " + android.os.Build.VERSION.RELEASE + " · " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
             safe(this::testCameras);
+            safe(this::avmInfo);
             runOnUiThread(() -> {
                 reportView.setText(report.toString());
-                statusView.setText("Toque em cada botão de câmera acima para ver se a imagem abre. Tire uma foto desta tela e me mande.");
+                statusView.setText("Para ver a imagem, toque em \"Câmera 360 (teste)\". Toque em cada botão de câmera acima para ver se a imagem abre. Tire uma foto desta tela e me mande.");
             });
         }).start();
     }
@@ -674,6 +676,124 @@ public class DiagnosticActivity extends Activity {
     }
 
     /** Mostra SÓ os comandos de ar numa tela limpa, fácil de fotografar. Não executa nada. */
+    // ---------- Câmera 360 da BYD (a classe AVMCamera do próprio sistema, em bmmcamera.jar) ----------
+    // O caminho foi descrito pelo projeto aberto OverDrive (licença MIT); o código aqui é próprio.
+    private ClassLoader bmmLoader;
+    private int avmId = -1;
+
+    private Class<?> bmmClass(String name) throws ClassNotFoundException {
+        try { return Class.forName(name); } catch (ClassNotFoundException e) { /* não está no caminho do app: carrega do arquivo do sistema */ }
+        if (bmmLoader == null) bmmLoader = new dalvik.system.PathClassLoader("/system/framework/bmmcamera.jar",
+                "/system/lib64:/system/lib:/vendor/lib64:/vendor/lib", getClassLoader());
+        return Class.forName(name, true, bmmLoader);
+    }
+
+    /** Só leitura: números das câmeras e funções disponíveis. */
+    private void avmInfo() {
+        section("Câmera 360 da BYD");
+        avmId = -1;
+        try {
+            Class<?> info = bmmClass("android.hardware.BmmCameraInfo");
+            java.lang.reflect.Method get = info.getDeclaredMethod("getCameraId", String.class);
+            get.setAccessible(true);
+            StringBuilder sb = new StringBuilder();
+            for (String tag : new String[]{"pano_h", "pano_l", "byd_apa", "apa", "front", "rear", "rvs", "rf", "dms", "face"}) {
+                try {
+                    Object v = get.invoke(null, tag);
+                    sb.append(tag).append('=').append(v).append("  ");
+                    if (avmId < 0 && v instanceof Integer && (Integer) v >= 0 && (tag.startsWith("pano") || tag.contains("apa"))) avmId = (Integer) v;
+                } catch (Throwable e) { sb.append(tag).append("=erro  "); }
+            }
+            line("Números das câmeras: " + sb);
+        } catch (Throwable e) { line("BmmCameraInfo: " + shortError(e)); }
+        try {
+            Class<?> avm = bmmClass("android.hardware.AVMCamera");
+            StringBuilder sb = new StringBuilder();
+            for (java.lang.reflect.Constructor<?> k : avm.getDeclaredConstructors()) sb.append("novo").append(Arrays.toString(k.getParameterTypes()).replace("class ", "")).append(' ');
+            for (java.lang.reflect.Method m : avm.getDeclaredMethods()) {
+                if (m.getName().contains("$")) continue;
+                sb.append(m.getName()).append('(');
+                Class<?>[] pt = m.getParameterTypes();
+                for (int i = 0; i < pt.length; i++) sb.append(i > 0 ? "," : "").append(pt[i].getSimpleName());
+                sb.append(") ");
+            }
+            line("AVMCamera carregou. Funções: " + sb);
+        } catch (Throwable e) { line("AVMCamera NÃO carregou: " + shortError(e)); }
+        if (avmId < 0) avmId = 1;   // padrão das centrais DiLink 3 quando o sistema não informa
+        line("Câmera escolhida para o teste: " + avmId);
+    }
+
+    private void avmTestAsk() {
+        new AlertDialog.Builder(this)
+                .setTitle("Câmera 360 (teste)")
+                .setMessage("Vou tentar abrir a câmera 360 do carro por 8 segundos e mostrar a imagem aqui.\n\nAntes: carro em P, fora da ré, e feche o DashArc ou outro app que use as câmeras (dois apps na mesma câmera podem travar a imagem até reiniciar a central).")
+                .setPositiveButton("Abrir", (d, w) -> avmTest())
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void avmTest() {
+        statusView.setText("Abrindo a câmera 360…");
+        report.setLength(0);
+        final android.view.TextureView tv = new android.view.TextureView(this);
+        final AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Câmera 360").setView(tv).setNegativeButton("Fechar", null).create();
+        final Object[] cam = new Object[1];
+        final Class<?>[] cls = new Class<?>[1];
+        final Runnable closeCam = () -> {
+            Object c = cam[0]; cam[0] = null;
+            if (c == null) return;
+            for (String m : new String[]{"stopPreview", "close"}) {
+                try { java.lang.reflect.Method x = cls[0].getDeclaredMethod(m); x.setAccessible(true); x.invoke(c); line(m + ": ok"); }
+                catch (Throwable e) { line(m + ": " + shortError(e)); }
+            }
+            runOnUiThread(() -> { reportView.setText(report.toString()); statusView.setText("Teste feito. Tire uma foto desta tela e me mande."); });
+        };
+        dlg.setOnDismissListener(x -> new Thread(closeCam).start());
+        tv.setSurfaceTextureListener(new android.view.TextureView.SurfaceTextureListener() {
+            @Override public void onSurfaceTextureAvailable(final SurfaceTexture st, int w, int h) {
+                new Thread(() -> {
+                    line("MINI VISION · Teste da câmera 360");
+                    if (acReader == null) { acReader = new CarReader(DiagnosticActivity.this); acReader.init(); }
+                    if (acReader.isReady() && !acReader.inPark()) { line("RECUSADO: o carro precisa estar parado, em P."); runOnUiThread(dlg::dismiss); return; }
+                    safe(DiagnosticActivity.this::avmInfo);
+                    try {
+                        cls[0] = bmmClass("android.hardware.AVMCamera");
+                        Object c;
+                        try {
+                            java.lang.reflect.Constructor<?> k = cls[0].getDeclaredConstructor(int.class); k.setAccessible(true);
+                            c = k.newInstance(avmId);
+                            java.lang.reflect.Method open = cls[0].getDeclaredMethod("open"); open.setAccessible(true);
+                            Object r = open.invoke(c);
+                            line("abrir(" + avmId + "): " + r);
+                            if (!(r instanceof Boolean) || !(Boolean) r) { runOnUiThread(dlg::dismiss); return; }
+                        } catch (NoSuchMethodException e) {
+                            java.lang.reflect.Method open = cls[0].getDeclaredMethod("open", int.class); open.setAccessible(true);
+                            c = open.invoke(null, avmId);
+                            line("abrir(" + avmId + ") pelo outro formato: " + (c != null));
+                            if (c == null) { runOnUiThread(dlg::dismiss); return; }
+                        }
+                        cam[0] = c;
+                        java.lang.reflect.Method add = cls[0].getDeclaredMethod("addPreviewSurface", android.view.Surface.class, int.class); add.setAccessible(true);
+                        add.invoke(c, new android.view.Surface(st), 0);
+                        line("ligar a tela à câmera: ok");
+                        java.lang.reflect.Method start = cls[0].getDeclaredMethod("startPreview"); start.setAccessible(true);
+                        start.invoke(c);
+                        line("iniciar imagem: ok · se apareceu imagem na janela, FUNCIONOU");
+                    } catch (Throwable e) {
+                        line("FALHOU: " + shortError(e) + (e.getCause() != null ? " · causa: " + shortError(e.getCause()) : ""));
+                        runOnUiThread(() -> { reportView.setText(report.toString()); });
+                    }
+                    statusView.postDelayed(() -> { if (dlg.isShowing()) dlg.dismiss(); }, 8000);
+                }, "avm").start();
+            }
+            @Override public void onSurfaceTextureSizeChanged(SurfaceTexture st, int w, int h) { }
+            @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture st) { return true; }
+            @Override public void onSurfaceTextureUpdated(SurfaceTexture st) { }
+        });
+        dlg.show();
+        try { dlg.getWindow().setLayout(dp(900), dp(360)); } catch (Throwable ignore) { }
+    }
+
     // ---------- Teste do ar-condicionado: o único ponto do app que envia comando, e só ao ar ----------
     private CarReader acReader;
 

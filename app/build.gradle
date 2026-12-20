@@ -11,8 +11,8 @@ android {
         // A central do Mini roda Android 10 (API 29).
         minSdk 28
         targetSdk 29
-        versionCode 101
-        versionName '7.3-sonda-camera-360'
+        versionCode 102
+        versionName '7.4-teste-camera-360'
     }
 
     // Chave fixa: assim cada versão nova instala por cima da anterior, sem precisar desinstalar.
