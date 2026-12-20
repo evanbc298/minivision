@@ -154,6 +154,7 @@
     paintKey(); if ($('sheet').classList.contains('on')) renderSheet(); };
   var voiceErrAt = 0;
   window.onVoiceError = function (m) { if (Date.now() - voiceErrAt > 20000) { voiceErrAt = Date.now(); toast('Voz indisponível: ' + m); } };
+  window.onPerms = function () { if ($('sheet').classList.contains('on')) renderSheet(); };
   window.onAssistantKey = function () { paintKey(); if ($('sheet').classList.contains('on')) renderSheet(); if (MV().hasAssistantKey && MV().hasAssistantKey()) toast('Claude conectado'); };
   $('dkVoice').addEventListener('click', function () { AI.listen(); });
   $('aiX').addEventListener('click', function () { AI.close(); });
@@ -314,6 +315,12 @@
         (function () { var has = !!(MV().hasVoiceKey && MV().hasVoiceKey()), cur = has && MV().getCloudVoice ? MV().getCloudVoice() : '';
           return '<div class="rowi"><span>Voz natural (OpenAI)</span><span class="seg"><button data-vkey="1" class="' + (has ? 'on' : '') + '">' + (has ? 'Conectada · trocar chave' : 'Colar a chave') + '</button></span></div>' +
             (has ? '<div class="rowi"><span>Timbre</span><span class="seg">' + [['marin', 'Marin'], ['coral', 'Coral'], ['shimmer', 'Shimmer'], ['sage', 'Sage']].map(function (v) { return '<button data-cvoz="' + v[0] + '" class="' + (cur === v[0] ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</span></div>' : ''); })() +
+        (function () { var st = {}; try { st = JSON.parse((MV().permStatus && MV().permStatus()) || '{}'); } catch (e) {}
+          if (st.gps === undefined) return '';
+          function li(ok, name, extra) { return '<div class="rowi"><span>' + name + '</span><span style="color:' + (ok ? 'var(--green)' : 'var(--amber)') + '">' + (ok ? 'Liberado' : (extra || 'Falta liberar')) + '</span></div>'; }
+          return '<h3>Liberações</h3><div class="rows">' + li(st.carro, 'Dados do carro') + li(st.gps, 'GPS (a via e a rota dependem dele)') + li(st.camera, 'Câmera') + li(st.mic, 'Microfone') +
+            li(st.musica, 'Nome da música', 'A central bloqueia') + '</div>' +
+            '<div class="rowi"><span>Pedir o que falta</span><span class="seg"><button data-sys="askPerms">Pedir agora</button><button data-sys="openAppPerms">Abrir permissões</button></span></div>'; })() +
         '<div class="rowi"><span>Câmeras do carro</span><span class="seg"><button data-sys="openCameraTest">Testar agora</button></span></div>' +
         '<div class="rowi"><span>Chaves sem digitar</span><span class="seg"><button data-rkeys="1">Receber do celular</button><button data-skeys="1">Enviar para o carro</button></span></div>' +
         '<div class="rowi"><span>Nome do assistente</span><span class="seg"><input id="aiNameIn" class="mini" type="text" maxlength="16" placeholder="Ex.: Luna" value="' + esc(aiName) + '"><button data-ainame="1">Salvar</button></span></div>' +

@@ -141,6 +141,7 @@ public class PanelActivity extends Activity {
         });
 
         startGps();
+        ui.postDelayed(this::askRuntimePerms, 1800);   // pede GPS, câmera e microfone logo ao abrir
 
         reader = new CarReader(this);
         bgThread = new HandlerThread("car-reader");
@@ -184,12 +185,31 @@ public class PanelActivity extends Activity {
         }
     }
 
+    // ---------- Liberações: o app pede ao abrir o que precisa (GPS, câmera, microfone) ----------
+    private static final String[] RUNTIME_PERMS = {
+            android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO};
+    private boolean gpsStarted = false;
+
+    private void askRuntimePerms() {
+        List<String> need = new ArrayList<>();
+        for (String perm : RUNTIME_PERMS) if (checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) need.add(perm);
+        if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 41);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        if (!gpsStarted) startGps();   // se o GPS acabou de ser liberado, liga agora
+        if (web != null) web.evaluateJavascript("window.onPerms && window.onPerms();", null);
+    }
+
     private void startGps() {
         try {
             if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
                     != PackageManager.PERMISSION_GRANTED) return;
             LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
             if (lm == null) return;
+            gpsStarted = true;
             LocationListener listener = new LocationListener() {
                 @Override
                 public void onLocationChanged(Location loc) {
@@ -1176,6 +1196,29 @@ public class PanelActivity extends Activity {
         @android.webkit.JavascriptInterface
         public void openDiagnostic() {
             startActivity(new Intent(PanelActivity.this, DiagnosticActivity.class));
+        }
+
+        /** Situação de cada liberação, para a tela mostrar com clareza. */
+        @android.webkit.JavascriptInterface
+        public String permStatus() {
+            try {
+                return new JSONObject()
+                        .put("gps", checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+                        .put("camera", checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                        .put("mic", checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                        .put("musica", notifAccess())
+                        .put("carro", reader != null && reader.isReady()).toString();
+            } catch (Throwable t) { return "{}"; }
+        }
+
+        @android.webkit.JavascriptInterface
+        public void askPerms() { ui.post(PanelActivity.this::askRuntimePerms); }
+
+        @android.webkit.JavascriptInterface
+        public void openAppPerms() {
+            try {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+            } catch (Throwable ignore) { }
         }
 
         @android.webkit.JavascriptInterface

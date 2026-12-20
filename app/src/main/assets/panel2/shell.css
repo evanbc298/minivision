@@ -364,3 +364,6 @@ button::-moz-focus-inner{border:0}
 #dock>.dk-temp{margin-left:1.6em}
 .infos b{margin-right:.6em}
 .tag-range span{margin-right:.4em}
+/* botões só com ícone: o ícone é posto no centro por posição, o que vale em qualquer navegador */
+.ib,.mc,.app,.ai-x,.ai-form button,.dk{position:relative}
+.ib>i,.mc>i,.app>i,.sclose>i,.ai-x>i,.ai-form button>i,.dk>i:only-child{position:absolute;left:50%;top:50%;margin:0;-webkit-transform:translate(-50%,-50%);transform:translate(-50%,-50%)}
