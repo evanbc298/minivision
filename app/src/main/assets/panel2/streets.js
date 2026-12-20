@@ -45,12 +45,21 @@ window.MVStreets = (function () {
   }
   function fetchBuildings(lat, lon) {
     if (!showBuild) return;
-    if (window._demoBuildings) { loadBuildings(window._demoBuildings, lat, lon); return; }
-    var q = '[out:json][timeout:12];way[building](around:230,' + lat + ',' + lon + ');out geom;';
+    if (window._demoBuildings) { loadBuildings(window._demoBuildings, lat, lon); if (window._demoAreas && window.Car3D && Car3D.setAreas) Car3D.setAreas(window._demoAreas.map(function (a) { return { k: a.k, w: a.w, pts: a.pts.map(function (p) { return meters(p[0], p[1]); }) }; })); return; }
+    var ar = '(around:380,' + lat + ',' + lon + ');';
+    var q = '[out:json][timeout:14];(way[building](around:230,' + lat + ',' + lon + ');way[leisure~"^(park|garden|pitch|playground|golf_course)$"]' + ar + 'way[landuse~"^(grass|forest|meadow|recreation_ground|village_green|cemetery|orchard)$"]' + ar +
+      'way[natural~"^(water|wood|scrub|grassland|beach|sand|bay)$"]' + ar + 'way[waterway~"^(river|stream|canal|riverbank)$"]' + ar + ');out geom;';
     fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q) })
       .then(function (r) { return r.json(); })
       .then(function (j) {
-        var list = (j.elements || []).filter(function (e) { return e.geometry && e.geometry.length > 3; }).map(function (e) {
+        var areas = [];
+        (j.elements || []).forEach(function (e) { var tg = e.tags || {}; if (tg.building || !e.geometry || e.geometry.length < 2) return;
+          var pts = e.geometry.map(function (g) { return meters(g.lat, g.lon); }), ww = tg.waterway;
+          if (ww && ww !== 'riverbank') { areas.push({ k: 'river', pts: pts, w: ww === 'river' ? 16 : ww === 'canal' ? 9 : 4 }); return; }
+          var k = (ww === 'riverbank' || /^(water|bay)$/.test(tg.natural || '')) ? 'water' : /^(beach|sand)$/.test(tg.natural || '') ? 'sand' : 'green';
+          if (pts.length > 3) areas.push({ k: k, pts: pts }); });
+        if (window.Car3D && Car3D.setAreas) Car3D.setAreas(areas);
+        var list = (j.elements || []).filter(function (e) { return e.tags && e.tags.building && e.geometry && e.geometry.length > 3; }).map(function (e) {
           var tg = e.tags || {}, h = parseFloat(tg.height) || (parseFloat(tg['building:levels']) * 3) || 0;
           if (!h) { var k = 0, s2 = String(e.id); for (var i = 0; i < s2.length; i++) k = (k * 31 + s2.charCodeAt(i)) % 97; h = 5 + (k % 9); }   // sem altura no mapa: de 5 a 13 m, sempre a mesma para o mesmo prédio
           return { pts: e.geometry.map(function (g) { return [g.lat, g.lon]; }), h: h };

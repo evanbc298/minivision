@@ -809,7 +809,7 @@
   var noCar = false, forceDrive = false, rainOn = false, rainSaid = 0;
   try { forceDrive = localStorage.getItem('mvForceDrive') === '1'; } catch (e) {}
   function paintNoCar() {
-    var demoOn = !!window._demoOn; $('nocar').classList.toggle('on', (noCar || demoOn || forceDrive) && !(window.MVDemo && MVDemo.auto));
+    var demoOn = !!window._demoOn; $('nocar').classList.toggle('on', (noCar || demoOn || forceDrive) && !window._simDet && !(window.MVDemo && MVDemo.auto));
     $('nocar').firstElementChild.textContent = demoOn ? 'Demonstração' : forceDrive ? 'Via pelo GPS' : 'Sem carro conectado';
     $('ncDemo').classList.toggle('on', demoOn); $('ncVia').classList.toggle('on', forceDrive);
   }
