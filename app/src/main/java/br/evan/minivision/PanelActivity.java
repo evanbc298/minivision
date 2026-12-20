@@ -330,44 +330,125 @@ public class PanelActivity extends Activity {
         camThread = new HandlerThread("camera-lateral"); camThread.start(); camH = new Handler(camThread.getLooper());
     }
 
-    /** Chamado a cada leitura do carro: decide se a janela deve estar aberta e de que lado. */
+    /** Chamado a cada leitura do carro: decide se a janela deve estar aberta, de que lado, e se a detecção roda. */
     private void sideCamDecide(Map<String, Object> d) {
-        if (camBox == null || !prefs.getBoolean("sideCam", true)) { if (camShown != 0) ui.post(() -> sideCamApply((char) 0)); return; }
-        if (System.currentTimeMillis() < camTestUntil) return;
-        Object t = d.get("turnLight"), g = d.get("gearRaw"), r = d.get("reverse");
+        if (camBox == null) return;
+        Object t = d.get("turnLight"), g = d.get("gearRaw"), r = d.get("reverse"), okv = d.get("ok");
         int turn = t instanceof Number ? ((Number) t).intValue() : 0, gear = g instanceof Number ? ((Number) g).intValue() : 3;
-        boolean rev = r instanceof Boolean && (Boolean) r;
-        char want = (rev || gear == 3) ? 0 : turn == 2 ? 'L' : turn == 3 ? 'R' : 0;
+        boolean rev = r instanceof Boolean && (Boolean) r, carOk = okv instanceof Boolean && (Boolean) okv;
+        // detecção: só com o carro em marcha de andar; nunca em P, carregando ou em ré
+        final boolean det = carOk && prefs.getBoolean("detectOn", false) && !rev && gear != 3;
         long now = System.currentTimeMillis();
-        if (want != 0) { camWant = want; camOffAt = now + 1500; }           // segura 1,5 s depois que a seta apaga
-        else if (rev || gear == 3 || now > camOffAt) camWant = 0;
-        final char w = camWant;
-        if (w != camShown) ui.post(() -> sideCamApply(w));
+        char w = camWant;
+        if (now >= camTestUntil) {
+            char want = (!prefs.getBoolean("sideCam", true) || rev || gear == 3) ? 0 : turn == 2 ? 'L' : turn == 3 ? 'R' : 0;
+            if (want != 0) { camWant = want; camOffAt = now + 1500; }           // segura 1,5 s depois que a seta apaga
+            else if (rev || gear == 3 || now > camOffAt || !prefs.getBoolean("sideCam", true)) camWant = 0;
+            w = camWant;
+        }
+        final char side = w;
+        if (side != camShown || det != detectActive) ui.post(() -> { detectActive = det; sideCamApply(side); });
     }
 
+    private volatile boolean detectActive = false;
+    private boolean camOpening = false;
+
     private void sideCamApply(final char side) {
-        if (side == camShown) return;
         camShown = side;
-        if (side == 0) { camBox.setVisibility(View.GONE); camH.post(this::avmClose); return; }
-        boolean swap = prefs.getBoolean("sideCamSwap", false);
-        int tile = (side == 'L') != swap ? 1 : 2;                             // faixa: 0 traseira, 1 esquerda, 2 direita, 3 dianteira
-        camView.setTranslationX(-tile * camW);
-        camLabel.setText(side == 'L' ? "Esquerda" : "Direita");
-        // a janela aparece do lado da seta: esquerda cola na borda esquerda do mapa, direita na borda direita da tela
-        android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) camBox.getLayoutParams();
-        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-        int sw = Math.max(dm.widthPixels, dm.heightPixels), gap = Math.round(sw * 0.012f);
-        lp.leftMargin = side == 'L' ? Math.round(sw * 0.40f) + gap : sw - camW - gap;
-        camBox.setLayoutParams(lp);
+        boolean need = side != 0 || detectActive;
+        if (!need) { camBox.setVisibility(View.GONE); camH.post(this::avmClose); return; }
+        if (side != 0) {
+            boolean swap = prefs.getBoolean("sideCamSwap", false);
+            int tile = (side == 'L') != swap ? 1 : 2;                             // faixa: 0 traseira, 1 esquerda, 2 direita, 3 dianteira
+            camView.setTranslationX(-tile * camW);
+            camLabel.setText(side == 'L' ? "Esquerda" : "Direita");
+            android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) camBox.getLayoutParams();
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            int sw = Math.max(dm.widthPixels, dm.heightPixels), gap = Math.round(sw * 0.012f);
+            lp.leftMargin = side == 'L' ? Math.round(sw * 0.40f) + gap : sw - camW - gap;
+            camBox.setLayoutParams(lp);
+        }
+        // só a detecção rodando: a janela fica invisível, mas a câmera continua entregando imagem para o modelo
+        camBox.setAlpha(side != 0 ? 1f : 0.01f);
+        camBox.setClickable(side != 0);
         camBox.setVisibility(View.VISIBLE);
-        if (camView.isAvailable()) { final SurfaceTextureHolder h = new SurfaceTextureHolder(camView.getSurfaceTexture()); camH.post(() -> avmOpen(h.st)); }
+        if (avmCam != null || camOpening) return;
+        if (camView.isAvailable()) { camOpening = true; final SurfaceTextureHolder h = new SurfaceTextureHolder(camView.getSurfaceTexture()); camH.post(() -> avmOpen(h.st)); }
         else camView.setSurfaceTextureListener(new android.view.TextureView.SurfaceTextureListener() {
-            @Override public void onSurfaceTextureAvailable(final android.graphics.SurfaceTexture st, int w, int h) { if (camShown != 0) camH.post(() -> avmOpen(st)); }
+            @Override public void onSurfaceTextureAvailable(final android.graphics.SurfaceTexture st, int w, int h) { if ((camShown != 0 || detectActive) && avmCam == null && !camOpening) { camOpening = true; camH.post(() -> avmOpen(st)); } }
             @Override public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture st, int w, int h) { }
             @Override public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture st) { camH.post(PanelActivity.this::avmClose); return true; }
             @Override public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture st) { }
         });
     }
+
+    // ---------- Detecção na via (experimental): o modelo olha as quatro câmeras e a tela desenha o que achou ----------
+    // As posições são ESTIMADAS pela posição da caixa na imagem (lente olho de peixe, sem calibração). Servem para
+    // mostrar "tem um carro ali", não para medir distância.
+    private Thread detThread;
+
+    private void detectLoopStart() {
+        if (detThread != null && detThread.isAlive()) return;
+        detThread = new Thread(() -> {
+            org.tensorflow.lite.task.vision.detector.ObjectDetector det = null;
+            try {
+                det = org.tensorflow.lite.task.vision.detector.ObjectDetector.createFromFileAndOptions(this, "models/det.tflite",
+                        org.tensorflow.lite.task.vision.detector.ObjectDetector.ObjectDetectorOptions.builder()
+                                .setBaseOptions(org.tensorflow.lite.task.core.BaseOptions.builder().setNumThreads(3).build())
+                                .setMaxResults(6).setScoreThreshold(0.42f).build());
+                final int bw = 320, bh = 240;
+                int turn = 0;
+                while (detectActive && avmCam != null) {
+                    long t0 = android.os.SystemClock.elapsedRealtime();
+                    final android.graphics.Bitmap[] strip = new android.graphics.Bitmap[1];
+                    final java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+                    ui.post(() -> { try { strip[0] = camView.getBitmap(bw * 4, bh); } catch (Throwable ignore) { } l.countDown(); });
+                    l.await(2, java.util.concurrent.TimeUnit.SECONDS);
+                    if (strip[0] == null) { Thread.sleep(300); continue; }
+                    // a dianteira em todo ciclo; esquerda, direita e traseira se revezam
+                    int[] tiles = {3, new int[]{1, 2, 0}[turn++ % 3]};
+                    for (int tile : tiles) {
+                        android.graphics.Bitmap one = android.graphics.Bitmap.createBitmap(strip[0], tile * bw, 0, bw, bh);
+                        java.util.List<org.tensorflow.lite.task.vision.detector.Detection> res = det.detect(org.tensorflow.lite.support.image.TensorImage.fromBitmap(one));
+                        one.recycle();
+                        JSONArray arr = new JSONArray(); int n = 0;
+                        for (org.tensorflow.lite.task.vision.detector.Detection dd : res) {
+                            if (dd.getCategories().isEmpty()) continue;
+                            String lab = dd.getCategories().get(0).getLabel();
+                            String k = "car".equals(lab) ? "car" : ("truck".equals(lab) || "bus".equals(lab)) ? "truck" : "motorcycle".equals(lab) ? "moto" : "bicycle".equals(lab) ? "bike" : "person".equals(lab) ? "person" : null;
+                            if (k == null) continue;
+                            android.graphics.RectF b = dd.getBoundingBox();
+                            float u = (b.left + b.right) / 2f / bw, vb = Math.min(1f, b.bottom / bh), hgt = (b.bottom - b.top) / bh;
+                            if (hgt > 0.85f) continue;                                    // caixa do tamanho da imagem: quase sempre a própria lataria
+                            float far = Math.max(0f, Math.min(1f, (0.95f - vb) / 0.55f));  // 0 = colado, 1 = longe
+                            float x, z;
+                            if (tile == 3) { z = 3 + far * 25; x = (u - 0.5f) * (2 + z * 0.9f); }
+                            else if (tile == 0) { z = -(3 + far * 20); x = -(u - 0.5f) * (2 + (-z) * 0.9f); }
+                            else if (tile == 1) { x = -(1.6f + far * 6); z = (u - 0.5f) * 10; }
+                            else { x = 1.6f + far * 6; z = -(u - 0.5f) * 10; }
+                            arr.put(new JSONObject().put("id", "t" + tile + "-" + (n++)).put("k", k).put("x", Math.round(x * 10) / 10.0).put("z", Math.round(z * 10) / 10.0)
+                                    .put("alert", "moto".equals(k) && (tile == 1 || tile == 2)));
+                        }
+                        final String js = "window.MVDetect && MVDetect.cam && MVDetect.cam(" + tile + "," + arr + ");";
+                        ui.post(() -> { if (pageReady) web.evaluateJavascript(js, null); });
+                    }
+                    strip[0].recycle();
+                    long spent = android.os.SystemClock.elapsedRealtime() - t0;
+                    lastDetMs = spent;
+                    if (spent < 250) Thread.sleep(250 - spent);                          // no máximo 4 vezes por segundo
+                }
+            } catch (Throwable t) {
+                final String m = t.getClass().getSimpleName() + (t.getMessage() == null ? "" : ": " + t.getMessage());
+                ui.post(() -> web.evaluateJavascript("window.onSideCamError && window.onSideCamError('detecção: " + esc(m.length() > 100 ? m.substring(0, 100) : m) + "');", null));
+            } finally {
+                try { if (det != null) det.close(); } catch (Throwable ignore) { }
+                ui.post(() -> { if (pageReady) web.evaluateJavascript("window.MVDetect && MVDetect.cam && MVDetect.cam(-1, []);", null); });
+            }
+        }, "deteccao");
+        detThread.setPriority(Thread.MIN_PRIORITY + 1);
+        detThread.start();
+    }
+    private volatile long lastDetMs = 0;
 
     private static final class SurfaceTextureHolder { final android.graphics.SurfaceTexture st; SurfaceTextureHolder(android.graphics.SurfaceTexture s) { st = s; } }
 
@@ -387,7 +468,7 @@ public class PanelActivity extends Activity {
 
     /** Roda na linha da câmera. */
     private void avmOpen(android.graphics.SurfaceTexture st) {
-        if (avmCam != null || camShown == 0) return;
+        if (avmCam != null || (camShown == 0 && !detectActive)) { camOpening = false; return; }
         Object c = null;
         try {
             avmCls = bmmClass("android.hardware.AVMCamera");
@@ -407,13 +488,14 @@ public class PanelActivity extends Activity {
             add.invoke(c, new android.view.Surface(st), 0);
             java.lang.reflect.Method start = avmCls.getDeclaredMethod("startPreview"); start.setAccessible(true);
             start.invoke(c);
-            avmCam = c;
-            if (camShown == 0) avmClose();   // a seta apagou enquanto abria
+            avmCam = c; camOpening = false;
+            if (camShown == 0 && !detectActive) avmClose();   // não é mais necessária
+            else if (detectActive) detectLoopStart();
         } catch (Throwable t) {
             if (c != null) try { java.lang.reflect.Method x = avmCls.getDeclaredMethod("close"); x.setAccessible(true); x.invoke(c); } catch (Throwable ignore) { }
             Throwable cause = t.getCause() != null ? t.getCause() : t;
             final String m = cause.getClass().getSimpleName() + (cause.getMessage() == null ? "" : ": " + cause.getMessage());
-            camTestUntil = 0;
+            camTestUntil = 0; camOpening = false; detectActive = false;
             ui.post(() -> { camShown = 0; camWant = 0; camBox.setVisibility(View.GONE);
                 web.evaluateJavascript("window.onSideCamError && window.onSideCamError('" + esc(m.length() > 120 ? m.substring(0, 120) : m) + "');", null); });
         }
@@ -1581,7 +1663,7 @@ public class PanelActivity extends Activity {
 
         @android.webkit.JavascriptInterface
         public boolean setBool(String key, boolean v) {
-            if (!"sideCam".equals(key) && !"sideCamSwap".equals(key) && !"autoStart".equals(key)) return false;   // só estes ajustes
+            if (!"sideCam".equals(key) && !"sideCamSwap".equals(key) && !"autoStart".equals(key) && !"detectOn".equals(key)) return false;   // só estes ajustes
             if ("autoStart".equals(key)) { if (v) KeepService.start(PanelActivity.this); else stopService(new Intent(PanelActivity.this, KeepService.class)); }
             prefs.edit().putBoolean(key, v).apply();
             return true;
@@ -1728,8 +1810,11 @@ public class PanelActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
-        public void sideCamTest(final String side) { ui.post(() -> { final char s2 = "R".equals(side) ? 'R' : 'L'; camTestUntil = System.currentTimeMillis() + 6000; camWant = s2; camOffAt = camTestUntil; if (camShown != 0 && camShown != s2) sideCamApply((char) 0); sideCamApply(s2);
-            ui.postDelayed(() -> { if (System.currentTimeMillis() >= camOffAt) { camWant = 0; sideCamApply((char) 0); } }, 6200); }); }
+        public void sideCamTest(final String side) { ui.post(() -> { final char s2 = "R".equals(side) ? 'R' : 'L'; camTestUntil = System.currentTimeMillis() + 6000; camWant = s2; camOffAt = camTestUntil; sideCamApply(s2);
+            ui.postDelayed(() -> { if (System.currentTimeMillis() >= camTestUntil) { camWant = 0; sideCamApply((char) 0); } }, 6200); }); }
+
+        @android.webkit.JavascriptInterface
+        public int detectMs() { return (int) lastDetMs; }
 
         @android.webkit.JavascriptInterface
         public void sendKeys() { ui.post(PanelActivity.this::sendKeysToCar); }
@@ -1789,7 +1874,7 @@ public class PanelActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (camBox != null) { camWant = 0; sideCamApply((char) 0); }   // saiu da tela: solta a câmera
+        if (camBox != null) { camWant = 0; detectActive = false; sideCamApply((char) 0); }   // saiu da tela: solta a câmera
     }
 
     @Override

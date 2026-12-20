@@ -181,7 +181,17 @@
       if (light === 'green' && set._was === 'red') say('verde', 1, 'Sinal abriu', 5);
       set._was = light;
     }
-    return { set: set };
+    // das câmeras: cada câmera manda a sua lista; a tela junta as quatro (some sozinha o que não é confirmado em 1,5 s)
+    var camObjs = {}, camAt = {};
+    function cam(tile, list) {
+      if (window._simDet) return;
+      if (tile < 0) { camObjs = {}; camAt = {}; set([], false); return; }
+      camObjs[tile] = list || []; camAt[tile] = Date.now();
+      var all = [], n = Date.now();
+      for (var t in camObjs) if (n - camAt[t] < 1500) all = all.concat(camObjs[t]);
+      set(all, false);
+    }
+    return { set: set, cam: cam };
   })();
 
   var sideErrAt = 0;
@@ -359,6 +369,7 @@
           return '<h3>Liberações</h3><div class="rows">' + li(st.carro, 'Dados do carro') + li(st.gps, 'GPS (a via e a rota dependem dele)') + li(st.camera, 'Câmera') + li(st.mic, 'Microfone') +
             li(st.musica, 'Nome da música', 'A central bloqueia') + '</div>' +
             '<div class="rowi"><span>Pedir o que falta</span><span class="seg"><button data-sys="askPerms">Pedir agora</button><button data-sys="openAppPerms">Abrir permissões</button></span></div>'; })() +
+        (MV().detectMs ? '<div class="rowi"><span>Detecção na via (experimental)</span><span class="seg"><button data-pref="detectOn" class="' + (MV().getBool('detectOn', false) ? 'on' : '') + '">' + (MV().getBool('detectOn', false) ? 'Ligada' : 'Desligada') + '</button><button>' + (MV().detectMs() ? MV().detectMs() + ' ms por ciclo' : 'só andando') + '</button></span></div>' : '') +
         '<div class="rowi"><span>Como vai ser a detecção</span><span class="seg"><button data-simdet="1" class="' + (window._simDet ? 'on' : '') + '">' + (window._simDet ? 'Parar a simulação' : 'Ver simulação') + '</button></span></div>' +
         '<div class="rowi"><span>Relatório para o Claude</span><span class="seg"><button data-rep="1" class="on">Abrir (tirar foto)</button></span></div>' +
         (MV().canOverlay ? (function () { var on = MV().getBool('autoStart', true), ov = MV().canOverlay();
