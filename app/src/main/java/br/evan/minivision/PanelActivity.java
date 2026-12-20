@@ -1218,6 +1218,47 @@ public class PanelActivity extends Activity {
             } catch (Throwable t) { return "{}"; }
         }
 
+        /** Um relatório curto, para caber numa foto: tudo que falta saber sobre câmeras, Spotify e ar. */
+        @android.webkit.JavascriptInterface
+        public String report() {
+            StringBuilder sb = new StringBuilder();
+            try {
+                sb.append("Android ").append(android.os.Build.VERSION.RELEASE).append(" · ").append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL).append('\n');
+                sb.append("Liberações: GPS ").append(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ? "sim" : "NÃO")
+                        .append(" · câmera ").append(checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED ? "sim" : "NÃO")
+                        .append(" · microfone ").append(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ? "sim" : "NÃO")
+                        .append(" · música ").append(notifAccess() ? "sim" : "NÃO").append('\n');
+            } catch (Throwable t) { sb.append("Liberações: erro ").append(t).append('\n'); }
+            try {
+                android.hardware.camera2.CameraManager cm = (android.hardware.camera2.CameraManager) getSystemService(CAMERA_SERVICE);
+                String[] ids = cm.getCameraIdList();
+                sb.append("CÂMERAS que o app enxerga: ").append(ids.length).append(' ').append(java.util.Arrays.toString(ids)).append('\n');
+            } catch (Throwable t) { sb.append("CÂMERAS: erro ").append(t.getClass().getSimpleName()).append(' ').append(t.getMessage()).append('\n'); }
+            try {
+                PackageManager pm = getPackageManager();
+                sb.append("SPOTIFY: abre pelo ícone ").append(pm.getLaunchIntentForPackage("com.spotify.music") != null ? "sim" : "NÃO");
+                try { sb.append(" · instalado versão ").append(pm.getPackageInfo("com.spotify.music", 0).versionName); } catch (Throwable t) { sb.append(" · pacote com.spotify.music NÃO encontrado"); }
+                sb.append('\n').append("Apps de música/mapa: ");
+                int n = 0;
+                for (android.content.pm.ApplicationInfo ai : pm.getInstalledApplications(0)) {
+                    String label = String.valueOf(pm.getApplicationLabel(ai)), low = (label + " " + ai.packageName).toLowerCase(Locale.ROOT);
+                    if (low.contains("spotify") || low.contains("music") || low.contains("música") || low.contains("maps") || low.contains("waze") || low.contains("youtube") || low.contains("radio") || low.contains("media")) {
+                        sb.append(label).append(" (").append(ai.packageName).append("), "); n++;
+                    }
+                }
+                if (n == 0) sb.append("nenhum visível");
+                sb.append('\n');
+            } catch (Throwable t) { sb.append("Apps: erro ").append(t.getClass().getSimpleName()).append('\n'); }
+            try {
+                AcControl ac = new AcControl(reader == null ? null : reader.acDevice());
+                sb.append("COMANDOS DO AR: ");
+                if (!ac.available()) sb.append("aparelho de ar não encontrado");
+                else for (String c : ac.commands()) sb.append(c).append("; ");
+                sb.append('\n');
+            } catch (Throwable t) { sb.append("Ar: erro ").append(t.getClass().getSimpleName()).append('\n'); }
+            return sb.toString();
+        }
+
         @android.webkit.JavascriptInterface
         public void askPerms() { ui.post(PanelActivity.this::askRuntimePerms); }
 

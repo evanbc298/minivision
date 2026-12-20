@@ -259,6 +259,7 @@
     if (d.soc != null && d.chargeRestMin > 0) return '≈ ' + ((100 - d.soc) / 100 * BATT_KWH / (d.chargeRestMin / 60)).toFixed(1).replace('.', ',') + ' kW';
     return '-- kW';
   }
+  var showReport = false;
   function row(a, b) { return '<div class="rowi"><span>' + a + '</span><span>' + b + '</span></div>'; }
   var VIEWS = {
     controls: function (d) {
@@ -305,13 +306,15 @@
     climate: function (d) {
       return '<h2>Clima</h2><div class="big">' + (d.acOn ? fmt(d.acSet, '', 1) : '--') + '<small>°C</small></div><div class="rows" style="margin-top:1.200em">' +
         row('Ar-condicionado', d.acOn ? 'Ligado' : 'Desligado') + row('Ventilação', d.fan ? 'Nível ' + d.fan : '--') + row('Temperatura externa', fmt(d.outTemp, '°')) +
-        '</div>' + (MV().acFan ? '<div class="rowi"><span>Ar-condicionado</span><span class="seg"><button data-ac="on" class="' + (d.acOn ? 'on' : '') + '">Ligar</button><button data-ac="off" class="' + (d.acOn ? '' : 'on') + '">Desligar</button></span></div>' +
-        '<div class="rowi"><span>Ventilação</span><span class="seg"><button data-ac="down">− Menos</button><button data-ac="up">+ Mais</button></span></div>' +
-        '<p class="note">O app comanda só ligar, desligar e a ventilação. A temperatura segue pelos botões do carro; a tela acompanha.</p>'
+        '</div>' + (MV().acFan ?         '<div class="rowi"><span>Ventilação</span><span class="seg"><button data-ac="down">− Menos</button><button data-ac="up">+ Mais</button></span></div>' +
+        '<p class="note">O app comanda a ventilação. Ligar o ar e a temperatura seguem pelos botões do carro; a tela acompanha.</p>'
         : '<p class="note">Somente leitura. Ajuste pelos botões físicos do carro; a tela acompanha.</p>');
     },
     system: function () {
       var CP = window.MVCopilot;
+      if (showReport) { var rep = ''; try { rep = (MV().report && MV().report()) || 'Disponível no carro.'; } catch (e) { rep = 'Erro ao montar o relatório.'; }
+        var m = /Chrome\/(\d+)/.exec(navigator.userAgent || '');
+        return '<h2>Relatório</h2><p class="note">Tire uma foto desta tela inteira e me mande. Role se precisar.</p><pre class="rep">MINI VISION ' + esc(window.MV_VERSION || '') + ' · navegador ' + (m ? m[1] : '?') + '\n' + esc(rep) + '</pre><button class="btn" data-rep="0">Voltar</button>'; }
       return '<h2>Sistema</h2><div class="rows">' + row('MINI VISION', window.MV_VERSION || 'prévia') + row('Veículo', 'BYD Dolphin Mini') + row('Navegador interno', (function () { var m = /Chrome\/(\d+)/.exec(navigator.userAgent || ''); return m ? 'versão ' + m[1] : 'desconhecido'; })()) + '</div>' +
         '<div class="rowi"><span>Tomada de recarga</span><span class="seg"><button data-port="FR" class="' + (portSide === 'FR' ? 'on' : '') + '">Dianteira direita</button><button data-port="RL" class="' + (portSide === 'RL' ? 'on' : '') + '">Traseira esquerda</button></span></div>' +
         '<div class="rowi"><span>Assistente (Claude)</span><span class="seg"><button data-sys="setAssistantKey" class="' + (call('hasAssistantKey') && MV().hasAssistantKey ? 'on' : '') + '">' + (MV().hasAssistantKey && MV().hasAssistantKey() ? 'Conectado · trocar chave' : 'Configurar chave') + '</button></span></div>' +
@@ -324,6 +327,7 @@
           return '<h3>Liberações</h3><div class="rows">' + li(st.carro, 'Dados do carro') + li(st.gps, 'GPS (a via e a rota dependem dele)') + li(st.camera, 'Câmera') + li(st.mic, 'Microfone') +
             li(st.musica, 'Nome da música', 'A central bloqueia') + '</div>' +
             '<div class="rowi"><span>Pedir o que falta</span><span class="seg"><button data-sys="askPerms">Pedir agora</button><button data-sys="openAppPerms">Abrir permissões</button></span></div>'; })() +
+        '<div class="rowi"><span>Relatório para o Claude</span><span class="seg"><button data-rep="1" class="on">Abrir (tirar foto)</button></span></div>' +
         '<div class="rowi"><span>Câmeras do carro</span><span class="seg"><button data-sys="openCameraTest">Testar agora</button></span></div>' +
         '<div class="rowi"><span>Chaves sem digitar</span><span class="seg"><button data-rkeys="1">Receber do celular</button><button data-skeys="1">Enviar para o carro</button></span></div>' +
         '<div class="rowi"><span>Nome do assistente</span><span class="seg"><input id="aiNameIn" class="mini" type="text" maxlength="16" placeholder="Ex.: Luna" value="' + esc(aiName) + '"><button data-ainame="1">Salvar</button></span></div>' +
@@ -370,6 +374,7 @@
   $('fanUp').addEventListener('click', function () { acDo('up'); });
   $('acPw').addEventListener('click', function () { acDo(last.acOn ? 'off' : 'on'); });
   if (MV().acFan) $('dkFan').style.display = 'flex';
+  $('acPw').style.display = 'none';   // volta quando o comando de ligar o ar for confirmado no carro
   $('search').addEventListener('click', function () { openSheet('nav'); });
   $('sclose').addEventListener('click', closeSheet);
   $('chgMap').addEventListener('click', function () {
@@ -383,6 +388,7 @@
     if (e.target.closest('[data-ainame]')) { aiName = ($('aiNameIn').value || '').trim(); try { localStorage.setItem('mvAiName', aiName); } catch (e9) {} $('aiNameIn').blur(); toast(aiName ? 'Agora ela se chama ' + aiName : 'Nome removido'); renderSheet(); return; }
     var vz = e.target.closest('[data-voz]'); if (vz) { call('setVoice', vz.getAttribute('data-voz')); setTimeout(renderSheet, 300); return; }
     var pr = e.target.closest('[data-price]'); if (pr) { chgPrice = Math.max(0, Math.min(5, Math.round((chgPrice + 0.05 * parseInt(pr.getAttribute('data-price'), 10)) * 100) / 100)); try { localStorage.setItem('mvChgPrice', String(chgPrice)); } catch (e8) {} renderSheet(); return; }
+    var rp = e.target.closest('[data-rep]'); if (rp) { showReport = rp.getAttribute('data-rep') === '1'; renderSheet(); $('sbody').scrollTop = 0; return; }
     var acb = e.target.closest('[data-ac]'); if (acb) { acDo(acb.getAttribute('data-ac')); setTimeout(renderSheet, 2200); return; }
     var mo = e.target.closest('[data-model]'); if (mo) { aiModel = mo.getAttribute('data-model'); try { localStorage.setItem('mvModel', aiModel); } catch (e8) {} renderSheet(); return; }
     if (e.target.closest('[data-skeys]')) { if (!call('sendKeys')) toast('Disponível no aplicativo instalado'); return; }

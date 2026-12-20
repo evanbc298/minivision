@@ -370,6 +370,8 @@ button::-moz-focus-inner{border:0}
 .fanlv small{display:block;font-size:.62em;color:var(--tx3);line-height:1.1}
 .fanlv b{display:block;font-size:1.35em;font-weight:300;line-height:1.1}
 
+.rep{white-space:pre-wrap;word-break:break-word;font:400 .78em/1.45 ui-monospace,Menlo,Consolas,monospace;color:var(--tx);background:rgba(255,255,255,.05);border-radius:.8em;padding:1em;margin:.6em 0 1em}
+
 /* ---- ajustes para navegadores internos antigos (sem "gap" em caixas flexíveis) ---- */
 #dock>.dk-temp{margin-left:1.6em}
 .infos b{margin-right:.6em}
