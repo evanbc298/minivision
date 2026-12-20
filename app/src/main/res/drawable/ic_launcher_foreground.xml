@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone do MINI VISION: a via em perspectiva, a faixa azul do caminho e o carro visto de cima. Desenho próprio. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#2A2E35" android:pathData="M46,28 L62,28 L92,112 L16,112 Z" />
+    <path android:pathData="M51,28 L57,28 L68.5,112 L39.5,112 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="28" android:endX="54" android:endY="108">
+                <item android:offset="0" android:color="#6F96FF" />
+                <item android:offset="1" android:color="#2F5FE0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:strokeColor="#5A606A" android:strokeWidth="1.2" android:pathData="M46,28 L16,112" />
+    <path android:strokeColor="#5A606A" android:strokeWidth="1.2" android:pathData="M62,28 L92,112" />
+    <path android:fillColor="#F4F5F7" android:pathData="M52.5,49 h3 a6,6 0 0 1 6,6 v12 a6,6 0 0 1 -6,6 h-3 a6,6 0 0 1 -6,-6 v-12 a6,6 0 0 1 6,-6 z" />
+    <path android:fillColor="#14171C" android:pathData="M51.4,54.5 h5.2 a2.6,2.6 0 0 1 2.6,2.6 v3.3 a2.6,2.6 0 0 1 -2.6,2.6 h-5.2 a2.6,2.6 0 0 1 -2.6,-2.6 v-3.3 a2.6,2.6 0 0 1 2.6,-2.6 z" />
+    <path android:fillColor="#14171C" android:pathData="M51.4,65.2 h5.2 a1.8,1.8 0 0 1 1.8,1.8 v0.6 a1.8,1.8 0 0 1 -1.8,1.8 h-5.2 a1.8,1.8 0 0 1 -1.8,-1.8 v-0.6 a1.8,1.8 0 0 1 1.8,-1.8 z" />
+</vector>
