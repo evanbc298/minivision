@@ -40,3 +40,5 @@ Nenhum código de aplicativo comercial fechado foi copiado.
 ## Detecção
 
 Modelo EfficientDet-Lite0 (Google), licença Apache 2.0, executado com a biblioteca TensorFlow Lite Task Library (Apache 2.0). O arquivo do modelo é baixado na hora de montar o app.
+
+- **ZXing core** (Apache 2.0) — desenho do QR code usado no envio de chaves do celular para o carro. https://github.com/zxing/zxing

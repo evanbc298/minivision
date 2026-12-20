@@ -11,8 +11,8 @@ android {
         // A central do Mini roda Android 10 (API 29).
         minSdk 28
         targetSdk 29
-        versionCode 116
-        versionName '8.8-revisoes-radares'
+        versionCode 117
+        versionName '8.9-chaves-por-qr'
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
     }
 
@@ -55,4 +55,5 @@ dependencies {
     implementation 'androidx.core:core:1.12.0'
     // detecção de veículos e pessoas dentro do carro, sem internet
     implementation 'org.tensorflow:tensorflow-lite-task-vision:0.4.4'
+    implementation 'com.google.zxing:core:3.5.3'   // desenha o QR code do envio de chaves (Apache 2.0)
 }

@@ -156,6 +156,7 @@ public class PanelActivity extends Activity {
         bg = new Handler(bgThread.getLooper());
 
         web.loadUrl("https://appassets.androidplatform.net/assets/panel2/index.html");   // nova estrutura (v68)
+        ui.postDelayed(() -> handleKeyLink(getIntent()), 1500);   // aberto pelo QR code do carro
         ui.postDelayed(() -> checkForUpdate(false), 6000);   // checa atualização sozinho ao abrir
         bg.post(() -> {
             reader.init();
@@ -960,11 +961,27 @@ public class PanelActivity extends Activity {
         try { srv = new java.net.ServerSocket(port); keyServer = srv; }
         catch (Throwable t) { new AlertDialog.Builder(this).setMessage("Não consegui abrir o recebimento de chaves nesta central.").setPositiveButton("OK", null).show(); return; }
         String addrs = localAddresses(port);
+        // QR code: a câmera do celular abre a página do carro já com o código, sem digitar nada
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.HORIZONTAL); box.setPadding(40, 24, 40, 8);
+        if (!addrs.isEmpty()) {
+            String first = addrs.split("\n")[0];
+            for (String a : addrs.split("\n")) if (a.contains("//192.168.") || a.contains("//172.") || a.contains("//10.")) { first = a; break; }
+            try {
+                com.google.zxing.common.BitMatrix bm = new com.google.zxing.qrcode.QRCodeWriter().encode(first + "/?c=" + code, com.google.zxing.BarcodeFormat.QR_CODE, 360, 360);
+                android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(360, 360, android.graphics.Bitmap.Config.RGB_565);
+                for (int y = 0; y < 360; y++) for (int x = 0; x < 360; x++) bmp.setPixel(x, y, bm.get(x, y) ? 0xFF000000 : 0xFFFFFFFF);
+                android.widget.ImageView iv = new android.widget.ImageView(this); iv.setImageBitmap(bmp);
+                box.addView(iv, new android.widget.LinearLayout.LayoutParams(360, 360));
+            } catch (Throwable ignore) { }
+        }
+        android.widget.TextView tv = new android.widget.TextView(this); tv.setTextSize(17); tv.setPadding(36, 0, 0, 0);
+        tv.setText(addrs.isEmpty() ? "A central não está em nenhuma rede. Conecte-a ao roteador do celular e tente de novo."
+                : "1. O carro precisa estar na internet do seu celular.\n\n2. Aponte a câmera do celular para o QR code e abra o link.\n\n3. Toque em \"Enviar as chaves do app\".\n\nSem câmera: abra no navegador do celular\n" + addrs + "\ne use o código " + code + ".\n\nEsta janela fecha sozinha em 5 minutos.");
+        box.addView(tv);
         final AlertDialog dlg = new AlertDialog.Builder(this)
                 .setTitle("Receber as chaves do celular")
-                .setMessage(addrs.isEmpty() ? "A central não está em nenhuma rede. Conecte-a ao roteador do celular e tente de novo."
-                        : "No celular que está roteando a internet para o carro, abra no navegador:\n\n" + addrs
-                        + "\n\nCódigo: " + code + "\n\nCole as chaves lá e toque em Enviar. Esta janela fecha sozinha em 5 minutos.")
+                .setView(box)
                 .setNegativeButton("Fechar", null)
                 .setOnDismissListener(d -> { if (keyServer == srv) stopKeyServer(); })
                 .show();
@@ -1004,19 +1021,26 @@ public class PanelActivity extends Activity {
                             SharedPreferences.Editor ed = prefs.edit(); int n = 0;
                             if (ck != null && !ck.isEmpty()) { ed.putString("claudeKey", ck); n++; }
                             if (ok != null && !ok.isEmpty()) { ed.putString("openaiKey", ok); n++; }
-                            ed.apply();
-                            msg = n == 0 ? "Nenhuma chave foi preenchida." : "Pronto: " + n + (n == 1 ? " chave guardada" : " chaves guardadas") + " no carro. Pode fechar esta página.";
-                            if (n > 0) ui.post(() -> {
+                            final String which = ((ck != null && !ck.isEmpty()) ? "Claude" : "") + ((ck != null && !ck.isEmpty() && ok != null && !ok.isEmpty()) ? " e " : "") + ((ok != null && !ok.isEmpty()) ? "OpenAI (voz)" : "");
+                            // confere se ficou mesmo gravado antes de responder
+                            boolean saved = n > 0 && ed.commit() && (ck == null || ck.isEmpty() || ck.equals(prefs.getString("claudeKey", ""))) && (ok == null || ok.isEmpty() || ok.equals(prefs.getString("openaiKey", "")));
+                            msg = n == 0 ? "Nenhuma chave foi preenchida." : saved ? "Pronto: " + which + " guardada(s) no carro. Pode fechar esta página." : "O carro recebeu, mas não conseguiu gravar. Tente de novo.";
+                            if (saved) ui.post(() -> {
+                                android.widget.Toast.makeText(PanelActivity.this, "Chaves recebidas: " + which, android.widget.Toast.LENGTH_LONG).show();
                                 dlg.dismiss();
                                 web.evaluateJavascript("window.onAssistantKey && window.onAssistantKey(); window.onVoiceKey && window.onVoiceKey();", null);
                             });
                         }
                     }
+                    String qc = ""; { java.util.regex.Matcher qm = java.util.regex.Pattern.compile("[?&]c=(\\d{4})").matcher(h.split("\r\n")[0]); if (qm.find()) qc = qm.group(1); }
+                    String hostHdr = ""; { java.util.regex.Matcher hm = java.util.regex.Pattern.compile("(?i)\r\nhost:\\s*([0-9.]+)").matcher(h); if (hm.find()) hostHdr = hm.group(1); }
+                    String appBtn = (qc.isEmpty() || hostHdr.isEmpty() || !msg.isEmpty()) ? "" : "<p><a href='intent://chaves?h=" + hostHdr + "&c=" + qc + "#Intent;scheme=minivision;package=br.evan.minivision;end' style='display:inline-block;font-size:19px;padding:14px 28px;border-radius:26px;background:#3e6ae1;color:#fff;text-decoration:none'>Enviar as chaves do app</a></p>"
+                            + "<p style='color:#9aa0a8'>Usa as chaves que você já colou no MINI VISION deste celular. Se preferir, cole abaixo.</p><hr style='border:0;border-top:1px solid #2a2e34;margin:22px 0'>";
                     String page = "<!doctype html><html lang=pt-BR><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
                             + "<title>MINI VISION</title><body style='font-family:sans-serif;background:#0c0d0f;color:#f2f3f5;padding:22px;max-width:520px;margin:auto'>"
                             + "<h2 style='font-weight:400'>MINI VISION · chaves</h2>"
-                            + (msg.isEmpty() ? "" : "<p style='padding:12px;border-radius:10px;background:#1c2430'>" + msg + "</p>")
-                            + "<form method=post action='/'><p>Código mostrado no carro<br><input name=codigo inputmode=numeric maxlength=4 style='font-size:22px;width:120px;padding:8px'></p>"
+                            + (msg.isEmpty() ? "" : "<p style='padding:12px;border-radius:10px;background:#1c2430'>" + msg + "</p>") + appBtn
+                            + "<form method=post action='/'><p>Código mostrado no carro<br><input name=codigo inputmode=numeric maxlength=4 value='" + qc + "' style='font-size:22px;width:120px;padding:8px'></p>"
                             + "<p>Chave do Claude (opcional)<br><input name=claude type=password autocomplete=off style='width:100%;padding:10px'></p>"
                             + "<p>Chave da OpenAI, para a voz (opcional)<br><input name=openai type=password autocomplete=off style='width:100%;padding:10px'></p>"
                             + "<p><button style='font-size:18px;padding:12px 26px;border-radius:24px;border:0;background:#3e6ae1;color:#fff'>Enviar para o carro</button></p></form></body></html>";
@@ -1058,7 +1082,29 @@ public class PanelActivity extends Activity {
     }
 
     /** Procura na rede local quem está atendendo na porta das chaves e entrega. Devolve o texto para mostrar. */
-    private String pushKeys(String code, String claudeKey, String openaiKey) {
+    private String pushKeys(String code, String claudeKey, String openaiKey) { return pushKeys(code, claudeKey, openaiKey, null); }
+
+    /** O QR code do carro abre o app do celular aqui: entrega direto no endereço que veio no código. */
+    private void handleKeyLink(android.content.Intent it) {
+        android.net.Uri u = it == null ? null : it.getData();
+        if (u == null || !"minivision".equals(u.getScheme()) || !"chaves".equals(u.getHost())) return;
+        final String h = u.getQueryParameter("h"), c = u.getQueryParameter("c");
+        it.setData(null);
+        if (h == null || c == null || !h.matches("(10|172|192)\\.[0-9.]{5,13}") || !c.matches("\\d{4}")) return;   // só endereço de rede local
+        final String ck = prefs.getString("claudeKey", ""), ok = prefs.getString("openaiKey", "");
+        if (ck.isEmpty() && ok.isEmpty()) { new AlertDialog.Builder(this).setMessage("Este celular ainda não tem nenhuma chave guardada. Cole a chave em Controles → Sistema e aponte a câmera para o QR code de novo.").setPositiveButton("OK", null).show(); return; }
+        final String have = (ck.isEmpty() ? "" : "Claude") + (!ck.isEmpty() && !ok.isEmpty() ? " e " : "") + (ok.isEmpty() ? "" : "OpenAI (voz)");
+        new AlertDialog.Builder(this).setTitle("Enviar as chaves para o carro").setMessage("Este celular tem: " + have + ".\n\nEnviar para o carro agora?")
+                .setPositiveButton("Enviar", (d, w) -> {
+                    final AlertDialog wait = new AlertDialog.Builder(this).setMessage("Enviando…").setCancelable(false).show();
+                    new Thread(() -> { final String res = pushKeys(c, ck, ok, h); ui.post(() -> { wait.dismiss(); new AlertDialog.Builder(this).setMessage(res).setPositiveButton("OK", null).show(); }); }, "enviar-chaves").start();
+                }).setNegativeButton("Cancelar", null).show();
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) { super.onNewIntent(intent); setIntent(intent); handleKeyLink(intent); }
+
+    private String pushKeys(String code, String claudeKey, String openaiKey, String direct) {
         final int port = 8787;
         final java.util.List<String> bases = new ArrayList<>();
         try {
@@ -1073,10 +1119,11 @@ public class PanelActivity extends Activity {
                 }
             }
         } catch (Throwable ignore) { }
-        if (bases.isEmpty()) return "Este celular não está roteando internet nem em uma rede local. Ligue o roteador do celular, conecte o carro e tente de novo.";
+        if (bases.isEmpty() && direct == null) return "Este celular não está roteando internet nem em uma rede local. Ligue o roteador do celular, conecte o carro e tente de novo.";
         final java.util.concurrent.atomic.AtomicReference<String> found = new java.util.concurrent.atomic.AtomicReference<>();
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(48);
-        for (String b : bases) {
+        if (direct != null) found.set(direct);
+        else for (String b : bases) {
             final String base = b.substring(0, b.indexOf('|')), self = b.substring(b.indexOf('|') + 1);
             for (int i = 1; i < 255; i++) {
                 final String host = base + i;
@@ -1105,7 +1152,8 @@ public class PanelActivity extends Activity {
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
             try (InputStream is = c.getInputStream()) { byte[] buf = new byte[4096]; int n; while ((n = is.read(buf)) > 0) bo.write(buf, 0, n); }
             String page = bo.toString("UTF-8");
-            if (page.contains("Pronto:")) return "Chaves entregues ao carro.";
+            if (page.contains("Pronto:")) return "Chaves entregues e gravadas no carro: " + (claudeKey.isEmpty() ? "" : "Claude") + (!claudeKey.isEmpty() && !openaiKey.isEmpty() ? " e " : "") + (openaiKey.isEmpty() ? "" : "OpenAI (voz)") + ".";
+            if (page.contains("não conseguiu gravar")) return "O carro recebeu, mas não conseguiu gravar. Tente de novo.";
             if (page.contains("Código errado")) return "Código errado. Confira o número na tela do carro e tente de novo.";
             return "O carro respondeu, mas não confirmou o recebimento.";
         } catch (Throwable t) {

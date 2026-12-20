@@ -25,6 +25,7 @@ window.Car3D = (function(){
   var hemi = null, keyLight = null, skyDay = null, skyNight = null, lightPool = null;
   var lightsOn = false;
   var userYaw = 0, dragging = false, dragAt = 0;
+  var viewShift = 0, viewDim = '';
   var blindDir = 0, haloMesh = null, haloPh = 0, haloT = { op: 0, pulse: 0 }, haloCol = new THREE.Color(0x3a7bff), haloWant = new THREE.Color(0x3a7bff);
   var sigStrong = false, pathMesh = null, sigLeft = null, sigRight = null, signalDir = 0, sigBlink = 0;
   // posições da câmera: parado (3/4 de cima) e andando (atrás, olhando a via)
@@ -727,6 +728,10 @@ window.Car3D = (function(){
     if (sigRight){ var br = blindDir > 0; if (br !== sigRight.userData.bl){ sigRight.userData.bl = br; sigRight.material.color.setHex(br ? 0xff3226 : 0xff9f0a); }
       sigRight.material.opacity += ((br ? blOp : (signalDir > 0) ? sigOp : 0) - sigRight.material.opacity) * A(0.3); }
     tickPark(A);
+    // na recarga em tela larga, o conjunto (carro e carregador) vai para a direita, deixando a coluna de texto livre
+    var el = renderer.domElement, vw = el.width, vh = el.height, shT = (chargeShown && !driveMode && vw / vh > 1.5) ? 0.17 : 0;
+    if (Math.abs(shT - viewShift) > 0.0005 || viewDim !== vw + 'x' + vh){ viewShift += (shT - viewShift) * A(0.06); if (Math.abs(shT - viewShift) < 0.0005) viewShift = shT; viewDim = vw + 'x' + vh;
+      if (viewShift) camera.setViewOffset(vw, vh, -viewShift * vw, 0, vw, vh); else camera.clearViewOffset(); }
     // halo de estado no chão, sob o carro: difuso e discreto; pulsa só quando pedido (recarga, alerta)
     if (!haloMesh && scene){ haloMesh = new THREE.Mesh(new THREE.PlaneGeometry(9, 11), new THREE.MeshBasicMaterial({ map: haloTex(), color: 0x3a7bff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
       haloMesh.rotation.x = -Math.PI / 2; haloMesh.position.y = 0.015; haloMesh.renderOrder = -1; scene.add(haloMesh); }
