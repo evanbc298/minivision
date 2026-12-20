@@ -337,6 +337,8 @@ public class PanelActivity extends Activity {
         int turn = t instanceof Number ? ((Number) t).intValue() : 0, gear = g instanceof Number ? ((Number) g).intValue() : 3;
         boolean rev = r instanceof Boolean && (Boolean) r, carOk = okv instanceof Boolean && (Boolean) okv;
         // detecção: só com o carro em marcha de andar; nunca em P, carregando ou em ré
+        Object spv = d.get("speed");
+        detTurn = turn; detSpeed = spv instanceof Number ? ((Number) spv).doubleValue() : 0;
         final boolean det = carOk && prefs.getBoolean("detectOn", false) && !rev && gear != 3;
         long now = System.currentTimeMillis();
         char w = camWant;
@@ -351,6 +353,8 @@ public class PanelActivity extends Activity {
     }
 
     private volatile boolean detectActive = false;
+    private volatile int detTurn = 0;          // 2 = seta esquerda, 3 = seta direita
+    private volatile double detSpeed = 0;
     private boolean camOpening = false;
 
     private void sideCamApply(final char side) {
@@ -405,8 +409,16 @@ public class PanelActivity extends Activity {
                     ui.post(() -> { try { strip[0] = camView.getBitmap(bw * 4, bh); } catch (Throwable ignore) { } l.countDown(); });
                     l.await(2, java.util.concurrent.TimeUnit.SECONDS);
                     if (strip[0] == null) { Thread.sleep(300); continue; }
-                    // a dianteira em todo ciclo; esquerda, direita e traseira se revezam
-                    int[] tiles = {3, new int[]{1, 2, 0}[turn++ % 3]};
+                    // Qual câmera olhar depende da situação (0 traseira, 1 esquerda, 2 direita, 3 dianteira):
+                    //  · seta ligada: a lateral daquele lado em todo ciclo, junto com a dianteira
+                    //  · trânsito lento ou parado: as duas laterais e a traseira se revezam (é onde as motos passam)
+                    //  · andando normal: a dianteira em todo ciclo e as outras três em revezamento
+                    int[] tiles;
+                    int sig = detTurn; turn++;
+                    if (sig == 2) tiles = new int[]{1, turn % 2 == 0 ? 3 : 0};
+                    else if (sig == 3) tiles = new int[]{2, turn % 2 == 0 ? 3 : 0};
+                    else if (detSpeed < 20) tiles = new int[]{turn % 2 == 0 ? 1 : 2, turn % 3 == 0 ? 0 : 3};
+                    else tiles = new int[]{3, new int[]{1, 2, 0}[turn % 3]};
                     for (int tile : tiles) {
                         android.graphics.Bitmap one = android.graphics.Bitmap.createBitmap(strip[0], tile * bw, 0, bw, bh);
                         java.util.List<org.tensorflow.lite.task.vision.detector.Detection> res = det.detect(org.tensorflow.lite.support.image.TensorImage.fromBitmap(one));

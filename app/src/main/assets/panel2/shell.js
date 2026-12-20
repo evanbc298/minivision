@@ -160,7 +160,8 @@
   // ---------- Detecção: recebe o que está em volta (das câmeras ou da simulação), desenha na via e avisa ----------
   window.MVDetect = (function () {
     var lastSay = {};
-    function say(id, level, text, gapS) { var n = Date.now(); if (n - (lastSay[id] || 0) < gapS * 1000) return; lastSay[id] = n; alertBar(text, level); snd(level >= 3 ? 'alert' : level === 2 ? 'warn' : 'info'); }
+    var SND = { perto: 'near', freio: 'brake', moto: 'moto', person: 'person', bike: 'person', verde: 'green' };
+    function say(id, level, text, gapS) { var n = Date.now(); if (n - (lastSay[id] || 0) < gapS * 1000) return; lastSay[id] = n; alertBar(text, level); snd(SND[id] || (level >= 3 ? 'alert' : level === 2 ? 'warn' : 'info')); }
     function set(objs, sim) {
       objs = objs || [];
       if (has3d && Car3D.setObjects) Car3D.setObjects(objs);
@@ -430,6 +431,11 @@
   $('tempUp').addEventListener('click', function () { if (Date.now() - acBusy < 900) return; acBusy = Date.now(); snd('tap'); call('acTemp', 1); });
   $('search').addEventListener('click', function () { openSheet('nav'); });
   $('sclose').addEventListener('click', closeSheet);
+  // andando: via em tela cheia (como no Tesla) ou dividida com o mapa. A escolha fica guardada.
+  var viaFull = false; try { viaFull = localStorage.getItem('mvViaFull') === '1'; } catch (e) {}
+  function paintVia() { $('app').classList.toggle('viafull', viaFull); $('viaMap').lastElementChild.textContent = viaFull ? 'Mapa' : 'Tela cheia'; if (has3d) setTimeout(function () { Car3D.resize(); }, 80); if (!viaFull) setTimeout(function () { if (window.mvMap) window.mvMap.invalidateSize(); }, 140); }
+  $('viaMap').addEventListener('click', function () { viaFull = !viaFull; try { localStorage.setItem('mvViaFull', viaFull ? '1' : '0'); } catch (e) {} paintVia(); });
+  paintVia();
   $('chgMap').addEventListener('click', function () {
     var sp = $('app').classList.toggle('split'); this.lastElementChild.textContent = sp ? 'Tela cheia' : 'Mapa';
     setTimeout(function () { if (has3d) Car3D.resize(); if (window.mvMap) window.mvMap.invalidateSize(); markDot(); }, 60);
