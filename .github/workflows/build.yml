@@ -23,6 +23,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Baixar o modelo de detecção (EfficientDet-Lite0, licença Apache 2.0)
+        run: |
+          mkdir -p app/src/main/assets/models
+          curl -fL --retry 3 -o app/src/main/assets/models/det.tflite \
+            "https://storage.googleapis.com/download.tensorflow.org/models/tflite/task_library/object_detection/android/lite-model_efficientdet_lite0_detection_metadata_1.tflite"
+          ls -la app/src/main/assets/models/
+          test $(stat -c %s app/src/main/assets/models/det.tflite) -gt 1000000
+
       - name: Montar o APK
         run: gradle --no-daemon assembleDebug
 

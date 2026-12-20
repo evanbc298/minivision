@@ -171,6 +171,7 @@ public class DiagnosticActivity extends Activity {
         actions.addView(button("Teste do ar (em P)", false, v -> acTestMenu()));
         actions.addView(button("Sensores ao vivo", false, v -> toggleSensors()));
         actions.addView(button("Câmera 360 (teste)", true, v -> avmTestAsk()));
+        actions.addView(button("Detecção (teste)", true, v -> detectTest()));
         actions.addView(button("Câmeras BYD", false, v -> runCameraProbe()));
         actions.addView(button("Permissões do app", false, v -> openAppPermissions()));
         actions.addView(button("Salvar relatório", false, v -> askWhereToSave()));
@@ -721,6 +722,110 @@ public class DiagnosticActivity extends Activity {
         } catch (Throwable e) { line("AVMCamera NÃO carregou: " + shortError(e)); }
         if (avmId < 0) avmId = 1;   // padrão das centrais DiLink 3 quando o sistema não informa
         line("Câmera escolhida para o teste: " + avmId);
+    }
+
+    // ---------- Teste da detecção: mede, na central, quanto tempo o modelo leva e o que ele enxerga ----------
+    // Modelo EfficientDet-Lite0 (Google, licença Apache 2.0), rodando dentro do carro, sem internet.
+    private volatile boolean detRunning = false;
+
+    private void detectTest() {
+        final int tileW = dp(520), tileH = dp(390);
+        final android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        final android.view.TextureView tv = new android.view.TextureView(this);
+        box.addView(tv, new android.widget.FrameLayout.LayoutParams(tileW * 4, tileH));
+        final java.util.List<Object[]> boxes = new java.util.concurrent.CopyOnWriteArrayList<>();   // {RectF em 0..1, texto}
+        final View overlay = new View(this) {
+            final android.graphics.Paint pb = new android.graphics.Paint(), pt = new android.graphics.Paint();
+            @Override protected void onDraw(android.graphics.Canvas c) {
+                pb.setStyle(android.graphics.Paint.Style.STROKE); pb.setStrokeWidth(dp(3)); pb.setColor(0xFF3EE07A);
+                pt.setColor(0xFFFFFFFF); pt.setTextSize(dp(15)); pt.setShadowLayer(4, 0, 1, 0xFF000000);
+                for (Object[] b : boxes) {
+                    android.graphics.RectF r = (android.graphics.RectF) b[0];
+                    c.drawRect(r.left * getWidth(), r.top * getHeight(), r.right * getWidth(), r.bottom * getHeight(), pb);
+                    c.drawText((String) b[1], r.left * getWidth() + dp(4), Math.max(dp(16), r.top * getHeight() - dp(5)), pt);
+                }
+            }
+        };
+        box.addView(overlay, new android.widget.FrameLayout.LayoutParams(tileW, tileH));
+        final TextView stat = text("Abrindo…", 14, TEXT, false);
+        final int[] tile = {3};   // faixa: 0 traseira, 1 esquerda, 2 direita, 3 dianteira
+        final LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(12), dp(8), dp(12), dp(8));
+        final LinearLayout pick = new LinearLayout(this);
+        final String[] names = {"Traseira", "Esquerda", "Direita", "Dianteira"};
+        for (int i = 0; i < 4; i++) { final int n = i; pick.addView(button(names[i], i == 3, v -> { tile[0] = n; tv.setTranslationX(-n * tileW); boxes.clear(); overlay.invalidate(); })); }
+        final android.widget.FrameLayout clip = new android.widget.FrameLayout(this);
+        clip.addView(box, new android.widget.FrameLayout.LayoutParams(tileW, tileH)); clip.setClipChildren(true); box.setClipChildren(true);
+        col.addView(pick); col.addView(clip, new LinearLayout.LayoutParams(tileW, tileH)); col.addView(stat);
+        tv.setTranslationX(-3 * tileW);
+        final AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Detecção (teste) · carro em P").setView(col).setNegativeButton("Fechar", null).create();
+        final Object[] cam = new Object[1]; final Class<?>[] cls = new Class<?>[1];
+        dlg.setOnDismissListener(x -> { detRunning = false; new Thread(() -> {
+            Object c = cam[0]; cam[0] = null; if (c == null) return;
+            for (String m : new String[]{"stopPreview", "close"}) try { java.lang.reflect.Method mm = cls[0].getDeclaredMethod(m); mm.setAccessible(true); mm.invoke(c); } catch (Throwable ignore) { }
+        }).start(); });
+        tv.setSurfaceTextureListener(new android.view.TextureView.SurfaceTextureListener() {
+            @Override public void onSurfaceTextureAvailable(final SurfaceTexture st, int w, int h) {
+                new Thread(() -> {
+                    try {
+                        if (acReader == null) { acReader = new CarReader(DiagnosticActivity.this); acReader.init(); }
+                        if (acReader.isReady() && !acReader.inPark()) { runOnUiThread(() -> stat.setText("O carro precisa estar parado, em P.")); return; }
+                        avmInfo();
+                        cls[0] = bmmClass("android.hardware.AVMCamera");
+                        java.lang.reflect.Constructor<?> k = cls[0].getDeclaredConstructor(int.class); k.setAccessible(true);
+                        Object c = k.newInstance(avmId);
+                        java.lang.reflect.Method open = cls[0].getDeclaredMethod("open"); open.setAccessible(true);
+                        if (!Boolean.TRUE.equals(open.invoke(c))) { runOnUiThread(() -> stat.setText("A câmera está em uso por outro aplicativo.")); return; }
+                        cam[0] = c;
+                        java.lang.reflect.Method add = cls[0].getDeclaredMethod("addPreviewSurface", android.view.Surface.class, int.class); add.setAccessible(true);
+                        add.invoke(c, new android.view.Surface(st), 0);
+                        java.lang.reflect.Method start = cls[0].getDeclaredMethod("startPreview"); start.setAccessible(true); start.invoke(c);
+                        // o modelo
+                        org.tensorflow.lite.task.vision.detector.ObjectDetector det = org.tensorflow.lite.task.vision.detector.ObjectDetector.createFromFileAndOptions(
+                                DiagnosticActivity.this, "models/det.tflite",
+                                org.tensorflow.lite.task.vision.detector.ObjectDetector.ObjectDetectorOptions.builder()
+                                        .setBaseOptions(org.tensorflow.lite.task.core.BaseOptions.builder().setNumThreads(4).build())
+                                        .setMaxResults(10).setScoreThreshold(0.35f).build());
+                        final java.util.Set<String> want = new java.util.HashSet<>(Arrays.asList("car", "truck", "bus", "motorcycle", "bicycle", "person"));
+                        final java.util.Map<String, String> pt = new java.util.HashMap<>();
+                        pt.put("car", "carro"); pt.put("truck", "caminhão"); pt.put("bus", "ônibus"); pt.put("motorcycle", "moto"); pt.put("bicycle", "bicicleta"); pt.put("person", "pessoa");
+                        detRunning = true; long sum = 0; int n = 0;
+                        final int bw = 320, bh = 240;
+                        while (detRunning && dlg.isShowing()) {
+                            final android.graphics.Bitmap[] strip = new android.graphics.Bitmap[1];
+                            final java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+                            runOnUiThread(() -> { try { strip[0] = tv.getBitmap(bw * 4, bh); } catch (Throwable ignore) { } l.countDown(); });
+                            l.await(2, java.util.concurrent.TimeUnit.SECONDS);
+                            if (strip[0] == null) { Thread.sleep(200); continue; }
+                            android.graphics.Bitmap one = android.graphics.Bitmap.createBitmap(strip[0], tile[0] * bw, 0, bw, bh);
+                            long t0 = android.os.SystemClock.elapsedRealtime();
+                            java.util.List<org.tensorflow.lite.task.vision.detector.Detection> res = det.detect(org.tensorflow.lite.support.image.TensorImage.fromBitmap(one));
+                            long ms = android.os.SystemClock.elapsedRealtime() - t0; sum += ms; n++;
+                            boxes.clear(); int shown = 0;
+                            for (org.tensorflow.lite.task.vision.detector.Detection dd : res) {
+                                if (dd.getCategories().isEmpty()) continue;
+                                String lab = dd.getCategories().get(0).getLabel(); float sc = dd.getCategories().get(0).getScore();
+                                if (!want.contains(lab)) continue;
+                                android.graphics.RectF r = dd.getBoundingBox();
+                                boxes.add(new Object[]{new android.graphics.RectF(r.left / bw, r.top / bh, r.right / bw, r.bottom / bh), pt.get(lab) + " " + Math.round(sc * 100) + "%"}); shown++;
+                            }
+                            final String s2 = "Modelo: EfficientDet-Lite0 · " + ms + " ms por quadro (média " + (sum / n) + " ms, cerca de " + String.format(Locale.US, "%.1f", 1000f / Math.max(1, sum / n)) + " quadros/s) · achou " + shown + " · " + n + " quadros";
+                            runOnUiThread(() -> { stat.setText(s2); overlay.invalidate(); });
+                            strip[0].recycle(); one.recycle();
+                            Thread.sleep(60);
+                        }
+                        det.close();
+                    } catch (Throwable e) {
+                        final String m = shortError(e) + (e.getCause() != null ? " · causa: " + shortError(e.getCause()) : "");
+                        runOnUiThread(() -> stat.setText("Falhou: " + m));
+                    }
+                }, "deteccao").start();
+            }
+            @Override public void onSurfaceTextureSizeChanged(SurfaceTexture st, int w, int h) { }
+            @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture st) { detRunning = false; return true; }
+            @Override public void onSurfaceTextureUpdated(SurfaceTexture st) { }
+        });
+        dlg.show();
+        try { dlg.getWindow().setLayout(dp(600), dp(560)); } catch (Throwable ignore) { }
     }
 
     private void avmTestAsk() {

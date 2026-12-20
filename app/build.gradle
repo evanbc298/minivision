@@ -11,9 +11,13 @@ android {
         // A central do Mini roda Android 10 (API 29).
         minSdk 28
         targetSdk 29
-        versionCode 103
-        versionName '7.5-camera-na-seta'
+        versionCode 104
+        versionName '7.6-teste-de-deteccao'
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
     }
+
+    // o modelo de detecção vai inteiro, sem compactar, para ser lido direto do pacote
+    aaptOptions { noCompress 'tflite' }
 
     // Chave fixa: assim cada versão nova instala por cima da anterior, sem precisar desinstalar.
     // É uma chave só para uso pessoal, não para publicar em loja.
@@ -49,4 +53,6 @@ android {
 dependencies {
     implementation 'androidx.webkit:webkit:1.8.0'
     implementation 'androidx.core:core:1.12.0'
+    // detecção de veículos e pessoas dentro do carro, sem internet
+    implementation 'org.tensorflow:tensorflow-lite-task-vision:0.4.4'
 }
