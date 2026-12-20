@@ -23,17 +23,45 @@
     return { lat: a[0] + (b[0] - a[0]) * f, lon: a[1] + (b[1] - a[1]) * f, h: Math.atan2((b[1] - a[1]) * 0.89, b[0] - a[0]) * 180 / Math.PI }; }
   function push() {
     d.gearRaw = mode === 'D' ? 4 : 3; d.charging = d.plugged = mode === 'C';
-    if (mode === 'D') { t += slowDemo ? 0.008 : 0.028; d.speed = slowDemo ? 18 + Math.round(4 * Math.sin(t * 20)) : fastDemo ? 84 + Math.round(4 * Math.sin(t * 6)) : 48 + Math.round(14 * Math.sin(t * 6)); } else d.speed = 0;
+    if (mode === 'D') { t += slowDemo ? 0.008 : (simSpeed != null ? 0.028 * simSpeed / 48 : 0.028); d.speed = simSpeed != null ? Math.round(simSpeed) : slowDemo ? 18 + Math.round(4 * Math.sin(t * 20)) : fastDemo ? 84 + Math.round(4 * Math.sin(t * 6)) : 48 + Math.round(14 * Math.sin(t * 6)); } else d.speed = 0;
     if (mode === 'C') { d.chargePower = 6.6; d.chargeRestMin = 100; } else { d.chargePower = null; d.chargeRestMin = null; }
     if (window._applyCar) window._applyCar(d);
     if (window.MVNav && MVNav.isActive && MVNav.isActive()) return;   // com rota simulada, quem move o carro é a navegação
     var p = pos(t); if (window.updateGps) window.updateGps(p.lat, p.lon, p.h);
   }
+  // ---------- Simulação da detecção: um roteiro de 36 s, para mostrar como a via vai ficar. Nada vem das câmeras. ----------
+  var simSpeed = null, simT = null, simT0 = 0, simOwn = null;
+  function lerp(a, b, k) { return a + (b - a) * Math.max(0, Math.min(1, k)); }
+  function simFrame() {
+    var s = ((Date.now() - simT0) / 1000) % 36, o = [], red = s > 17 && s < 26;
+    // velocidade do Mini: cruza, encosta no carro da frente, para no sinal, sai
+    simSpeed = s < 6 ? 46 : s < 11 ? lerp(46, 26, (s - 6) / 5) : s < 15 ? lerp(26, 44, (s - 11) / 4) : s < 18.5 ? lerp(44, 0, (s - 15) / 3.5) : s < 26 ? 0 : lerp(0, 42, (s - 26) / 5);
+    // carro à frente: aproxima, freia, fica perto, vai embora
+    if (s < 16) o.push({ id: 'c1', k: 'car', x: 0, z: s < 6 ? lerp(34, 20, s / 6) : s < 10 ? lerp(20, 6, (s - 6) / 4) : lerp(6, 46, (s - 10) / 6), brake: s > 6 && s < 10.5 });
+    // caminhão na faixa da direita, ficando para trás
+    o.push({ id: 't1', k: 'truck', x: 3.6, z: lerp(30, -16, s / 30) });
+    // moto pelo corredor da esquerda
+    if (s > 10 && s < 17) { var mz = lerp(-14, 40, (s - 10) / 7); o.push({ id: 'm1', k: 'moto', x: -1.9, z: mz, alert: mz > -7 && mz < 6 }); }
+    // semáforo, carro parado à frente no sinal e pedestre atravessando
+    if (s > 14 && s < 30) o.push({ id: 'l1', k: 'light', x: 4.6, z: s < 18.5 ? lerp(46, 14, (s - 14) / 4.5) : s < 26 ? 14 : lerp(14, -12, (s - 26) / 4), color: s < 16.5 ? 'yellow' : red ? 'red' : 'green' });
+    if (s > 15 && s < 32) o.push({ id: 'c2', k: 'car', x: 0, z: s < 18.5 ? lerp(40, 7.5, (s - 15) / 3.5) : s < 26 ? 7.5 : lerp(7.5, 50, (s - 26) / 6), brake: s < 26.3 });
+    if (s > 18.5 && s < 25) o.push({ id: 'p1', k: 'person', x: lerp(7, -7, (s - 18.5) / 6.5), z: 12, alert: true });
+    // bicicleta pela direita
+    if (s > 27 && s < 35) o.push({ id: 'b1', k: 'bike', x: 2.3, z: lerp(22, -10, (s - 27) / 8) });
+    if (window.MVDetect) MVDetect.set(o, true);
+  }
+  function simStart() { simT0 = Date.now(); mode = 'D'; d.turnLight = 0; window._simDet = true; simT = setInterval(simFrame, 100); }
+  function simStop() { clearInterval(simT); simT = null; simSpeed = null; window._simDet = false; if (window.MVDetect) MVDetect.set([], false); }
+
   // dentro do app (com o carro): só um passeio automático, ligado e desligado em Sistema
   var inApp = null, inStep = 0;
   function inTour() { var T = [function () { mode = 'P'; d.turnLight = 0; }, function () { mode = 'D'; }, function () { d.turnLight = 2; }, function () { d.turnLight = 0; mode = 'C'; }];
     T[inStep++ % T.length](); push(); }
-  window.MVDemo = { auto: !hasCar, toggle: function () {
+  window.MVDemo = { auto: !hasCar, detect: function () {
+    if (simT) { simStop(); if (simOwn) { clearInterval(simOwn); simOwn = null; window._demoOn = false; window._demoWays = null; if (window.MVStreets) MVStreets.reset(); if (window._applyCar && window._realLast) window._applyCar(window._realLast()); } return false; }
+    if (hasCar && !window._demoOn) { window._demoOn = true; window._demoWays = demoWays(); if (window.MVStreets) MVStreets.reset(); simOwn = setInterval(push, 500); }
+    simStart(); push(); return true;
+  }, toggle: function () {
     if (inApp) { clearInterval(inApp[0]); clearInterval(inApp[1]); inApp = null; window._demoOn = false; window._demoWays = null; if (window.MVStreets) MVStreets.reset(); return false; }
     window._demoOn = true; window._demoWays = demoWays(); if (window.MVStreets) MVStreets.reset(); inTour(); inApp = [setInterval(inTour, 6000), setInterval(push, 900)]; return true;
   }, start: function () {
@@ -60,6 +88,7 @@
       b('Faróis', function () { d.dayLight = d.dayLight ? 0 : 1; }, function () { return !!d.dayLight; }),
       b('Bateria 9%', function () { d.soc = d.soc === 9 ? 75 : 9; d.rangeKm = d.soc === 9 ? 34 : 303; }, function () { return d.soc === 9; }),
       b('Porta', function () { d.doorFL = d.doorFL ? 0 : 1; d.lockFL = d.doorFL ? 0 : 1; }, function () { return d.doorFL === 1; }),
+      b('Detecção (simulação)', function () { stopTour(); window.MVDemo.detect(); }, function () { return !!simT; }),
       b('Assistente', function () { document.getElementById('dkVoice').click(); }, function () { return false; })];
     function paint() { bs.forEach(function (e) { e.classList.toggle('on', e._k()); });
       hint.textContent = auto ? 'Demonstração automática: P, andando, seta, recarga e assistente. Toque em qualquer botão para controlar você mesmo.' : 'Modo manual: use os botões para simular o carro.'; }

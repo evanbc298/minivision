@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>MINI VISION</title>
 <link rel="stylesheet" href="../panel/vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="shell.css?v=107">
+<link rel="stylesheet" href="shell.css?v=108">
 </head>
 <body>
 <div id="app" data-state="park">
 
   <section id="left" aria-label="Estado do carro">
     <header class="lhead">
-      <div class="speed" id="speedBox"><div class="srow"><span id="speed">0</span><b class="limit" id="limit" aria-label="Limite da via"></b></div><small>km/h</small><em class="street" id="street"></em></div>
+      <div class="speed" id="speedBox"><div class="srow"><span id="speed">0</span><b class="limit" id="limit" aria-label="Limite da via"></b><b class="tlight" id="tlight" aria-label="Semáforo"><i></i><i></i><i></i></b></div><small>km/h</small><em class="street" id="street"></em></div>
       <div class="gear" id="gear" aria-label="Marcha"><b data-g="P">P</b><b data-g="R">R</b><b data-g="N">N</b><b data-g="D">D</b></div>
       <div class="batt"><span id="soc">--</span><small>%</small>
         <svg class="battico" viewBox="0 0 34 16" aria-hidden="true"><rect x="1" y="1" width="28" height="14" rx="3.5" class="bo"/><rect x="30.5" y="5" width="2.5" height="6" rx="1" class="bn"/><rect id="battFill" x="3" y="3" width="24" height="10" rx="2"/></svg>
@@ -22,6 +22,7 @@
     <div class="alertbar" id="alertBar" role="status"><i data-ic="info"></i><span></span></div>
     <div class="stage">
       <canvas id="car3d"></canvas>
+      <div class="simtag" id="simTag" style="display:none">Simulação</div>
       <div class="nocar" id="nocar"><span>Sem carro conectado</span><button id="ncDemo">Demonstração</button><button id="ncVia">Ver a via</button></div>
       <div class="rain" id="rain"><i></i><i></i></div>
       <div class="tag tag-lock" id="tagLock"><i data-ic="lock"></i><span>Travado</span></div>
@@ -126,7 +127,7 @@
 
   <div class="toast" id="toast"></div>
 </div>
-<script>window.MV_GLB="../panel/models/mini.glb";window.MV_VERSION="7.9 (107)";</script>
+<script>window.MV_GLB="../panel/models/mini.glb";window.MV_VERSION="8.0 (108)";</script>
 <script>
 /* Ajustes guardados no aparelho: recupera o que a tela perdeu e copia para lá tudo que for salvo */
 (function(){ try { var MV=window.MiniVision; if(!MV||!MV.storeAll) return; var all=JSON.parse(MV.storeAll()||'{}'), k;
@@ -138,15 +139,15 @@
 } catch(e){} })();
 </script>
 <script src="../panel/vendor/leaflet/leaflet.js"></script>
-<script src="map.js?v=107"></script>
-<script src="nav.js?v=107"></script>
+<script src="map.js?v=108"></script>
+<script src="nav.js?v=108"></script>
 <script src="../panel/vendor/three/three.min.js"></script>
 <script src="../panel/vendor/three/GLTFLoader.js"></script>
-<script src="car3d.js?v=107"></script>
-<script src="streets.js?v=107"></script>
-<script src="sounds.js?v=107"></script>
-<script src="copilot.js?v=107"></script>
-<script src="demo.js?v=107"></script>
-<script src="shell.js?v=107"></script>
+<script src="car3d.js?v=108"></script>
+<script src="streets.js?v=108"></script>
+<script src="sounds.js?v=108"></script>
+<script src="copilot.js?v=108"></script>
+<script src="demo.js?v=108"></script>
+<script src="shell.js?v=108"></script>
 </body>
 </html>

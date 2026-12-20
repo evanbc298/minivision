@@ -157,6 +157,33 @@
     paintKey(); if ($('sheet').classList.contains('on')) renderSheet(); };
   var voiceErrAt = 0;
   window.onVoiceError = function (m) { if (Date.now() - voiceErrAt > 20000) { voiceErrAt = Date.now(); toast('Voz indisponível: ' + m); } };
+  // ---------- Detecção: recebe o que está em volta (das câmeras ou da simulação), desenha na via e avisa ----------
+  window.MVDetect = (function () {
+    var lastSay = {};
+    function say(id, level, text, gapS) { var n = Date.now(); if (n - (lastSay[id] || 0) < gapS * 1000) return; lastSay[id] = n; alertBar(text, level); snd(level >= 3 ? 'alert' : level === 2 ? 'warn' : 'info'); }
+    function set(objs, sim) {
+      objs = objs || [];
+      if (has3d && Car3D.setObjects) Car3D.setObjects(objs);
+      $('simTag').style.display = sim && objs.length ? 'block' : 'none';
+      var sp = last.speed || 0, light = null, i, o;
+      for (i = 0; i < objs.length; i++) {
+        o = objs[i];
+        if (o.k === 'light') { if (o.z > 0 && o.z < 60) light = o.color; continue; }
+        var ahead = Math.abs(o.x) < 1.5 && o.z > 0;
+        if ((o.k === 'car' || o.k === 'truck') && ahead) {
+          if (sp > 8 && o.z < Math.max(5, sp * 0.22)) say('perto', 3, 'Muito perto do veículo à frente', 6);
+          else if (o.brake && o.z < 28 && sp > 8) say('freio', 2, 'Veículo à frente freando', 6);
+        }
+        if (o.k === 'moto' && Math.abs(o.x) > 1.2 && Math.abs(o.x) < 3.2 && o.z > -7 && o.z < 5) say('moto', 2, o.x < 0 ? 'Moto passando pela esquerda' : 'Moto passando pela direita', 7);
+        if ((o.k === 'person' || o.k === 'bike') && o.z > 0 && o.z < 16 && Math.abs(o.x) < 4.5) say(o.k, 2, o.k === 'person' ? 'Pedestre à frente' : 'Bicicleta à frente', 8);
+      }
+      var tl = $('tlight'); tl.className = 'tlight' + (light ? ' on ' + light : '');
+      if (light === 'green' && set._was === 'red') say('verde', 1, 'Sinal abriu', 5);
+      set._was = light;
+    }
+    return { set: set };
+  })();
+
   var sideErrAt = 0;
   window.onSideCamError = function (m) { if (Date.now() - sideErrAt > 15000) { sideErrAt = Date.now(); toast('Câmera lateral: ' + m); } };
   window.onPerms = function () { if ($('sheet').classList.contains('on')) renderSheet(); };
@@ -332,6 +359,7 @@
           return '<h3>Liberações</h3><div class="rows">' + li(st.carro, 'Dados do carro') + li(st.gps, 'GPS (a via e a rota dependem dele)') + li(st.camera, 'Câmera') + li(st.mic, 'Microfone') +
             li(st.musica, 'Nome da música', 'A central bloqueia') + '</div>' +
             '<div class="rowi"><span>Pedir o que falta</span><span class="seg"><button data-sys="askPerms">Pedir agora</button><button data-sys="openAppPerms">Abrir permissões</button></span></div>'; })() +
+        '<div class="rowi"><span>Como vai ser a detecção</span><span class="seg"><button data-simdet="1" class="' + (window._simDet ? 'on' : '') + '">' + (window._simDet ? 'Parar a simulação' : 'Ver simulação') + '</button></span></div>' +
         '<div class="rowi"><span>Relatório para o Claude</span><span class="seg"><button data-rep="1" class="on">Abrir (tirar foto)</button></span></div>' +
         (MV().canOverlay ? (function () { var on = MV().getBool('autoStart', true), ov = MV().canOverlay();
           return '<div class="rowi"><span>Abrir ao ligar o carro</span><span class="seg"><button data-pref="autoStart" class="' + (on ? 'on' : '') + '">' + (on ? 'Ligado' : 'Desligado') + '</button>' + (ov ? '<button class="on">Liberado</button>' : '<button data-sys="askOverlay">Liberar "exibir sobre outros apps"</button>') + '</span></div>'; })() : '') +
@@ -402,6 +430,7 @@
     if (e.target.closest('[data-ainame]')) { aiName = ($('aiNameIn').value || '').trim(); try { localStorage.setItem('mvAiName', aiName); } catch (e9) {} $('aiNameIn').blur(); toast(aiName ? 'Agora ela se chama ' + aiName : 'Nome removido'); renderSheet(); return; }
     var vz = e.target.closest('[data-voz]'); if (vz) { call('setVoice', vz.getAttribute('data-voz')); setTimeout(renderSheet, 300); return; }
     var pr = e.target.closest('[data-price]'); if (pr) { chgPrice = Math.max(0, Math.min(5, Math.round((chgPrice + 0.05 * parseInt(pr.getAttribute('data-price'), 10)) * 100) / 100)); try { localStorage.setItem('mvChgPrice', String(chgPrice)); } catch (e8) {} renderSheet(); return; }
+    if (e.target.closest('[data-simdet]')) { var onS = window.MVDemo && MVDemo.detect && MVDemo.detect(); toast(onS ? 'Simulação: nada disto vem das câmeras' : 'Simulação encerrada'); if (onS) closeSheet(); else renderSheet(); return; }
     var rp = e.target.closest('[data-rep]'); if (rp) { showReport = rp.getAttribute('data-rep') === '1'; renderSheet(); $('sbody').scrollTop = 0; return; }
     var stt = e.target.closest('[data-sidetest]'); if (stt) { closeSheet(); call('sideCamTest', stt.getAttribute('data-sidetest')); return; }
     var prf = e.target.closest('[data-pref]'); if (prf) { var pk = prf.getAttribute('data-pref'), cur = MV().getBool ? MV().getBool(pk, pk === 'sideCam' || pk === 'autoStart') : false; call('setBool', pk, !cur); renderSheet(); return; }
@@ -486,6 +515,7 @@
 
   window.updateCar = function (d) { realLast = d; if (!window._demoOn) applyCar(d); };
   window._applyCar = applyCar;
+  window._realLast = function () { return realLast || { ok: false }; };
   var prevTurn = 0, prevBelt = false, drove = false, corrDone = false;
   var noCar = false, forceDrive = false, rainOn = false, rainSaid = 0;
   try { forceDrive = localStorage.getItem('mvForceDrive') === '1'; } catch (e) {}

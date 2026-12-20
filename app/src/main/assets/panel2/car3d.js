@@ -393,6 +393,60 @@ window.Car3D = (function(){
     }
     chargeGroup.visible = chargeShown; scene.add(chargeGroup);
   }
+  // ---------- O que está em volta do carro: veículos, pessoas e semáforo (vindos da detecção ou da simulação) ----------
+  // Cada item: { id, k: 'car'|'truck'|'moto'|'person'|'bike'|'light', x: metros para a direita, z: metros à frente, brake, alert, color }
+  var objGroup = null, objMeshes = {}, objList = [];
+  function objMat(c){ return new THREE.MeshStandardMaterial({ color: c, roughness: 0.62, metalness: 0.05, transparent: true, opacity: 0 }); }
+  function box(w, h, d, mat, x, y, z){ var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x || 0, y || 0, z || 0); return m; }
+  function buildObj(k){
+    var g = new THREE.Group(), body = objMat(0x9aa1ab), dark = objMat(0x5d646e);
+    g.userData.mats = [body, dark];
+    if (k === 'car'){
+      g.add(box(1.8, 0.72, 4.2, body, 0, 0.56, 0)); g.add(box(1.55, 0.55, 2.2, dark, 0, 1.2, -0.2));
+      var lamp = objMat(0x551512); lamp.emissive = new THREE.Color(0xff2a1c); lamp.emissiveIntensity = 0; g.add(box(1.6, 0.16, 0.08, lamp, 0, 0.72, -2.12)); g.userData.lamp = lamp; g.userData.mats.push(lamp);
+    } else if (k === 'truck'){
+      g.add(box(2.4, 2.7, 5.4, body, 0, 1.75, -0.8)); g.add(box(2.3, 1.9, 1.7, dark, 0, 1.35, 2.75));
+      var lamp2 = objMat(0x551512); lamp2.emissive = new THREE.Color(0xff2a1c); lamp2.emissiveIntensity = 0; g.add(box(2.2, 0.16, 0.08, lamp2, 0, 0.9, -3.52)); g.userData.lamp = lamp2; g.userData.mats.push(lamp2);
+    } else if (k === 'moto' || k === 'bike'){
+      g.add(box(k === 'moto' ? 0.5 : 0.22, k === 'moto' ? 0.75 : 0.6, k === 'moto' ? 1.9 : 1.6, dark, 0, 0.55, 0)); g.add(box(0.46, 0.75, 0.42, body, 0, 1.3, -0.1));
+      var hd = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), body); hd.position.set(0, 1.85, -0.05); g.add(hd);
+    } else if (k === 'person'){
+      var bd = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 1.25, 12), body); bd.position.y = 0.72; g.add(bd);
+      var h2 = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), body); h2.position.y = 1.56; g.add(h2);
+    } else if (k === 'light'){
+      var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 4.2, 8), dark); pole.position.y = 2.1; g.add(pole);
+      g.add(box(0.5, 1.4, 0.36, dark, 0, 4.6, 0));
+      g.userData.bulbs = {};
+      [['red', 0xff3b30, 5.05], ['yellow', 0xffc21a, 4.6], ['green', 0x34d06b, 4.15]].forEach(function(b){
+        var bm = objMat(0x30343a); bm.emissive = new THREE.Color(b[1]); bm.emissiveIntensity = 0;
+        var sp = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), bm); sp.position.set(0, b[2], -0.2); g.add(sp); g.userData.bulbs[b[0]] = bm; g.userData.mats.push(bm); });
+    }
+    g.userData.k = k; g.userData.body = body; g.userData.op = 0; g.userData.init = false;
+    return g;
+  }
+  function tickObjects(A){
+    if (!scene) return;
+    if (!objGroup){ objGroup = new THREE.Group(); scene.add(objGroup); }
+    var seen = {}, i, o, g;
+    for (i = 0; i < objList.length; i++){
+      o = objList[i]; seen[o.id] = 1; g = objMeshes[o.id];
+      if (!g || g.userData.k !== o.k){ if (g) objGroup.remove(g); g = objMeshes[o.id] = buildObj(o.k); objGroup.add(g); }
+      var tx = -o.x, tz = o.z;
+      if (!g.userData.init){ g.position.set(tx, 0, tz); g.userData.init = true; } else { g.position.x += (tx - g.position.x) * A(0.25); g.position.z += (tz - g.position.z) * A(0.25); }
+      g.userData.want = driveMode ? 1 : 0;
+      if (g.userData.lamp) g.userData.lamp.emissiveIntensity += ((o.brake ? 1.6 : 0.25) - g.userData.lamp.emissiveIntensity) * A(0.3);
+      if (g.userData.bulbs) for (var c in g.userData.bulbs) g.userData.bulbs[c].emissiveIntensity = (o.color === c) ? 2.2 : 0;
+      if (g.userData.body.emissive){ g.userData.body.emissive.setHex(o.alert ? 0xf0a030 : 0x000000); g.userData.body.emissiveIntensity = o.alert ? 0.55 : 0; }
+    }
+    for (var id in objMeshes){
+      g = objMeshes[id]; if (!seen[id]) g.userData.want = 0;
+      g.userData.op += (g.userData.want - g.userData.op) * A(0.18);
+      for (i = 0; i < g.userData.mats.length; i++) g.userData.mats[i].opacity = g.userData.op;
+      g.visible = g.userData.op > 0.02;
+      if (!seen[id] && g.userData.op < 0.02){ objGroup.remove(g); delete objMeshes[id]; }
+    }
+  }
+
   function tickCharger(){
     if (!chargeGroup || !chargeGroup.visible) return;
     for (var i = 0; i < chargeDots.length; i++){
@@ -537,7 +591,7 @@ window.Car3D = (function(){
       var curveTarget = driveMode ? (-steerCur * 0.22 - roadCurveExtra * 0.22) : 0;
       roadGroup.rotation.y += (curveTarget - roadGroup.rotation.y) * A(0.05);
     }
-    tickCharger(); tickStreets();
+    tickCharger(); tickStreets(); tickObjects(A);
     // rodas giram com a velocidade e as da frente esterçam; portas abrem e fecham suaves
     if (parts.wheel_FL){
       wheelSpin += (roadSpeed / 3.6) / 0.31 * dt;
@@ -592,6 +646,7 @@ window.Car3D = (function(){
     setStreets: setStreets,
     setWet: function(on){ wet = !!on; applyWet(); },
     setPathAhead: setPathAhead,
+    setObjects: function(list){ objList = list || []; },
     setOverhead: function(k){ overhead = Math.max(0, Math.min(1, k || 0)); },
     setPose: function(e, n, headingRad){ poseT.e = e; poseT.n = n; if (headingRad != null) poseT.h = headingRad;
       if (!poseInit){ poseInit = true; pose.e = e; pose.n = n; pose.h = poseT.h; } },
