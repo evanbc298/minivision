@@ -50,11 +50,14 @@
 
   // ---------- barra de baixo ----------
   // Só entram na barra os apps que existem no aparelho. Cada botão abre o app de verdade; nada de botão de enfeite.
-  var has = function (pkg) { return MV().hasApp ? !!MV().hasApp(pkg) : true; };
+  // um app pode ter mais de um pacote (a central da BYD usa edições próprias do Spotify e do Maps): vale o primeiro que existir
+  var pick = function (pkg) { var l = [].concat(pkg || []); if (!MV().hasApp) return l[0]; for (var i = 0; i < l.length; i++) if (MV().hasApp(l[i])) return l[i]; return null; };
+  var has = function (pkg) { return !!pick(pkg); };
+  var MAPS = ['com.google.android.apps.maps', 'app.morphe.android.apps.maps'], SPOT = ['com.vivid.music.byd', 'com.spotify.music'];
   var APPS = [
-    { n: 'Google Maps', i: 'map', c: '#1f8a4c', pkg: 'com.google.android.apps.maps' },
+    { n: 'Google Maps', i: 'map', c: '#1f8a4c', pkg: MAPS },
     { n: 'Waze', i: 'pin', c: '#2ba3d6', pkg: 'com.waze' },
-    { n: 'Spotify', i: 'music', c: '#1db954', pkg: 'com.spotify.music', run: function () { return call('openSpotify'); } },
+    { n: 'Spotify', i: 'music', c: '#1db954', pkg: SPOT, run: function () { return call('openSpotify'); } },
     { n: 'Telefone', i: 'phone', c: '#2f6fed', ok: function () { return MV().canDial ? !!MV().canDial() : true; }, run: function () { return call('dial'); } },
     { n: 'WhatsApp', i: 'chat', c: '#128c4a', pkg: 'com.whatsapp' },
     { n: 'YouTube', i: 'video', c: '#c4302b', pkg: 'com.google.android.youtube' }
@@ -62,7 +65,7 @@
   APPS.forEach(function (a) {
     var b = document.createElement('button'); b.className = 'app'; b.style.background = a.c; b.setAttribute('aria-label', a.n);
     b.innerHTML = '<i data-ic="' + a.i + '"></i>';
-    b.addEventListener('click', function () { var ok = a.run ? a.run() : call('openApp', a.pkg); if (!ok) toast('Não consegui abrir o ' + a.n); });
+    b.addEventListener('click', function () { var ok = a.run ? a.run() : call('openApp', pick(a.pkg)); if (!ok) toast('Não consegui abrir o ' + a.n); });
     $('apps').appendChild(b);
   });
   // ---------- assistente ----------
@@ -103,7 +106,7 @@
   var hist = [], lastQ = '', aiModel = 'claude-fable-5-2';
   try { aiModel = localStorage.getItem('mvModel') || aiModel; } catch (e) {}
   // o que o assistente pode fazer: música, abrir apps e rota. Nada daqui chega ao carro.
-  var APPS_BY_NAME = { spotify: function () { return call('openSpotify'); }, maps: function () { return call('openApp', 'com.google.android.apps.maps'); }, waze: function () { return call('openApp', 'com.waze'); },
+  var APPS_BY_NAME = { spotify: function () { return call('openSpotify'); }, maps: function () { return call('openApp', pick(MAPS) || MAPS[0]); }, waze: function () { return call('openApp', 'com.waze'); },
     youtube: function () { return call('openApp', 'com.google.android.youtube'); }, whatsapp: function () { return call('openApp', 'com.whatsapp'); }, telefone: function () { return call('dial'); } };
   function runTool(t) {
     var a = t.input || {};
@@ -420,7 +423,7 @@
     if (g) {
       var what = g.getAttribute('data-go');
       if (what === 'stop') { MVNav.stop(true); renderSheet(); }
-      else if (what === 'maps') { if (!call('openApp', 'com.google.android.apps.maps')) toast('Disponível no carro'); else closeSheet(); }
+      else if (what === 'maps') { if (!call('openApp', pick(MAPS) || MAPS[0])) toast('Disponível no carro'); else closeSheet(); }
       else if (what === 'home') {   // o endereço é localizado na hora, pelo mapa: nada de coordenada chutada
         finderMsg = 'Localizando sua casa…'; renderSheet();
         geocode('Rua 3500, 97, Balneário Camboriú', function (res) {

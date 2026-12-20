@@ -337,7 +337,7 @@ public class PanelActivity extends Activity {
             if (list == null || list.isEmpty()) return null;
             MediaController playing = null, spotify = null, first = list.get(0);
             for (MediaController c : list) {
-                if ("com.spotify.music".equals(c.getPackageName())) spotify = c;
+                if ("com.spotify.music".equals(c.getPackageName()) || "com.vivid.music.byd".equals(c.getPackageName())) spotify = c;
                 PlaybackState st = c.getPlaybackState();
                 if (st != null && st.getState() == PlaybackState.STATE_PLAYING && playing == null) playing = c;
             }
@@ -973,6 +973,41 @@ public class PanelActivity extends Activity {
         } catch (Throwable ignore) { }
     }
 
+    /** Procura câmeras por outros caminhos além da lista normal do Android. Só abre e fecha; não grava nada. */
+    @SuppressWarnings("deprecation")
+    private String cameraProbe() {
+        final StringBuilder sb = new StringBuilder();
+        try { sb.append("Câmeras pelo caminho antigo: ").append(android.hardware.Camera.getNumberOfCameras()).append('\n'); }
+        catch (Throwable t) { sb.append("Câmeras pelo caminho antigo: erro ").append(t.getClass().getSimpleName()).append('\n'); }
+        try {
+            final android.hardware.camera2.CameraManager cm = (android.hardware.camera2.CameraManager) getSystemService(CAMERA_SERVICE);
+            final String[] res = new String[10];
+            final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(10);
+            for (int i = 0; i < 10; i++) {
+                final int n = i;
+                try {
+                    cm.openCamera(String.valueOf(i), new android.hardware.camera2.CameraDevice.StateCallback() {
+                        @Override public void onOpened(android.hardware.camera2.CameraDevice c) { res[n] = "ABRIU"; try { c.close(); } catch (Throwable ignore) { } latch.countDown(); }
+                        @Override public void onDisconnected(android.hardware.camera2.CameraDevice c) { if (res[n] == null) res[n] = "desconectou"; try { c.close(); } catch (Throwable ignore) { } latch.countDown(); }
+                        @Override public void onError(android.hardware.camera2.CameraDevice c, int e) { res[n] = "erro " + e; try { c.close(); } catch (Throwable ignore) { } latch.countDown(); }
+                    }, ui);
+                } catch (IllegalArgumentException e) { res[n] = "não existe"; latch.countDown(); }
+                catch (SecurityException e) { res[n] = "sem permissão"; latch.countDown(); }
+                catch (Throwable t) { res[n] = t.getClass().getSimpleName(); latch.countDown(); }
+            }
+            latch.await(2500, java.util.concurrent.TimeUnit.MILLISECONDS);
+            sb.append("Abrir câmera à força, de 0 a 9: ");
+            for (int i = 0; i < 10; i++) sb.append(i).append('=').append(res[i] == null ? "sem resposta" : res[i]).append(i < 9 ? ", " : "\n");
+        } catch (Throwable t) { sb.append("Abrir câmera à força: erro ").append(t.getClass().getSimpleName()).append('\n'); }
+        try {
+            String[] dev = new File("/dev").list();
+            StringBuilder v = new StringBuilder();
+            if (dev != null) for (String d : dev) if (d.startsWith("video")) v.append(d).append(new File("/dev/" + d).canRead() ? "(lê) " : "(fechado) ");
+            sb.append("Entradas de vídeo do sistema: ").append(dev == null ? "lista fechada" : v.length() == 0 ? "nenhuma visível" : v.toString()).append('\n');
+        } catch (Throwable t) { sb.append("Entradas de vídeo: erro ").append(t.getClass().getSimpleName()).append('\n'); }
+        return sb.toString();
+    }
+
     private void askClaudeKey() {
         final android.widget.EditText in = new android.widget.EditText(this);
         in.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -1255,6 +1290,7 @@ public class PanelActivity extends Activity {
                 String[] ids = cm.getCameraIdList();
                 sb.append("CÂMERAS que o app enxerga: ").append(ids.length).append(' ').append(java.util.Arrays.toString(ids)).append('\n');
             } catch (Throwable t) { sb.append("CÂMERAS: erro ").append(t.getClass().getSimpleName()).append(' ').append(t.getMessage()).append('\n'); }
+            sb.append(cameraProbe());
             try {
                 PackageManager pm = getPackageManager();
                 sb.append("SPOTIFY: abre pelo ícone ").append(pm.getLaunchIntentForPackage("com.spotify.music") != null ? "sim" : "NÃO");
@@ -1345,7 +1381,8 @@ public class PanelActivity extends Activity {
 
         @android.webkit.JavascriptInterface
         public boolean openSpotify() {
-            boolean ok = openApp("com.spotify.music");
+            // na central da BYD o Spotify que abre é a edição própria dela; o pacote comum não tem tela inicial lá
+            boolean ok = openApp("com.vivid.music.byd") || openApp("com.spotify.music");
             // abre já tocando: se o sistema deixa controlar a música, manda tocar logo depois de abrir
             if (ok) ui.postDelayed(() -> mediaControl("play"), 1800);
             return ok;
@@ -1357,8 +1394,8 @@ public class PanelActivity extends Activity {
             try {
                 if (pkg == null) return false;
                 if (getPackageManager().getLaunchIntentForPackage(pkg) != null) return true;
-                getPackageManager().getPackageInfo(pkg, 0);   // instalado, mesmo sem ícone na tela inicial da central
-                return true;
+                // sem ícone de tela inicial: só serve se declarar alguma tela principal
+                return !getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).setPackage(pkg), 0).isEmpty();
             } catch (Throwable t) { return false; }
         }
 
@@ -1390,7 +1427,7 @@ public class PanelActivity extends Activity {
             try {
                 Intent i = new Intent(Intent.ACTION_VIEW,
                         android.net.Uri.parse("google.navigation:q=" + lat + "," + lon + "&mode=d"));
-                i.setPackage("com.google.android.apps.maps");
+                i.setPackage(getPackageManager().getLaunchIntentForPackage("com.google.android.apps.maps") != null ? "com.google.android.apps.maps" : "app.morphe.android.apps.maps");
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(i);
             } catch (Throwable t) {
