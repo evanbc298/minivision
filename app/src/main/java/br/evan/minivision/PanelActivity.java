@@ -1676,6 +1676,37 @@ public class PanelActivity extends Activity {
         /** Situação de cada liberação, para a tela mostrar com clareza. */
         /** Última posição conhecida (do sistema ou a última que o app viu), para traçar rota antes de o GPS pegar sinal. "lat,lon,idadeEmMinutos" ou "". */
         @android.webkit.JavascriptInterface
+        public String autoInfo() {   // última vez que o app se abriu sozinho, e por qual aviso da central
+            return prefs.getString("autoLast", "");
+        }
+
+        /** Liga ou desliga o MINI VISION como opção de tela inicial da central e abre a escolha do sistema. */
+        @android.webkit.JavascriptInterface
+        public boolean setHome(final boolean on) {
+            try {
+                getPackageManager().setComponentEnabledSetting(new android.content.ComponentName(PanelActivity.this, "br.evan.minivision.HomeAlias"),
+                        on ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+                prefs.edit().putBoolean("homeOn", on).apply();
+                if (on) ui.postDelayed(() -> {
+                    try { startActivity(new Intent(android.provider.Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+                    catch (Throwable t1) { try { startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Throwable ignore) { } }
+                }, 600);
+                return true;
+            } catch (Throwable t) { return false; }
+        }
+
+        @android.webkit.JavascriptInterface
+        public boolean isHome() {
+            try {
+                android.content.pm.ResolveInfo ri = getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+                return ri != null && ri.activityInfo != null && getPackageName().equals(ri.activityInfo.packageName);
+            } catch (Throwable t) { return false; }
+        }
+
+        @android.webkit.JavascriptInterface
+        public boolean homeOn() { return prefs.getBoolean("homeOn", false); }
+
+        @android.webkit.JavascriptInterface
         public String gpsStatus() { try { return gpsStatusText(); } catch (Throwable t) { return "erro"; } }
 
         @android.webkit.JavascriptInterface
@@ -1713,6 +1744,7 @@ public class PanelActivity extends Activity {
             StringBuilder sb = new StringBuilder();
             try {
                 sb.append("Android ").append(android.os.Build.VERSION.RELEASE).append(" · ").append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL).append('\n');
+                sb.append("Abriu sozinho pela última vez: ").append(prefs.getString("autoLast", "nunca")).append("\n");
                 sb.append("GPS: ").append(gpsStatusText()).append("\n");
                 sb.append("Liberações: GPS ").append(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ? "sim" : "NÃO")
                         .append(" · câmera ").append(checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED ? "sim" : "NÃO")

@@ -10,6 +10,6 @@ public class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context ctx, Intent intent) {
         if (!ctx.getSharedPreferences("minivision", Context.MODE_PRIVATE).getBoolean("autoStart", true)) return;
         KeepService.start(ctx);
-        KeepService.openPanel(ctx);
+        KeepService.openPanel(ctx, String.valueOf(intent.getAction()));
     }
 }

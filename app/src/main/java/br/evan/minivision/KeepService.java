@@ -25,10 +25,13 @@ public class KeepService extends Service {
         } catch (Throwable ignore) { }
     }
 
-    static void openPanel(Context ctx) {
+    static void openPanel(Context ctx) { openPanel(ctx, ""); }
+
+    static void openPanel(Context ctx, String why) {
         long now = System.currentTimeMillis();
         if (now - lastOpen < 4000) return;
         lastOpen = now;
+        try { ctx.getSharedPreferences("minivision", Context.MODE_PRIVATE).edit().putString("autoLast", new java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale.US).format(new java.util.Date()) + " · " + why).apply(); } catch (Throwable ignore) { }
         try {
             ctx.startActivity(new Intent(ctx, PanelActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP));
@@ -50,11 +53,15 @@ public class KeepService extends Service {
         } catch (Throwable ignore) { }
         wake = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
-                if (getSharedPreferences("minivision", MODE_PRIVATE).getBoolean("autoStart", true)) openPanel(c);
+                if (getSharedPreferences("minivision", MODE_PRIVATE).getBoolean("autoStart", true)) openPanel(c, String.valueOf(i.getAction()));
             }
         };
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_USER_PRESENT);
+        f.addAction("com.byd.action.ACC_ON");
+        f.addAction("com.byd.action.IGN_ON");
+        f.addAction("com.byd.accmode.ACC_MODE_CHANGED");
+        f.addAction(Intent.ACTION_POWER_CONNECTED);
         registerReceiver(wake, f);
     }
 

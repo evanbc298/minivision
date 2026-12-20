@@ -87,6 +87,18 @@
                 <data android:scheme="minivision" android:host="chaves" />
             </intent-filter>
         </activity>
+        <!-- Opcional, ligado em Sistema: o MINI VISION como tela inicial da central. A central abre a tela inicial sozinha ao ligar. -->
+        <activity-alias
+            android:name=".HomeAlias"
+            android:targetActivity=".PanelActivity"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
         <activity
             android:name=".DiagnosticActivity"
             android:exported="true"
@@ -113,12 +125,19 @@
             </intent-filter>
         </service>
         <service android:name=".KeepService" android:exported="false" />
-        <receiver android:name=".BootReceiver" android:exported="true">
+        <receiver android:name=".BootReceiver" android:exported="true" android:directBootAware="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.USER_UNLOCKED" />
+                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
+                <!-- avisos da própria central BYD quando o carro é ligado -->
+                <action android:name="com.byd.action.ACC_ON" />
+                <action android:name="com.byd.action.IGN_ON" />
+                <action android:name="com.byd.accmode.ACC_MODE_CHANGED" />
             </intent-filter>
         </receiver>
     </application>
