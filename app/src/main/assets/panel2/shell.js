@@ -81,7 +81,7 @@
   var AI = (function () {
     var box = $('ai'), timer = null, typer = null;
     function st(s, label) { box.setAttribute('data-s', s); $('aiState').textContent = label; }
-    function open() { try { paintKey(); } catch (e) {} box.classList.add('on'); $('dkVoice').classList.add('on'); clearTimeout(timer); }
+    function open() { try { paintKey(); } catch (e) {} box.classList.toggle('nocap', !aiCap && aiVoice); box.classList.add('on'); $('dkVoice').classList.add('on'); clearTimeout(timer); }
     function close() { fanTalkOff(); box.classList.remove('on'); $('dkVoice').classList.remove('on'); clearInterval(typer); clearTimeout(timer); }
     function listen() {
       open(); fanTalkOn(); $('aiQ').textContent = ''; $('aiA').textContent = ''; st('listen', 'Ouvindo'); snd('listen');
@@ -134,6 +134,7 @@
       .then(function (x) { var a = x.address || {}; whereTxt = [a.suburb || a.neighbourhood, a.city || a.town || a.village, a.state].filter(Boolean).join(', '); }).catch(function () { whereAt = null; });
   }
   setInterval(whereAmI, 20000); setTimeout(whereAmI, 6000);
+  var aiCap = false; try { aiCap = localStorage.getItem('mvAiCap') === '1'; } catch (e) {}
   var aiVoice = false; try { aiVoice = localStorage.getItem('mvAiVoice') === '1'; } catch (e) {}
   var sample = 0, SAMPLES = ['Quanto tenho de bateria?', 'Como estão os pneus?', 'O carro está trancado?', 'Está carregando?'];
   function carContext() {
@@ -540,6 +541,7 @@
         (function () { var vs = []; try { vs = JSON.parse((MV().listVoices && MV().listVoices()) || '[]'); } catch (e) {}
           return vs.length ? '<div class="rowi"><span>Voz</span><span class="seg">' + vs.slice(0, 8).map(function (v, i) { return '<button data-voz="' + esc(v.name) + '" class="' + (v.on ? 'on' : '') + '">Voz ' + (i + 1) + (v.online ? ' (online)' : '') + '</button>'; }).join('') + '</span></div>' : ''; })() +
         '<div class="rowi"><span>Modelo do assistente</span><span class="seg">' + [['claude-fable-5-2', 'Mais capaz'], ['claude-sonnet-5-5', 'Equilibrado'], ['claude-haiku-5-5', 'Mais rápido']].map(function (m) { return '<button data-model="' + m[0] + '" class="' + (aiModel === m[0] ? 'on' : '') + '">' + m[1] + '</button>'; }).join('') + '</span></div>' +
+        '<div class="rowi"><span>Legenda do assistente</span><span class="seg"><button data-aicap="1" class="' + (aiCap ? 'on' : '') + '">' + (aiCap ? 'Ligada' : 'Desligada') + '</button></span></div>' +
         '<div class="rowi"><span>Assistente fala as respostas</span><span class="seg"><button data-aivoice="1" class="' + (aiVoice ? 'on' : '') + '">' + (aiVoice ? 'Ligado' : 'Desligado') + '</button></span></div>' +
         '<div class="rowi"><span>Voz na navegação</span><span class="seg"><button data-navvoice="1" class="' + (window._navVoice ? 'on' : '') + '">' + (window._navVoice ? 'Ligada' : 'Desligada') + '</button></span></div>' +
         '<div class="rowi"><span>Copiloto de segurança</span><span class="seg"><button data-cop="toggle" class="' + (CP && CP.isOn() ? 'on' : '') + '">' + (CP && CP.isOn() ? 'Ligado' : 'Desligado') + '</button></span></div>' +
@@ -631,6 +633,7 @@
     if (e.target.closest('[data-rkeys]')) { if (!call('receiveKeys')) toast('Disponível no aplicativo instalado'); return; }
     if (e.target.closest('[data-vkey]')) { if (!call('setVoiceKey')) toast('Disponível no aplicativo instalado'); return; }
     var cv = e.target.closest('[data-cvoz]'); if (cv) { call('setCloudVoice', cv.getAttribute('data-cvoz')); setTimeout(renderSheet, 200); return; }
+    if (e.target.closest('[data-aicap]')) { aiCap = !aiCap; try { localStorage.setItem('mvAiCap', aiCap ? '1' : '0'); } catch (e11) {} renderSheet(); return; }
     if (e.target.closest('[data-aivoice]')) { aiVoice = !aiVoice; try { localStorage.setItem('mvAiVoice', aiVoice ? '1' : '0'); } catch (e6) {} renderSheet(); return; }
     if (e.target.closest('[data-navvoice]')) { window._navVoice = !window._navVoice; try { localStorage.setItem('mvNavVoice', window._navVoice ? '1' : '0'); } catch (e7) {} renderSheet(); return; }
     var cp = e.target.closest('[data-cop]'), vo = e.target.closest('[data-voice]');

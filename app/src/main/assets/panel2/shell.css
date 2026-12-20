@@ -445,6 +445,14 @@ button::-moz-focus-inner{border:0}
 .dettag{text-transform:none;letter-spacing:0;font-size:.78em}
 #app:not([data-state=drive]) .dettag{display:none!important}
 
+/* assistente sem legenda: só o efeito de luz e as ondas, maiores */
+.ai.nocap .ai-q,.ai.nocap .ai-a{display:none}
+.ai.nocap{min-height:7.4em}
+.ai.nocap .ai-glow{opacity:.95}
+.ai.nocap .ai-wave{height:2.2em}
+.ai.nocap .ai-top{font-size:1em;padding:.7em 0}
+.ai.nocap .ai-wave i{width:.3em;margin:0 .14em}
+
 /* ---- ajustes para navegadores internos antigos (sem "gap" em caixas flexíveis) ---- */
 #dock>.dk-temp{margin-left:1.6em}
 .infos b{margin-right:.6em}
