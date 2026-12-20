@@ -285,7 +285,8 @@
         '<h3>Preço da energia</h3><div class="rows"><div class="rowi"><span>R$ por kWh</span><span class="seg"><button data-price="-1">‹</button><button class="on">' + (chgPrice ? chgPrice.toFixed(2).replace('.', ',') : 'não definido') + '</button><button data-price="1">›</button></span></div></div>' +
         (chgHist.length ? '<h3>Últimas recargas</h3><div class="rows">' + chgHist.slice(0, 5).map(function (c) { var st = chgStats(c), t = new Date(c.t0);
           return row(('0' + t.getDate()).slice(-2) + '/' + ('0' + (t.getMonth() + 1)).slice(-2) + ' · ' + c.soc0 + '% → ' + c.soc1 + '%', st ? kwhTxt(st.kwh) + ' · ' + dur(st.min) + (st.cost != null ? ' · ' + money(st.cost) : '') : ''); }).join('') + '</div>' : '') +
-        '<p class="note">A energia é estimada pela variação da bateria (' + BATT_KWH + ' kWh). O app só registra enquanto está aberto.</p>';
+        '<p class="note">A energia é estimada pela variação da bateria (' + BATT_KWH + ' kWh). O app só registra enquanto está aberto.</p>' +
+        '<p class="note">Sinais do carro: tomada ' + (d.gunRaw == null ? '--' : d.gunRaw) + ' · estado ' + (d.chStateRaw == null ? '--' : d.chStateRaw) + ' · potência ' + (d.chargePower == null ? '--' : d.chargePower) + ' · tipo ' + (d.chargeType == null ? '--' : d.chargeType) + '</p>';
     },
     tyres: function (d) {
       var ok = !(d.tyre && d.tyre !== 0);
@@ -408,6 +409,7 @@
 
   // ---------- estado do carro ----------
   var booted = false, wasOver = false, socSaid = 101, doorSaid = false;
+  var socSeen = null, socRiseAt = 0;
   var state = '', trip = { km: 0, t0: 0, last: 0 };
   function gearOf(d) { if (d.reverse) return 'R'; if (d.gearRaw === 3 || d.gearRaw == null) return 'P'; return 'D'; }
   function turnDir(t) { return t === 2 ? -1 : t === 3 ? 1 : 0; }
@@ -440,7 +442,10 @@
   var realLast = null;
   setTimeout(function () { if (!last || last.ok == null) applyCar({ ok: false }); }, 4000);   // nenhum dado chegou: trata como sem carro
   function applyCar(d) {
-    if (!d) return; last = d; if (window.MVWelcome && MVWelcome.isOpen()) MVWelcome.paint();
+    if (!d) return;
+    if (d.plugged && !d.charging && d.soc != null) { if (socSeen != null && d.soc > socSeen) socRiseAt = Date.now(); if (Date.now() - socRiseAt < 20 * 60000) d.charging = true; }
+    if (d.soc != null) socSeen = d.soc; if (!d.plugged) socRiseAt = 0;
+    last = d; if (window.MVWelcome && MVWelcome.isOpen()) MVWelcome.paint();
     noCar = d.ok === false || (d.gearRaw == null && d.soc == null);
     paintNoCar();
     if (noCar || forceDrive) {   // celular, ou "ver a via agora": anda pela velocidade do GPS, sem inventar dados do carro
@@ -534,8 +539,8 @@
   // música tocando (o app nativo avisa) e avisos do carro
   window.updateMedia = function (m) {
     var el = document.querySelector('[data-card=media] .sub span'), lab = document.querySelector('[data-card=media] .clabel');
-    if (!m || !m.have) { lab.textContent = 'Música'; el.textContent = (m && m.perm === false) ? 'Toque em Permitir para controlar a música daqui' : 'Nada tocando';
-      var pb = document.querySelector('[data-card=media] .link'); if (pb) { var need = !!(m && m.perm === false); pb.textContent = need ? 'Permitir' : 'Abrir'; pb.setAttribute('data-act', need ? 'openNotifAccess' : 'openSpotify'); }
+    if (!m || !m.have) { lab.textContent = 'Música'; var inCar = !!(last && last.ok); el.textContent = (m && m.perm === false) ? (inCar ? 'Use os botões para tocar, pausar e pular' : 'Toque em Permitir para controlar a música daqui') : 'Nada tocando';
+      var pb = document.querySelector('[data-card=media] .link'); if (pb) { var need = !!(m && m.perm === false) && !inCar; pb.textContent = need ? 'Permitir' : 'Abrir'; pb.setAttribute('data-act', need ? 'openNotifAccess' : 'openSpotify'); }
       return; }
     lab.textContent = m.title || 'Música'; el.textContent = m.artist || 'Spotify';
     var pl = document.querySelector('[data-card=media] .link'); if (pl) { pl.textContent = 'Abrir'; pl.setAttribute('data-act', 'openSpotify'); }

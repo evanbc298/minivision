@@ -379,7 +379,18 @@ public class PanelActivity extends Activity {
 
     private void mediaControl(String action) {
         MediaController c = currentController();
-        if (c == null) return;
+        if (c == null) {
+            // sem acesso ao tocador (a central não deixa liberar): manda a tecla de mídia, que o Spotify atende
+            int code = "next".equals(action) ? android.view.KeyEvent.KEYCODE_MEDIA_NEXT : "prev".equals(action) ? android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                    : "play".equals(action) ? android.view.KeyEvent.KEYCODE_MEDIA_PLAY : "pause".equals(action) ? android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
+                    : android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+            try {
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+                am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code));
+                am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code));
+            } catch (Throwable ignore) { }
+            return;
+        }
         MediaController.TransportControls tc = c.getTransportControls();
         PlaybackState st = c.getPlaybackState();
         switch (action) {

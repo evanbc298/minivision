@@ -351,6 +351,12 @@ input.mini{width:9em;height:2.3em;border-radius:.6em;border:1px solid var(--line
 
 .ai-link{margin-top:.6em;font-size:.85em;color:rgba(255,255,255,.75);text-decoration:underline;text-align:left}
 
+/* pente fino da central: sem contorno de foco nos botões; na recarga a autonomia já aparece no painel */
+button:focus,input:focus,a:focus,[tabindex]:focus{outline:none}
+button::-moz-focus-inner{border:0}
+[data-state=charge] .tag-range{display:none}
+.link{white-space:nowrap}.crow.sub span{min-width:0;padding-right:.8em}
+
 /* ---- ajustes para navegadores internos antigos (sem "gap" em caixas flexíveis) ---- */
 #dock>.dk-temp{margin-left:1.6em}
 .infos b{margin-right:.6em}

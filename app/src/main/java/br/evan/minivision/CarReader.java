@@ -194,6 +194,7 @@ public final class CarReader {
         boolean charging = (chState != null && chState > 0) || (pw != null && pw > 0.1);
         boolean plugged = charging || (gun != null && gun >= 2);
         m.put("plugged", plugged);
+        put(m, "gunRaw", gun); put(m, "chStateRaw", chState);
         m.put("charging", charging);
         put(m, "chargeType", intOrNull("getChargingType"));
         put(m, "smartCharge", intOrNull("getSmartChargingState"));
