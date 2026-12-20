@@ -197,7 +197,11 @@
         return { lat: la, lon: lo, label: String(x.display_name || '').split(',').slice(0, 3).join(','), km: km }; }));
     }).catch(function () { done(null); });
   }
-  function goTo(dest) { if (!window.MVNav) return; closeSheet(); MVNav.start(dest); }
+  var recents = []; try { recents = JSON.parse(localStorage.getItem('mvRecents') || '[]'); } catch (e) {}
+  function goTo(dest) { if (!window.MVNav) return; closeSheet(); if (window.MVWelcome) MVWelcome.close();
+    if (dest && dest.label && dest.label !== 'Casa') { recents = [{ lat: dest.lat, lon: dest.lon, label: dest.label }].concat(recents.filter(function (r) { return r.label !== dest.label; })).slice(0, 4); try { localStorage.setItem('mvRecents', JSON.stringify(recents)); } catch (e) {} }
+    MVNav.start(dest); }
+  function goHome(fail) { geocode('Rua 3500, 97, Balneário Camboriú', function (res) { if (res && res.length) goTo({ lat: res[0].lat, lon: res[0].lon, label: 'Casa' }); else fail(res == null ? 'Sem conexão para localizar o endereço.' : 'Não achei o endereço de casa no mapa.'); }); }
   function runFind() {
     var el = $('finderIn'); finderQ = el ? el.value.trim() : finderQ; if (!finderQ) return;
     if (el) el.blur();   // recolhe o teclado para a lista aparecer inteira
@@ -312,7 +316,7 @@
     $('sbody').innerHTML = VIEWS[tab](last); paintIcons($('sbody'));
   }
   var autoSplit = false;
-  function openSheet(t) { tab = t || tab;
+  function openSheet(t) { tab = t || tab; if (window.MVWelcome) MVWelcome.close();
     // na recarga em tela cheia o painel da direita está recolhido: abre-o para os controles aparecerem
     if ($('app').getAttribute('data-state') === 'charge' && !$('app').classList.contains('split')) { $('app').classList.add('split'); autoSplit = true; if (has3d) setTimeout(function () { Car3D.resize(); }, 60); }
     renderSheet(); $('sheet').classList.add('on'); $('sheet').setAttribute('aria-hidden', 'false'); $('dkCar').classList.add('on'); }
@@ -395,7 +399,7 @@
   var blink = false;
   setInterval(function () { blink = !blink; var dir = turnDir(last.turnLight); $('turnL').classList.toggle('on', blink && dir < 0); $('turnR').classList.toggle('on', blink && dir > 0); }, 430);
 
-  function setState(s) {
+  function setState(s) { if (s !== 'park' && window.MVWelcome) MVWelcome.close();
     if (s === state) return; state = s; $('app').setAttribute('data-state', s);
     if (has3d) { Car3D.setMode(s === 'drive' ? 'drive' : 'park'); Car3D.setCharge(s === 'charge', !!last.charging); setTimeout(function () { Car3D.resize(); }, 60); }
     $('app').classList.remove('split'); $('chgMap').lastElementChild.textContent = 'Mapa';
@@ -421,7 +425,7 @@
   var realLast = null;
   setTimeout(function () { if (!last || last.ok == null) applyCar({ ok: false }); }, 4000);   // nenhum dado chegou: trata como sem carro
   function applyCar(d) {
-    if (!d) return; last = d;
+    if (!d) return; last = d; if (window.MVWelcome && MVWelcome.isOpen()) MVWelcome.paint();
     noCar = d.ok === false || (d.gearRaw == null && d.soc == null);
     paintNoCar();
     if (noCar || forceDrive) {   // celular, ou "ver a via agora": anda pela velocidade do GPS, sem inventar dados do carro
@@ -519,8 +523,112 @@
   var gpsHook = window.updateGps;
   window.updateGps = function (lat, lon, h) { if (gpsHook) gpsHook(lat, lon, h); if (window.MVStreets) MVStreets.onGps(lat, lon, h);
     if (noCar || forceDrive) applyCar(last); };
+  // ---------- Boas-vindas: ao abrir, com o carro parado ----------
+  window.MVWelcome = (function () {
+    var el = $('welcome'), open = false, timer = null, spoken = false, wx = null, city = '', userName = 'Evan';
+    try { userName = localStorage.getItem('mvUser') || 'Evan'; var c = JSON.parse(localStorage.getItem('mvWx') || 'null'); if (c && Date.now() - c.t < 3 * 3600000) { wx = c.wx; city = c.city || ''; } } catch (e) {}
+    var WD = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'], MO = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+    function greet() { var h = new Date().getHours(); return h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
+    function sky(code, day) {   // códigos de tempo do serviço de previsão
+      if (code === 0) return [day ? 'sun' : 'moon', day ? 'Céu limpo' : 'Noite limpa'];
+      if (code <= 2) return [day ? 'partly' : 'moon', 'Poucas nuvens']; if (code === 3) return ['cloud', 'Nublado'];
+      if (code === 45 || code === 48) return ['fog', 'Neblina']; if (code >= 51 && code <= 57) return ['rain', 'Garoa'];
+      if (code >= 61 && code <= 67) return ['rain', code >= 65 ? 'Chuva forte' : 'Chuva']; if (code >= 80 && code <= 82) return ['rain', code === 82 ? 'Pancadas fortes' : 'Pancadas de chuva'];
+      if (code >= 95) return ['storm', 'Trovoadas']; if (code >= 71 && code <= 77) return ['cloud', 'Frio intenso']; return ['cloud', 'Tempo instável'];
+    }
+    var ICON = {
+      sun: '<circle cx="24" cy="24" r="8.5"/><path d="M24 5v5M24 38v5M5 24h5M38 24h5M10.6 10.6l3.5 3.5M33.9 33.9l3.5 3.5M10.6 37.4l3.5-3.5M33.9 14.1l3.5-3.5"/>',
+      moon: '<path d="M33 29.5A13.5 13.5 0 0 1 18.5 11 13.5 13.5 0 1 0 37 29.5a13.6 13.6 0 0 1-4 0z"/>',
+      partly: '<circle cx="17" cy="17" r="6"/><path d="M17 5v3M5 17h3M8.5 8.5l2.1 2.1M25.5 8.5l-2.1 2.1"/><path d="M16 38h18a7 7 0 0 0 .6-14 9.5 9.5 0 0 0-18.2 2.3A6 6 0 0 0 16 38z"/>',
+      cloud: '<path d="M13 36h22a8 8 0 0 0 .7-16 11 11 0 0 0-21.2 2.7A7 7 0 0 0 13 36z"/>',
+      rain: '<path d="M13 29h22a8 8 0 0 0 .7-16 11 11 0 0 0-21.2 2.7A7 7 0 0 0 13 29z"/><path d="M16 35l-2 5M24 35l-2 5M32 35l-2 5"/>',
+      storm: '<path d="M13 28h22a8 8 0 0 0 .7-16 11 11 0 0 0-21.2 2.7A7 7 0 0 0 13 28z"/><path d="M25 30l-5 7h6l-3 6"/>',
+      fog: '<path d="M13 26h22a8 8 0 0 0 .7-16 11 11 0 0 0-21.2 2.7A7 7 0 0 0 13 26z"/><path d="M10 32h28M14 38h20"/>'
+    };
+    function tip() {
+      var h = new Date().getHours(), day = wx ? !!wx.day : (h >= 6 && h < 18);
+      if (wx) {
+        if (wx.code >= 95) return ['storm', 'Trovoadas na região: se puder, espere a pior parte passar antes de sair.'];
+        if (wx.code >= 51) return ['rain', 'Está chovendo: farol baixo ligado e o dobro da distância do carro da frente.'];
+        if (wx.code === 45 || wx.code === 48) return ['fog', 'Neblina: farol baixo, velocidade menor e nada de farol alto.'];
+        if (wx.rain >= 60) return ['rain', 'Chance de chuva de ' + wx.rain + '% hoje: vale levar o guarda-chuva.'];
+        if (day && wx.uv >= 8) return ['sun', 'Sol muito forte hoje (UV ' + Math.round(wx.uv) + '): protetor solar e uma água no carro.'];
+        if (day && wx.temp >= 30) return ['sun', 'Dia quente, ' + Math.round(wx.temp) + '°: leve água e não deixe nada sensível ao calor no carro.'];
+        if (wx.wind >= 40) return ['cloud', 'Vento forte, ' + Math.round(wx.wind) + ' km/h: segure firme o volante em pontes e trechos abertos.'];
+        if (wx.temp <= 14) return ['cloud', 'Está frio, ' + Math.round(wx.temp) + '°: um casaco no banco de trás nunca atrapalha.'];
+      }
+      if (!day) return ['moon', 'À noite, atenção redobrada a motos e pedestres. Boa viagem.'];
+      return ['sun', wx ? 'Tempo firme para dirigir. Boa viagem.' : 'Tudo pronto. Boa viagem.'];
+    }
+    function carLine() {
+      var d = last || {}, a = [];
+      if (d.soc != null) a.push('Bateria ' + d.soc + '%'); if (d.rangeKm != null) a.push(d.rangeKm + ' km de autonomia');
+      if (d.tyre === 0) a.push('pneus em ordem'); else if (d.tyre != null) a.push('confira os pneus');
+      return a.join(' · ');
+    }
+    function svg(k) { return '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + ICON[k] + '</svg>'; }
+    function paint() {
+      if (!open) return;
+      var n = new Date(), t = tip(), s = wx ? sky(wx.code, wx.day) : null, low = last && last.soc != null && last.soc < 25;
+      $('wDate').textContent = WD[n.getDay()] + ', ' + n.getDate() + ' de ' + MO[n.getMonth()] + ' · ' + ('0' + n.getHours()).slice(-2) + ':' + ('0' + n.getMinutes()).slice(-2);
+      $('wHello').textContent = greet() + ', ' + userName;
+      $('wWx').style.display = wx ? '' : 'none';
+      if (wx) {
+        $('wIcon').innerHTML = svg(s[0]); $('wTemp').textContent = Math.round(wx.temp) + '°';
+        $('wSky').textContent = s[1] + (city ? ' · ' + city : '');
+        $('wMore').textContent = ['Máx ' + Math.round(wx.max) + '°', 'mín ' + Math.round(wx.min) + '°', 'chuva ' + wx.rain + '%'].concat(wx.day && wx.uv != null ? ['UV ' + Math.round(wx.uv)] : []).join(' · ');
+      }
+      $('wTipIcon').innerHTML = svg(low ? 'storm' : t[0]);
+      $('wTip').textContent = low ? 'Bateria em ' + last.soc + '%: vale recarregar antes de um trajeto longo.' : t[1];
+      $('wCar').textContent = carLine();
+      $('wDest').innerHTML = '<button data-w="home">Casa</button>' + recents.slice(0, 3).map(function (r, i) { return '<button data-w="r' + i + '">' + esc(String(r.label).split(',')[0]) + '</button>'; }).join('') + '<button data-w="find" class="ghost">Buscar destino</button>';
+    }
+    function say() {
+      if (spoken || !open || !aiVoice) return; spoken = true;
+      var s = wx ? sky(wx.code, wx.day) : null;
+      call('speak', greet() + ', ' + userName + '. ' + (wx ? Math.round(wx.temp) + ' graus, ' + s[1].toLowerCase() + (city ? ' em ' + city : '') + '. ' : '') + $('wTip').textContent);
+    }
+    function fetchWx() {
+      var g = window._gps, p = g ? { lat: g.lat, lon: g.lon } : null;
+      if (!p) { try { p = JSON.parse(localStorage.getItem('mvLastPos') || 'null'); } catch (e) {} }
+      if (!p) return false;
+      try { localStorage.setItem('mvLastPos', JSON.stringify(p)); } catch (e) {}
+      fetch('https://api.open-meteo.com/v1/forecast?latitude=' + p.lat.toFixed(3) + '&longitude=' + p.lon.toFixed(3) +
+        '&current=temperature_2m,weather_code,is_day,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max&timezone=auto&forecast_days=1')
+        .then(function (r) { return r.json(); }).then(function (j) {
+          var c = j.current, d = j.daily; if (!c || !d) return;
+          wx = { temp: c.temperature_2m, code: c.weather_code, day: c.is_day, wind: c.wind_speed_10m, max: d.temperature_2m_max[0], min: d.temperature_2m_min[0], rain: d.precipitation_probability_max[0] || 0, uv: d.uv_index_max[0] };
+          save(); paint(); setTimeout(say, 400);
+        }).catch(function () {});
+      fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=pt-BR&lat=' + p.lat + '&lon=' + p.lon)
+        .then(function (r) { return r.json(); }).then(function (x) { var a = x.address || {}; city = a.city || a.town || a.village || a.municipality || ''; save(); paint(); }).catch(function () {});
+      return true;
+    }
+    function save() { try { localStorage.setItem('mvWx', JSON.stringify({ t: Date.now(), wx: wx, city: city })); } catch (e) {} }
+    function arm(ms) { clearTimeout(timer); timer = setTimeout(close, ms); }
+    function close() { if (!open) return; open = false; clearTimeout(timer); el.classList.remove('on'); el.classList.add('out'); setTimeout(function () { el.classList.remove('out'); el.style.display = 'none'; }, 700); }
+    function show() {
+      if (open || !el) return; open = true; spoken = false; el.style.display = 'flex'; paint();
+      requestAnimationFrame(function () { el.classList.add('on'); });
+      var tries = 0; (function need() { if (!open) return; if (!fetchWx() && tries++ < 10) setTimeout(need, 1500); })();
+      setTimeout(say, 3500); arm(16000);
+    }
+    if (el) {
+      el.addEventListener('pointerdown', function () { arm(30000); });
+      el.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-w]'); if (!b) return; var w = b.getAttribute('data-w');
+        if (w === 'close') close();
+        else if (w === 'find') { close(); openSheet('nav'); }
+        else if (w === 'home') { b.textContent = 'Localizando…'; goHome(function (msg) { toast(msg); b.textContent = 'Casa'; }); }
+        else { var r = recents[parseInt(w.slice(1), 10)]; if (r) goTo(r); }
+      });
+    }
+    return { show: show, close: close, paint: paint, isOpen: function () { return open; }, setName: function (n) { userName = n || 'Evan'; try { localStorage.setItem('mvUser', userName); } catch (e) {} } };
+  })();
+
   function tick() { var n = new Date(); $('clock').textContent = ('0' + n.getHours()).slice(-2) + ':' + ('0' + n.getMinutes()).slice(-2); }
   tick(); setInterval(tick, 15000);
   paintIcons(); markDot(); boot3d(); bootMap(); if (window.MVStreets) MVStreets.setAerial(aerial);
+  setTimeout(function () { if (state !== 'drive') MVWelcome.show(); }, 900);
   if (window.MVDemo && window.MVDemo.auto) window.MVDemo.start();
 })();

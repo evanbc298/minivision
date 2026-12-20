@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>MINI VISION</title>
 <link rel="stylesheet" href="../panel/vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="shell.css?v=85">
+<link rel="stylesheet" href="shell.css?v=86">
 </head>
 <body>
 <div id="app" data-state="park">
@@ -80,6 +80,19 @@
 
   <section id="right" class="mappanel" aria-label="Mapa">
     <div id="map"></div>
+    <div id="welcome" style="display:none" aria-label="Boas-vindas">
+      <div class="w-aurora"></div>
+      <button class="w-x" data-w="close" aria-label="Fechar">Ver o mapa</button>
+      <div class="w-in">
+        <div class="w-date" id="wDate"></div>
+        <h1 id="wHello"></h1>
+        <div class="w-wx" id="wWx"><span class="w-icon" id="wIcon"></span><span class="w-temp" id="wTemp"></span><span class="w-col"><b id="wSky"></b><small id="wMore"></small></span></div>
+        <div class="w-tip"><span id="wTipIcon"></span><p id="wTip"></p></div>
+        <div class="w-car" id="wCar"></div>
+        <div class="w-q">Para onde vamos?</div>
+        <div class="w-dest" id="wDest"></div>
+      </div>
+    </div>
     <div class="status" id="status">
       <span class="st-l"><i data-ic="lock" id="stLock"></i><span id="clock">--:--</span><span id="outTemp">--°</span><i data-ic="drop" id="stRain" class="strain"></i></span>
       <span class="st-r"><i data-ic="user"></i><span>Evan</span></span>
@@ -108,17 +121,17 @@
 
   <div class="toast" id="toast"></div>
 </div>
-<script>window.MV_GLB="../panel/models/mini.glb";window.MV_VERSION="5.7 (85)";</script>
+<script>window.MV_GLB="../panel/models/mini.glb";window.MV_VERSION="5.8 (86)";</script>
 <script src="../panel/vendor/leaflet/leaflet.js"></script>
-<script src="map.js?v=85"></script>
-<script src="nav.js?v=85"></script>
+<script src="map.js?v=86"></script>
+<script src="nav.js?v=86"></script>
 <script src="../panel/vendor/three/three.min.js"></script>
 <script src="../panel/vendor/three/GLTFLoader.js"></script>
-<script src="car3d.js?v=85"></script>
-<script src="streets.js?v=85"></script>
-<script src="sounds.js?v=85"></script>
-<script src="copilot.js?v=85"></script>
-<script src="demo.js?v=85"></script>
-<script src="shell.js?v=85"></script>
+<script src="car3d.js?v=86"></script>
+<script src="streets.js?v=86"></script>
+<script src="sounds.js?v=86"></script>
+<script src="copilot.js?v=86"></script>
+<script src="demo.js?v=86"></script>
+<script src="shell.js?v=86"></script>
 </body>
 </html>

@@ -305,3 +305,34 @@ input.mini{width:9em;height:2.3em;border-radius:.6em;border:1px solid var(--line
 #car3d{opacity:0;transition:opacity .9s ease}#car3d.ready{opacity:1}
 
 #sheet h3{font-size:.8em;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--tx3,#8a8f98);margin:1.5em 0 .6em}
+
+/* ---------- Boas-vindas ---------- */
+#welcome{position:absolute;inset:0;z-index:1500;background:#0b0c0e;align-items:center;overflow:hidden;opacity:0;transition:opacity .7s ease}
+#welcome.on{opacity:1}#welcome.out{opacity:0}
+.w-aurora{position:absolute;width:46em;height:46em;right:-16em;top:-20em;border-radius:50%;background:radial-gradient(closest-side,rgba(62,106,225,.30),rgba(62,106,225,.08) 55%,transparent 72%);animation:wdrift 14s ease-in-out infinite alternate}
+.w-aurora:after{content:"";position:absolute;width:30em;height:30em;left:-20em;top:34em;border-radius:50%;background:radial-gradient(closest-side,rgba(255,176,92,.13),transparent 70%)}
+@keyframes wdrift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-5em,4em,0) scale(1.12)}}
+.w-in{position:relative;padding:0 4.2em;width:100%;display:flex;flex-direction:column;align-items:flex-start}
+.w-in>*{opacity:0;transform:translateY(1.1em)}
+#welcome.on .w-in>*{animation:wup .9s cubic-bezier(.2,.7,.2,1) forwards}
+#welcome.on .w-in>*:nth-child(1){animation-delay:.25s}#welcome.on .w-in>*:nth-child(2){animation-delay:.4s}#welcome.on .w-in>*:nth-child(3){animation-delay:.7s}
+#welcome.on .w-in>*:nth-child(4){animation-delay:.95s}#welcome.on .w-in>*:nth-child(5){animation-delay:1.15s}#welcome.on .w-in>*:nth-child(6){animation-delay:1.45s}#welcome.on .w-in>*:nth-child(7){animation-delay:1.6s}
+@keyframes wup{to{opacity:1;transform:none}}
+.w-date{font-size:.82em;letter-spacing:.16em;text-transform:uppercase;color:var(--tx2)}
+#welcome h1{font-size:3.5em;font-weight:300;letter-spacing:-.02em;line-height:1.1;margin:.18em 0 .55em}
+.w-wx{display:flex;align-items:center;gap:1.1em;margin-bottom:1.5em}
+.w-icon{width:3.6em;height:3.6em;color:#ffcf7a;flex:none}.w-icon svg{width:100%;height:100%}
+.w-temp{font-size:3.4em;font-weight:200;line-height:1}
+.w-col{display:flex;flex-direction:column;gap:.3em;padding-left:1.1em;border-left:1px solid var(--line)}
+.w-col b{font-size:1.1em;font-weight:400}.w-col small{font-size:.85em;color:var(--tx2)}
+.w-tip{display:flex;align-items:center;gap:.9em;max-width:34em;padding:.95em 1.2em;border-radius:1em;background:rgba(255,255,255,.045);border:1px solid var(--line)}
+.w-tip span{width:1.7em;height:1.7em;flex:none;color:#8fb0ff}.w-tip svg{width:100%;height:100%}
+.w-tip p{font-size:1em;line-height:1.4;margin:0}
+.w-car{font-size:.88em;color:var(--tx2);margin:1.1em 0 2em;min-height:1.2em}
+.w-q{font-size:.82em;letter-spacing:.16em;text-transform:uppercase;color:var(--tx2);margin-bottom:.8em}
+.w-dest{display:flex;flex-wrap:wrap;gap:.7em}
+.w-dest button{height:3.1em;padding:0 1.5em;border-radius:1.55em;border:0;background:#f2f3f5;color:#0c0d0f;font:inherit;font-size:.95em;font-weight:500;max-width:15em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.w-dest button+button{background:rgba(255,255,255,.09);color:var(--tx)}
+.w-dest button.ghost{background:transparent;border:1px solid rgba(255,255,255,.22);color:var(--tx)}
+.w-dest button:active,.w-x:active{transform:scale(.97)}
+.w-x{position:absolute;right:1.6em;top:1.4em;z-index:2;height:2.6em;padding:0 1.2em;border-radius:1.3em;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--tx2);font:inherit;font-size:.85em}
