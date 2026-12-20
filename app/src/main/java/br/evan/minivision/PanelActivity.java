@@ -240,6 +240,9 @@ public class PanelActivity extends Activity {
             if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
                 lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 2000, 5f, listener, Looper.getMainLooper());
             }
+            try {   // aproveita a posição que qualquer outro app da central já estiver recebendo
+                lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 2000, 5f, listener, Looper.getMainLooper());
+            } catch (Throwable ignore) { }
         } catch (Throwable ignored) {
         }
     }
@@ -1206,6 +1209,24 @@ public class PanelActivity extends Activity {
         }
 
         /** Situação de cada liberação, para a tela mostrar com clareza. */
+        /** Última posição conhecida (do sistema ou a última que o app viu), para traçar rota antes de o GPS pegar sinal. "lat,lon,idadeEmMinutos" ou "". */
+        @android.webkit.JavascriptInterface
+        public String lastPos() {
+            try {
+                Location best = null;
+                if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+                    for (String prov : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER}) {
+                        try { Location l = lm.getLastKnownLocation(prov); if (l != null && (best == null || l.getTime() > best.getTime())) best = l; } catch (Throwable ignore) { }
+                    }
+                }
+                if (best != null) return best.getLatitude() + "," + best.getLongitude() + "," + Math.max(0, (System.currentTimeMillis() - best.getTime()) / 60000);
+                int la = prefs.getInt("lastLat", 0), lo = prefs.getInt("lastLon", 0);
+                if (la != 0 || lo != 0) return (la / 1e6) + "," + (lo / 1e6) + ",-1";
+            } catch (Throwable ignore) { }
+            return "";
+        }
+
         @android.webkit.JavascriptInterface
         public String permStatus() {
             try {

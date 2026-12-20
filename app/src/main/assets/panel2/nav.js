@@ -165,9 +165,16 @@ var MVNav = (function () {
     document.getElementById('navRoad').textContent = 'Calculando rota…';
     document.getElementById('navDist').textContent = '--';
     var from = opts.from || window._gps;
+    window._navWaiting = null;
     if (!from && !opts.route) {
-      document.getElementById('navRoad').textContent = 'Sem GPS ainda — aguardando posição…';
-      say('Aguardando o sinal de GPS para traçar a rota.');
+      // sem sinal agora (garagem, por exemplo): parte da última posição conhecida e avisa
+      var lp = ''; try { lp = (window.MiniVision && window.MiniVision.lastPos && window.MiniVision.lastPos()) || ''; } catch (e) {}
+      var q = lp.split(',');
+      if (q.length >= 2 && isFinite(parseFloat(q[0])) && isFinite(parseFloat(q[1]))) { from = { lat: parseFloat(q[0]), lon: parseFloat(q[1]) }; window._navFromLast = true; }
+    }
+    if (!from && !opts.route) {
+      document.getElementById('navRoad').textContent = 'Sem sinal de GPS. A rota aparece assim que o carro pegar sinal.';
+      window._navWaiting = dest;   // quando a posição chegar, a rota é traçada sozinha
       return;
     }
     var ready = opts.route ? Promise.resolve(opts.route) : fetchRoute(from, dest);

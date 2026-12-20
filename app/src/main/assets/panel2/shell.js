@@ -599,6 +599,7 @@
 
   var gpsHook = window.updateGps;
   window.updateGps = function (lat, lon, h) { if (gpsHook) gpsHook(lat, lon, h); if (window.MVStreets) MVStreets.onGps(lat, lon, h);
+    if (window._navWaiting && window.MVNav) { var wd = window._navWaiting; window._navWaiting = null; MVNav.start(wd); }
     if (noCar || forceDrive) applyCar(last); };
   // ---------- Boas-vindas: ao abrir, com o carro parado ----------
   window.MVWelcome = (function () {
