@@ -347,3 +347,5 @@ input.mini{width:9em;height:2.3em;border-radius:.6em;border:1px solid var(--line
 .w-tip.think p{opacity:.45;animation:wpulse 1.1s ease-in-out infinite alternate}
 @keyframes wpulse{to{opacity:.9}}
 .infos{max-width:10.5em}.infos div{align-items:flex-start;line-height:1.25}.infos b{margin-top:.42em;flex:none}
+
+.ai .ai-vkey{display:none}.ai.novoice .ai-vkey{display:block;margin-top:.5em}

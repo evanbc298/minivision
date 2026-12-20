@@ -151,14 +151,15 @@
   window.onAssistantReply = function (text) { AI.reply(text); };
   window.onVoiceKey = function () {   // com a voz natural conectada, ela passa a falar as respostas
     if (MV().hasVoiceKey && MV().hasVoiceKey()) { aiVoice = true; try { localStorage.setItem('mvAiVoice', '1'); } catch (e) {} toast('Voz natural conectada'); }
-    if ($('sheet').classList.contains('on')) renderSheet(); };
+    paintKey(); if ($('sheet').classList.contains('on')) renderSheet(); };
   var voiceErrAt = 0;
   window.onVoiceError = function (m) { if (Date.now() - voiceErrAt > 20000) { voiceErrAt = Date.now(); toast('Voz indisponível: ' + m); } };
   window.onAssistantKey = function () { paintKey(); if ($('sheet').classList.contains('on')) renderSheet(); if (MV().hasAssistantKey && MV().hasAssistantKey()) toast('Claude conectado'); };
   $('dkVoice').addEventListener('click', function () { AI.listen(); });
   $('aiX').addEventListener('click', function () { AI.close(); });
   // sem chave do Claude: o próprio cartão oferece o atalho para colar, sem precisar achar no menu
-  function paintKey() { $('ai').classList.toggle('nokey', !!MV().hasAssistantKey && !MV().hasAssistantKey()); }
+  function paintKey() { $('ai').classList.toggle('nokey', !!MV().hasAssistantKey && !MV().hasAssistantKey()); $('ai').classList.toggle('novoice', !!MV().hasVoiceKey && !MV().hasVoiceKey()); }
+  $('aiVKey').addEventListener('click', function () { AI.hold(); if (!call('setVoiceKey')) toast('Disponível no aplicativo instalado'); });
   $('aiKey').addEventListener('click', function () { AI.hold(); if (!call('setAssistantKey')) toast('Disponível no aplicativo instalado'); });
   $('aiForm').addEventListener('submit', function (e) { e.preventDefault(); var v = $('aiIn').value.trim(); if (!v) return; $('aiIn').value = ''; $('aiIn').blur(); AI.heard(v); });
   $('aiIn').addEventListener('focus', function () { AI.hold(); });
@@ -301,13 +302,13 @@
       return '<h2>Sistema</h2><div class="rows">' + row('MINI VISION', window.MV_VERSION || 'prévia') + row('Veículo', 'BYD Dolphin Mini') + '</div>' +
         '<div class="rowi"><span>Tomada de recarga</span><span class="seg"><button data-port="FR" class="' + (portSide === 'FR' ? 'on' : '') + '">Dianteira direita</button><button data-port="RL" class="' + (portSide === 'RL' ? 'on' : '') + '">Traseira esquerda</button></span></div>' +
         '<div class="rowi"><span>Assistente (Claude)</span><span class="seg"><button data-sys="setAssistantKey" class="' + (call('hasAssistantKey') && MV().hasAssistantKey ? 'on' : '') + '">' + (MV().hasAssistantKey && MV().hasAssistantKey() ? 'Conectado · trocar chave' : 'Configurar chave') + '</button></span></div>' +
+        (function () { var has = !!(MV().hasVoiceKey && MV().hasVoiceKey()), cur = has && MV().getCloudVoice ? MV().getCloudVoice() : '';
+          return '<div class="rowi"><span>Voz natural (OpenAI)</span><span class="seg"><button data-vkey="1" class="' + (has ? 'on' : '') + '">' + (has ? 'Conectada · trocar chave' : 'Colar a chave') + '</button></span></div>' +
+            (has ? '<div class="rowi"><span>Timbre</span><span class="seg">' + [['marin', 'Marin'], ['coral', 'Coral'], ['shimmer', 'Shimmer'], ['sage', 'Sage']].map(function (v) { return '<button data-cvoz="' + v[0] + '" class="' + (cur === v[0] ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</span></div>' : ''); })() +
         '<div class="rowi"><span>Nome do assistente</span><span class="seg"><input id="aiNameIn" class="mini" type="text" maxlength="16" placeholder="Ex.: Luna" value="' + esc(aiName) + '"><button data-ainame="1">Salvar</button></span></div>' +
         (function () { var vs = []; try { vs = JSON.parse((MV().listVoices && MV().listVoices()) || '[]'); } catch (e) {}
           return vs.length ? '<div class="rowi"><span>Voz</span><span class="seg">' + vs.slice(0, 8).map(function (v, i) { return '<button data-voz="' + esc(v.name) + '" class="' + (v.on ? 'on' : '') + '">Voz ' + (i + 1) + (v.online ? ' (online)' : '') + '</button>'; }).join('') + '</span></div>' : ''; })() +
         '<div class="rowi"><span>Modelo do assistente</span><span class="seg">' + [['claude-fable-5-2', 'Mais capaz'], ['claude-sonnet-5-5', 'Equilibrado'], ['claude-haiku-5-5', 'Mais rápido']].map(function (m) { return '<button data-model="' + m[0] + '" class="' + (aiModel === m[0] ? 'on' : '') + '">' + m[1] + '</button>'; }).join('') + '</span></div>' +
-        (function () { var has = !!(MV().hasVoiceKey && MV().hasVoiceKey()), cur = has && MV().getCloudVoice ? MV().getCloudVoice() : '';
-          return '<div class="rowi"><span>Voz natural (OpenAI)</span><span class="seg"><button data-vkey="1" class="' + (has ? 'on' : '') + '">' + (has ? 'Conectada · trocar chave' : 'Colar a chave') + '</button></span></div>' +
-            (has ? '<div class="rowi"><span>Timbre</span><span class="seg">' + [['marin', 'Marin'], ['coral', 'Coral'], ['shimmer', 'Shimmer'], ['sage', 'Sage']].map(function (v) { return '<button data-cvoz="' + v[0] + '" class="' + (cur === v[0] ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</span></div>' : ''); })() +
         '<div class="rowi"><span>Assistente fala as respostas</span><span class="seg"><button data-aivoice="1" class="' + (aiVoice ? 'on' : '') + '">' + (aiVoice ? 'Ligado' : 'Desligado') + '</button></span></div>' +
         '<div class="rowi"><span>Voz na navegação</span><span class="seg"><button data-navvoice="1" class="' + (window._navVoice ? 'on' : '') + '">' + (window._navVoice ? 'Ligada' : 'Desligada') + '</button></span></div>' +
         '<div class="rowi"><span>Copiloto de segurança</span><span class="seg"><button data-cop="toggle" class="' + (CP && CP.isOn() ? 'on' : '') + '">' + (CP && CP.isOn() ? 'Ligado' : 'Desligado') + '</button></span></div>' +

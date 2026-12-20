@@ -11,8 +11,8 @@ android {
         // A central do Mini roda Android 10 (API 29).
         minSdk 28
         targetSdk 29
-        versionCode 88
-        versionName '6.0-voz-natural'
+        versionCode 89
+        versionName '6.1-chave-da-voz-no-cartao'
     }
 
     // Chave fixa: assim cada versão nova instala por cima da anterior, sem precisar desinstalar.
