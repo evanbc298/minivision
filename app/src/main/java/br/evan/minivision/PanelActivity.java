@@ -297,6 +297,7 @@ public class PanelActivity extends Activity {
     private char camWant = 0;
     private long camOffAt = 0;
     private int camW = 0, camHh = 0;
+    private volatile long camTestUntil = 0;   // durante o teste manual a janela não segue a seta nem a marcha
 
     private void buildSideCam(android.widget.FrameLayout root) {
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
@@ -323,7 +324,7 @@ public class PanelActivity extends Activity {
         ll.leftMargin = gap; ll.topMargin = gap / 2;
         camBox.addView(camLabel, ll);
         camBox.setVisibility(View.GONE);
-        camBox.setOnClickListener(v -> { camOffAt = 0; camWant = 0; sideCamApply((char) 0); });   // um toque fecha
+        camBox.setOnClickListener(v -> { camTestUntil = 0; camOffAt = 0; camWant = 0; sideCamApply((char) 0); });   // um toque fecha
         root.addView(camBox);
         camThread = new HandlerThread("camera-lateral"); camThread.start(); camH = new Handler(camThread.getLooper());
     }
@@ -331,6 +332,7 @@ public class PanelActivity extends Activity {
     /** Chamado a cada leitura do carro: decide se a janela deve estar aberta e de que lado. */
     private void sideCamDecide(Map<String, Object> d) {
         if (camBox == null || !prefs.getBoolean("sideCam", true)) { if (camShown != 0) ui.post(() -> sideCamApply((char) 0)); return; }
+        if (System.currentTimeMillis() < camTestUntil) return;
         Object t = d.get("turnLight"), g = d.get("gearRaw"), r = d.get("reverse");
         int turn = t instanceof Number ? ((Number) t).intValue() : 0, gear = g instanceof Number ? ((Number) g).intValue() : 3;
         boolean rev = r instanceof Boolean && (Boolean) r;
@@ -1718,7 +1720,7 @@ public class PanelActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
-        public void sideCamTest(final String side) { ui.post(() -> { final char s2 = "R".equals(side) ? 'R' : 'L'; camWant = s2; camOffAt = System.currentTimeMillis() + 6000; sideCamApply(s2);
+        public void sideCamTest(final String side) { ui.post(() -> { final char s2 = "R".equals(side) ? 'R' : 'L'; camTestUntil = System.currentTimeMillis() + 6000; camWant = s2; camOffAt = camTestUntil; if (camShown != 0 && camShown != s2) sideCamApply((char) 0); sideCamApply(s2);
             ui.postDelayed(() -> { if (System.currentTimeMillis() >= camOffAt) { camWant = 0; sideCamApply((char) 0); } }, 6200); }); }
 
         @android.webkit.JavascriptInterface
