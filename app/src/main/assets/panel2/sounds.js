@@ -3,6 +3,8 @@
    Timbre: sino macio (seno + harmônico uma oitava acima), ataque curto, cauda longa e um eco discreto. */
 window.MVSound = (function () {
   var ctx = null, out = null, on = true, last = {};
+  var quiet = false, LOUD = { alert: 1, near: 1, blind: 1, brake: 1, moto: 1, person: 1, warn: 1 };
+  try { quiet = localStorage.getItem('mvQuiet') === '1'; } catch (e) {}
   try { on = localStorage.getItem('mvSound') !== '0'; } catch (e) {}
   function boot() {
     if (ctx) return ctx;
@@ -49,9 +51,10 @@ window.MVSound = (function () {
   function play(name, gapMs) {
     if (!on || !S[name] || !boot()) return;
     var now = Date.now(); if (gapMs && last[name] && now - last[name] < gapMs) return; last[name] = now;
-    try { if (ctx.state === 'suspended') ctx.resume(); S[name](); } catch (e) {}
+    // modo silencioso: os avisos leves tocam baixinho; os graves seguem no volume normal
+    try { if (ctx.state === 'suspended') ctx.resume(); out.gain.value = (quiet && !LOUD[name]) ? 0.1 : 0.5; S[name](); } catch (e) {}
   }
   document.addEventListener('pointerdown', function () { if (on && boot() && ctx.state === 'suspended') ctx.resume(); }, { passive: true });
-  return { play: play, isOn: function () { return on; },
+  return { play: play, isOn: function () { return on; }, quiet: function () { return quiet; }, setQuiet: function (v) { quiet = !!v; try { localStorage.setItem('mvQuiet', v ? '1' : '0'); } catch (e) {} },
     set: function (v) { on = !!v; try { localStorage.setItem('mvSound', on ? '1' : '0'); } catch (e) {} } };
 })();

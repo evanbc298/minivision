@@ -10,6 +10,7 @@
     lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
     unlock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
     bolt: '<path d="M13 3 6 13h5l-1 8 7-10h-5z"/>',
+    flow: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H14a4 4 0 0 1 4 4v5.5"/>',
     sig: '<rect x="8" y="2.5" width="8" height="19" rx="3"/><circle cx="12" cy="7" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="17" r="1.4"/>',
     walk: '<path d="M4 20 8 4M9.5 20l2-16M14.5 20l-2-16M20 20 16 4"/>',
     bump: '<path d="M2 18h3c2 0 3-7 7-7s5 7 7 7h3"/>',
@@ -79,9 +80,9 @@
     var box = $('ai'), timer = null, typer = null;
     function st(s, label) { box.setAttribute('data-s', s); $('aiState').textContent = label; }
     function open() { try { paintKey(); } catch (e) {} box.classList.add('on'); $('dkVoice').classList.add('on'); clearTimeout(timer); }
-    function close() { box.classList.remove('on'); $('dkVoice').classList.remove('on'); clearInterval(typer); clearTimeout(timer); }
+    function close() { fanTalkOff(); box.classList.remove('on'); $('dkVoice').classList.remove('on'); clearInterval(typer); clearTimeout(timer); }
     function listen() {
-      open(); $('aiQ').textContent = ''; $('aiA').textContent = ''; st('listen', 'Ouvindo'); snd('listen');
+      open(); fanTalkOn(); $('aiQ').textContent = ''; $('aiA').textContent = ''; st('listen', 'Ouvindo'); snd('listen');
       if (!call('startVoice')) { var q = SAMPLES[sample++ % SAMPLES.length]; timer = setTimeout(function () { heard(q); }, 1600); }
     }
     function heard(text) {
@@ -241,13 +242,76 @@
     if (i >= 0) { track.scrollTo({ left: cards[i].offsetLeft - cards[0].offsetLeft, behavior: 'smooth' }); setTimeout(markDot, 400); }
   }
 
+  // ---------- Automações: cada uma liga e desliga na aba Automações. O app só mexe no som do aparelho e no ar. ----------
+  var AUTO = [['mvAuDuck', 'Baixar a música na ré', 'Volta ao normal ao sair da ré', true],
+    ['mvAuFanTalk', 'Baixar a ventilação ao falar com a assistente', 'Para o microfone ouvir melhor; volta quando ela termina', true],
+    ['mvAuHot', 'Calor acima de 28°: ventilação forte por 2 minutos', 'Ao ligar o carro, com o ar ligado; depois volta ao nível anterior', false],
+    ['mvAuRest', 'Tela de descanso na recarga', 'Depois de 5 minutos sem toque: só %, potência e tempo, em letra grande', true],
+    ['mvAu80', 'Avisar quando a bateria chegar a 80%', 'Som e voz, uma vez por recarga', true],
+    ['mvAuTrip', 'Resumo ao estacionar', 'Distância, tempo e consumo por 8 segundos', true],
+    ['mvAuTyre', 'Avisar pneu perdendo pressão aos poucos', 'Compara cada pneu com os outros ao longo da semana', true]];
+  function au(k) { var def = false, i; for (i = 0; i < AUTO.length; i++) if (AUTO[i][0] === k) def = AUTO[i][3]; try { var v = localStorage.getItem(k); return v == null ? def : v === '1'; } catch (e) { return def; } }
+  // passos de ventilação e de temperatura em fila: o carro aceita um passo por vez
+  var stepQ = { acFan: 0, acTemp: 0 }, stepT = null;
+  function steps(kind, n) { stepQ[kind] += n; if (stepT) return;
+    (function go() { var k = stepQ.acFan ? 'acFan' : stepQ.acTemp ? 'acTemp' : null; if (!k) { stepT = null; return; }
+      var s = stepQ[k] > 0 ? 1 : -1; stepQ[k] -= s; call(k, s);
+      if (k === 'acFan' && last.fan) { last.fan = Math.max(1, Math.min(7, last.fan + s)); $('fanLv').textContent = last.fan; }
+      stepT = setTimeout(go, 1100); })(); }
+  var fanTalk = 0;
+  function fanTalkOn() { if (fanTalk || !au('mvAuFanTalk') || !MV().acFan || !last.acOn || !(last.fan > 2)) return; fanTalk = last.fan - 2; steps('acFan', -fanTalk); }
+  function fanTalkOff() { if (fanTalk) { steps('acFan', fanTalk); fanTalk = 0; } }
+  // pneus: guarda a primeira leitura de cada dia e compara cada pneu com a média dos outros (calor e frio mexem nos quatro juntos)
+  var tyreLog = {}; try { tyreLog = JSON.parse(localStorage.getItem('mvTyreLog') || '{}') || {}; } catch (e) {}
+  var TYRE_N = ['dianteiro esquerdo', 'dianteiro direito', 'traseiro esquerdo', 'traseiro direito'];
+  function tyreTrend() { var days = Object.keys(tyreLog).sort(); if (days.length < 2) return null;
+    var cur = tyreLog[days[days.length - 1]], i0 = Math.max(0, days.length - 8), old = tyreLog[days[i0]], df = cur.map(function (v, i) { return v - old[i]; }), thr = cur[0] > 50 ? 14 : 2, bad = -1;
+    df.forEach(function (v, i) { var o = 0; df.forEach(function (x, j) { if (j !== i) o += x / 3; }); if (v - o <= -thr && (bad < 0 || v < df[bad])) bad = i; });
+    return { df: df, bad: bad, days: days.length - 1 - i0, kpa: cur[0] > 50 }; }
+  function tyreTick(d) { if (d.pFL == null || d.pFR == null || d.pRL == null || d.pRR == null || window._demoOn) return;
+    var n = new Date(), day = n.getFullYear() + '-' + ('0' + (n.getMonth() + 1)).slice(-2) + '-' + ('0' + n.getDate()).slice(-2); if (tyreLog[day]) return;
+    tyreLog[day] = [d.pFL, d.pFR, d.pRL, d.pRR]; var ks = Object.keys(tyreLog).sort(); while (ks.length > 12) delete tyreLog[ks.shift()];
+    try { localStorage.setItem('mvTyreLog', JSON.stringify(tyreLog)); } catch (e) {}
+    var tr = tyreTrend(); if (tr && tr.bad >= 0 && au('mvAuTyre') && window.MVCopilot) setTimeout(function () { MVCopilot.fire('tyreSlow', 2, 'Pneu ' + TYRE_N[tr.bad] + ' perdendo pressão aos poucos. Vale calibrar.', 600); }, 9000); }
+  // números que rolam em vez de pular
+  var rollCur = {}, rollTo = {}, rollI = null;
+  function roll(id, v) { if (rollCur[id] == null || Math.abs(v - rollCur[id]) <= 1) { rollCur[id] = rollTo[id] = v; $(id).textContent = v; return; }
+    rollTo[id] = v; if (rollI) return;
+    rollI = setInterval(function () { var busy = false; for (var k in rollTo) { var c = rollCur[k], g = rollTo[k]; if (c === g) continue; c += (g > c ? 1 : -1) * Math.max(1, Math.round(Math.abs(g - c) / 4)); rollCur[k] = c; $(k).textContent = c; if (c !== g) busy = true; }
+      if (!busy) { clearInterval(rollI); rollI = null; } }, 45); }
+  // resumo ao estacionar
+  var sumT = null;
+  function tripSummary(tp) { if (!au('mvAuTrip') || !tp || tp.km < 0.3) return;
+    var min = Math.max(1, Math.round((Date.now() - tp.t0) / 60000)), drop = (tp.soc0 != null && last.soc != null) ? Math.max(0, tp.soc0 - last.soc) : 0, kwh = drop * BATT_KWH / 100;
+    function it(a, b) { return '<div><b>' + a + '</b><span>' + b + '</span></div>'; }
+    $('tripSum').innerHTML = '<small>Viagem concluída</small><div class="tsrow">' + it(tp.km.toFixed(1).replace('.', ',') + ' km', 'distância') + it(dur(min), 'tempo') +
+      (drop >= 1 ? it('−' + Math.round(drop) + '%', 'bateria') : '') + (drop >= 2 && tp.km >= 3 ? it('≈ ' + (kwh / tp.km * 100).toFixed(1).replace('.', ',') + ' kWh/100', 'consumo') : '') +
+      (drop >= 1 && chgPrice ? it('≈ ' + money(kwh * chgPrice), 'custo') : '') + '</div>';
+    $('tripSum').classList.add('on'); clearTimeout(sumT); sumT = setTimeout(function () { $('tripSum').classList.remove('on'); }, 8000); }
+  // tela de descanso na recarga
+  var lastTouch = Date.now(), restOn = false;
+  ['touchstart', 'mousedown'].forEach(function (ev) { document.addEventListener(ev, function () { lastTouch = Date.now(); if (restOn) restSet(false); }, true); });
+  function restSet(v) { if (v === restOn) return; restOn = v; $('rest').classList.toggle('on', v); if (has3d && Car3D.setPaused) Car3D.setPaused(v); }
+  window._restNow = function () { lastTouch = 0; };
+  function restTick(d, soc) { var want = state === 'charge' && !!d.charging && au('mvAuRest') && Date.now() - lastTouch > 5 * 60000 && !$('sheet').classList.contains('on');
+    if (want) { $('restPct').textContent = soc == null ? '--' : soc; $('restInfo').textContent = (chgPowerTxt(d) || '') + (d.chargeRestMin > 0 ? ' · faltam ' + rest(d.chargeRestMin) + (chgEndClock(d.chargeRestMin) ? ' · termina às ' + chgEndClock(d.chargeRestMin) : '') : ''); }
+    restSet(want); }
+  // arrastar o dedo no rodapé: cada 44 px é um passo. Serve para acertar sem olhar.
+  function swipe(el, fn) { var x0 = null, acc = 0;
+    function start(x) { x0 = x; acc = 0; } function move(x) { if (x0 == null) return; var dx = x - x0; while (Math.abs(dx - acc) >= 44) { var s = dx - acc > 0 ? 1 : -1; acc += s * 44; el._swiped = Date.now(); fn(s); } } function end() { x0 = null; }
+    el.addEventListener('touchstart', function (e) { start(e.touches[0].clientX); }, { passive: true }); el.addEventListener('touchmove', function (e) { move(e.touches[0].clientX); }, { passive: true }); el.addEventListener('touchend', end);
+    el.addEventListener('mousedown', function (e) { start(e.clientX); }); document.addEventListener('mousemove', function (e) { move(e.clientX); }); document.addEventListener('mouseup', end); }
+  var swipeN = 0, swipeT = null;
+  function swipeSay(kind, s) { swipeN += s; clearTimeout(swipeT); swipeT = setTimeout(function () { swipeN = 0; }, 1500);
+    toast(kind === 'acTemp' ? 'Temperatura ' + (swipeN > 0 ? '+' : '') + swipeN + (Math.abs(swipeN) === 1 ? ' passo' : ' passos') : 'Ventilação ' + (swipeN > 0 ? '+' : '') + swipeN); }
+
   // ---------- folha de controles (abre sobre o mapa) ----------
   var last = {}, tab = 'controls';
   var PATHS = ['#3e6ae1', '#19b6a6', '#f2f3f5', '#f0a030', '#8a5cf6'], pathColor = PATHS[0];
   try { pathColor = localStorage.getItem('mvPath') || pathColor; } catch (e) {}
   var aerial = true; try { aerial = localStorage.getItem('mvAerial') !== '0'; } catch (e) {}
   var portSide = 'FR'; try { portSide = localStorage.getItem('mvPort') || 'FR'; } catch (e) {}
-  var TABS = [['controls', 'car', 'Controles'], ['nav', 'pin', 'Navegar'], ['charge', 'bolt', 'Recarga'], ['tyres', 'tyre', 'Pneus'], ['climate', 'fan', 'Clima'], ['system', 'gear', 'Sistema']];
+  var TABS = [['controls', 'car', 'Controles'], ['nav', 'pin', 'Navegar'], ['charge', 'bolt', 'Recarga'], ['tyres', 'tyre', 'Pneus'], ['climate', 'fan', 'Clima'], ['auto', 'flow', 'Automações'], ['system', 'gear', 'Sistema']];
   TABS.forEach(function (t) {
     var b = document.createElement('button'); b.innerHTML = '<i data-ic="' + t[1] + '"></i><span>' + t[2] + '</span>'; b.setAttribute('data-tab', t[0]);
     b.addEventListener('click', function () { openSheet(t[0]); }); $('smenu').appendChild(b);
@@ -282,9 +346,10 @@
   function tile(icon, title, sub, cls) { return '<div class="tile ' + (cls || '') + '"><i data-ic="' + icon + '"></i><b>' + title + '</b><small>' + sub + '</small></div>'; }
   // ---------- Sessão de recarga: o que entrou desde que o cabo foi ligado ----------
   var BATT_KWH = 38;   // bateria do Dolphin Mini (aproximado: a energia é estimada pela variação de %)
+  var gasPrice = 6.2; try { gasPrice = parseFloat(localStorage.getItem('mvGasPrice') || '6.2') || 6.2; } catch (e) {}
   var chg = null, chgHist = [], chgPrice = 0, chgWas = false, chgDoneSaid = false;
   try { chg = JSON.parse(localStorage.getItem('mvChgNow') || 'null'); chgHist = JSON.parse(localStorage.getItem('mvChgHist') || '[]'); chgPrice = parseFloat(localStorage.getItem('mvChgPrice') || '0') || 0; } catch (e) {}
-  function chgSave() { try { localStorage.setItem('mvChgNow', JSON.stringify(chg)); localStorage.setItem('mvChgHist', JSON.stringify(chgHist.slice(0, 8))); } catch (e) {} }
+  function chgSave() { try { localStorage.setItem('mvChgNow', JSON.stringify(chg)); localStorage.setItem('mvChgHist', JSON.stringify(chgHist.slice(0, 60))); } catch (e) {} }
   function chgStats(c) {
     if (!c || c.soc0 == null || c.soc1 == null) return null;
     var gain = Math.max(0, c.soc1 - c.soc0), kwh = gain * BATT_KWH / 100, min = Math.max(0, Math.round(((c.t1 || Date.now()) - c.t0) / 60000));
@@ -303,6 +368,7 @@
       if (!chg) { chg = { t0: now, soc0: soc, r0: d.rangeKm, peak: 0, type: d.chargeType }; chgDoneSaid = false; }
       chg.t1 = now; chg.soc1 = soc; chg.r1 = d.rangeKm; if (d.charging && d.chargePower > chg.peak) chg.peak = d.chargePower;
       if (chgWas && !d.charging && soc >= 99 && !chgDoneSaid) { chgDoneSaid = true; snd('charge'); toast('Recarga concluída · ' + chgLine(chgStats(chg))); }
+      if (d.charging && soc >= 80 && chg.soc0 < 80 && !chg.said80 && au('mvAu80')) { chg.said80 = 1; snd('charge'); toast('Bateria em 80%'); call('speak', 'Bateria em oitenta por cento.'); }
       chgWas = !!d.charging; chgSave();
     } else if (!plugged && chg) {
       var st = chgStats(chg); if (st && (st.gain > 0 || st.min >= 5)) { chgHist.unshift(chg); toast('Recarga encerrada · ' + chgLine(st)); }
@@ -329,7 +395,9 @@
         tile('drop', 'Limpador', d.wiper ? 'Ligado' : 'Desligado', d.wiper ? 'on' : '') +
         tile('fan', 'Ar-condicionado', d.acOn ? fmt(d.acSet, '°', 1) : 'Desligado', d.acOn ? 'on' : '') +
         tile('plug', 'Cabo de recarga', d.plugged ? 'Conectado' : 'Desconectado', d.plugged ? 'on' : '') +
-        '</div><p class="note">Esta tela mostra o estado do carro. Comandos (travas, vidros, ar) ainda não são enviados pelo MINI VISION.</p>';
+        '</div><div class="rowi"><span>Modo silencioso</span><span class="seg"><button data-quiet="1" class="' + (window.MVSound && MVSound.quiet() ? 'on' : '') + '">' + (window.MVSound && MVSound.quiet() ? 'Ligado' : 'Desligado') + '</button></span></div>' +
+        '<p class="note">No modo silencioso os avisos leves tocam baixinho; os de perigo continuam no volume normal.</p>' +
+        '<p class="note">Esta tela mostra o estado do carro. O MINI VISION só envia comandos ao ar-condicionado; travas e vidros ficam com o carro.</p>';
     },
     nav: function () {
       var on = window.MVNav && MVNav.isActive();
@@ -350,6 +418,13 @@
           return '<h3>Esta recarga</h3><div class="rows">' + row('Entrou', '+' + st.gain + '% · ' + kwhTxt(st.kwh)) + (st.km != null ? row('Autonomia ganha', '+' + st.km + ' km') : '') +
             row('Tempo ligado', dur(st.min)) + (st.peak ? row('Pico de potência', fmt(st.peak, ' kW', 1)) : '') + (st.cost != null ? row('Custo estimado', money(st.cost)) : '') + '</div>'; })() +
         '<h3>Preço da energia</h3><div class="rows"><div class="rowi"><span>R$ por kWh</span><span class="seg"><button data-price="-1">‹</button><button class="on">' + (chgPrice ? chgPrice.toFixed(2).replace('.', ',') : 'não definido') + '</button><button data-price="1">›</button></span></div></div>' +
+        (function () { var n = new Date(), kwh = 0, km = 0, cnt = 0; chgHist.concat(chg ? [chg] : []).forEach(function (c) { var t = new Date(c.t0); if (t.getMonth() !== n.getMonth() || t.getFullYear() !== n.getFullYear()) return; var st = chgStats(c); if (!st || !st.kwh) return; cnt++; kwh += st.kwh; km += st.km != null && st.km > 0 ? st.km : st.kwh / 0.105; });
+          var head = '<h3>Economia contra gasolina</h3><div class="rows"><div class="rowi"><span>Gasolina, R$ por litro</span><span class="seg"><button data-gas="-1">‹</button><button class="on">' + gasPrice.toFixed(2).replace('.', ',') + '</button><button data-gas="1">›</button></span></div>';
+          if (!cnt) return head + '</div><p class="note">Aparece aqui depois da primeira recarga do mês registrada pelo app.</p>';
+          var gas = km / 12 * gasPrice, el = chgPrice ? kwh * chgPrice : null;
+          return head + row('Este mês', cnt + (cnt === 1 ? ' recarga · ' : ' recargas · ') + kwhTxt(kwh) + ' · ≈ ' + Math.round(km) + ' km') + row('Com gasolina custaria', '≈ ' + money(gas)) +
+            (el != null ? row('Na tomada custou', '≈ ' + money(el)) + row('Economia', '≈ ' + money(Math.max(0, gas - el))) : row('Na tomada custou', 'defina o preço da energia acima')) + '</div>' +
+            '<p class="note">Estimativa: carro a gasolina fazendo 12 km por litro, e só as recargas feitas com o app aberto.</p>'; })() +
         (chgHist.length ? '<h3>Últimas recargas</h3><div class="rows">' + chgHist.slice(0, 5).map(function (c) { var st = chgStats(c), t = new Date(c.t0);
           return row(('0' + t.getDate()).slice(-2) + '/' + ('0' + (t.getMonth() + 1)).slice(-2) + ' · ' + c.soc0 + '% → ' + c.soc1 + '%', st ? kwhTxt(st.kwh) + ' · ' + dur(st.min) + (st.cost != null ? ' · ' + money(st.cost) : '') : ''); }).join('') + '</div>' : '') +
         '<p class="note">A energia é estimada pela variação da bateria (' + BATT_KWH + ' kWh). O app só registra enquanto está aberto.</p>' +
@@ -359,7 +434,15 @@
       var ok = !(d.tyre && d.tyre !== 0);
       return '<h2>Pneus</h2><div class="rows">' + row('Dianteiro esquerdo', psi(d.pFL)) + row('Dianteiro direito', psi(d.pFR)) +
         row('Traseiro esquerdo', psi(d.pRL)) + row('Traseiro direito', psi(d.pRR)) + row('Aviso do carro', ok ? 'Nenhum' : 'Verificar pressão') + '</div>' +
+        (function () { var tr = tyreTrend(); if (!tr) return '<h3>Tendência</h3><p class="note">O app guarda a primeira leitura de cada dia. A partir de amanhã aparece aqui a variação de cada pneu.</p>';
+          function dv(v) { return (v > 0 ? '+' : v < 0 ? '−' : '') + (tr.kpa ? Math.abs(Math.round(v)) : Math.abs(v).toFixed(1).replace('.', ',')); }
+          return '<h3>Tendência · ' + tr.days + (tr.days === 1 ? ' dia' : ' dias') + '</h3><div class="rows">' + TYRE_N.map(function (n, i) { return row(n.charAt(0).toUpperCase() + n.slice(1), dv(tr.df[i]) + (i === tr.bad ? ' · perdendo pressão' : '')); }).join('') + '</div>'; })() +
         '<p class="note">Valores na unidade que o carro informa.</p>';
+    },
+    auto: function () {
+      return '<h2>Automações</h2><p class="note">O carro reage sozinho ao contexto. Cada regra liga e desliga aqui.</p><div class="rows">' + AUTO.map(function (a) { var on = au(a[0]);
+        return '<div class="rowi rule"><span><b>' + a[1] + '</b><small>' + a[2] + '</small></span><span class="seg"><button data-au="' + a[0] + '" class="' + (on ? 'on' : '') + '">' + (on ? 'Ligada' : 'Desligada') + '</button></span></div>'; }).join('') + '</div>' +
+        '<p class="note">As regras só mexem no volume do aparelho e na ventilação. Nenhuma toca em travas, vidros ou na condução.</p>';
     },
     climate: function (d) {
       return '<h2>Clima</h2><div class="big">' + (d.acOn ? fmt(d.acSet, '', 1) : '--') + '<small>°C</small></div><div class="rows" style="margin-top:1.200em">' +
@@ -414,16 +497,22 @@
   };
   function renderSheet() {
     [].forEach.call($('smenu').children, function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === tab); });
+    var moving = state === 'drive' && (last.speed || 0) > 3 && !window._demoOn && !window._simDet;
+    [].forEach.call($('smenu').children, function (b) { var k = b.getAttribute('data-tab'); b.classList.toggle('lock', moving && (k === 'system' || k === 'auto')); });
+    if (moving && (tab === 'system' || tab === 'auto')) { if (renderSheet._lk !== tab) { renderSheet._lk = tab; $('sbody').innerHTML = '<h2>' + (tab === 'auto' ? 'Automações' : 'Sistema') + '</h2><div class="lockmsg"><i data-ic="lock"></i><b>Disponível com o carro parado</b><span>Com o carro andando, os ajustes ficam travados para a sua atenção ficar na via.</span></div>'; paintIcons($('sbody')); } return; }
+    renderSheet._lk = null;
     $('sbody').innerHTML = VIEWS[tab](last); paintIcons($('sbody'));
   }
   var autoSplit = false;
-  function openSheet(t) { tab = t || tab; if (window.MVWelcome) MVWelcome.close();
+  function openSheet(t) { tab = t || tab; if (window.MVWelcome) MVWelcome.close(); $('tripSum').classList.remove('on');
     // na recarga em tela cheia o painel da direita está recolhido: abre-o para os controles aparecerem
     if ($('app').getAttribute('data-state') === 'charge' && !$('app').classList.contains('split')) { $('app').classList.add('split'); autoSplit = true; if (has3d) setTimeout(function () { Car3D.resize(); }, 60); }
     renderSheet(); $('sheet').classList.add('on'); $('sheet').setAttribute('aria-hidden', 'false'); $('dkCar').classList.add('on'); }
   function closeSheet() { if (autoSplit) { autoSplit = false; $('app').classList.remove('split'); if (has3d) setTimeout(function () { Car3D.resize(); }, 60); } $('sheet').classList.remove('on'); $('sheet').setAttribute('aria-hidden', 'true'); $('dkCar').classList.remove('on'); }
   $('dkCar').addEventListener('click', function () { $('sheet').classList.contains('on') ? closeSheet() : openSheet('controls'); });
-  $('dkTemp').addEventListener('click', function () { openSheet('climate'); });
+  $('dkTemp').addEventListener('click', function () { if (Date.now() - ($('dkTemp')._swiped || 0) < 500) return; openSheet('climate'); });
+  swipe($('dkTemp'), function (s) { if (!MV().acFan) { toast('Disponível no carro'); return; } var c = {}; try { c = JSON.parse((MV().acCaps && MV().acCaps()) || '{}'); } catch (e) {} var k = c.temp ? 'acTemp' : 'acFan'; steps(k, s); swipeSay(k, s); });
+  swipe($('dkFan').querySelector('.fanlv'), function (s) { if (!MV().acFan) return; steps('acFan', s); swipeSay('acFan', s); });
   // ventilação no rodapé: manda o comando e mostra o nível novo na hora; o carro confirma em seguida
   var acBusy = 0;
   function acDo(what) {
@@ -471,6 +560,9 @@
     var acb = e.target.closest('[data-ac]'); if (acb) { acDo(acb.getAttribute('data-ac')); setTimeout(renderSheet, 2200); return; }
     var mo = e.target.closest('[data-model]'); if (mo) { aiModel = mo.getAttribute('data-model'); try { localStorage.setItem('mvModel', aiModel); } catch (e8) {} renderSheet(); return; }
     if (e.target.closest('[data-skeys]')) { if (!call('sendKeys')) toast('Disponível no aplicativo instalado'); return; }
+    var aub = e.target.closest('[data-au]'); if (aub) { var ak = aub.getAttribute('data-au'); try { localStorage.setItem(ak, au(ak) ? '0' : '1'); } catch (e9) {} snd('tap'); renderSheet(); return; }
+    if (e.target.closest('[data-quiet]')) { if (window.MVSound) { MVSound.setQuiet(!MVSound.quiet()); toast(MVSound.quiet() ? 'Modo silencioso ligado' : 'Modo silencioso desligado'); } renderSheet(); return; }
+    var gsb = e.target.closest('[data-gas]'); if (gsb) { gasPrice = Math.max(3, Math.min(12, Math.round((gasPrice + 0.1 * parseInt(gsb.getAttribute('data-gas'), 10)) * 100) / 100)); try { localStorage.setItem('mvGasPrice', String(gasPrice)); } catch (e10) {} renderSheet(); return; }
     if (e.target.closest('[data-rkeys]')) { if (!call('receiveKeys')) toast('Disponível no aplicativo instalado'); return; }
     if (e.target.closest('[data-vkey]')) { if (!call('setVoiceKey')) toast('Disponível no aplicativo instalado'); return; }
     var cv = e.target.closest('[data-cvoz]'); if (cv) { call('setCloudVoice', cv.getAttribute('data-cvoz')); setTimeout(renderSheet, 200); return; }
@@ -533,6 +625,7 @@
   var socSeen = null, socRiseAt = 0;
   var state = '', trip = { km: 0, t0: 0, last: 0 };
   function gearOf(d) { if (d.reverse) return 'R'; if (d.gearRaw === 3 || d.gearRaw == null) return 'P'; return 'D'; }
+  var revWas = false, hotDone = false;
   var RADAR_ANG = [-38, 38, -142, 142, -90, 90, -13, 13, 180], parkNear = false;
   // o que vem à frente, pelo mapa: semáforo, faixa de pedestre, lombada, escola e a velocidade para a curva
   var AH = { signal: ['Semáforo', 'sig'], cross: ['Faixa de pedestre', 'walk'], bump: ['Lombada', 'bump'], school: ['Escola', 'school'] }, ahSaid = {}, ahKey = '';
@@ -554,12 +647,13 @@
   setInterval(function () { blink = !blink; var dir = turnDir(last.turnLight); $('turnL').classList.toggle('on', blink && dir < 0); $('turnR').classList.toggle('on', blink && dir > 0); }, 430);
 
   function setState(s) { if (s !== 'park' && window.MVWelcome) MVWelcome.close();
-    if (s === state) return; state = s; $('app').setAttribute('data-state', s);
+    if (s === state) return; var wasDrive = state === 'drive', tp = trip; state = s; $('app').setAttribute('data-state', s);
+    if (wasDrive && s !== 'drive') tripSummary(tp); if (s !== 'charge') restSet(false);
     if (has3d) { Car3D.setMode(s === 'drive' ? 'drive' : 'park'); Car3D.setCharge(s === 'charge', !!last.charging || last.chargePower > 0.3); setTimeout(function () { Car3D.resize(); }, 60); }
     $('app').classList.remove('split'); $('chgMap').lastElementChild.textContent = 'Mapa';
     setTimeout(function () { if (window.mvMap) window.mvMap.invalidateSize(); }, 80);
     if (booted) snd(s === 'drive' ? 'drive' : s === 'charge' ? 'charge' : 'park'); booted = true;
-    if (s === 'drive') { trip = { km: 0, t0: Date.now(), last: Date.now() }; closeSheet(); }
+    if (s === 'drive') { trip = { km: 0, t0: Date.now(), last: Date.now(), soc0: last.soc }; $('tripSum').classList.remove('on'); closeSheet(); }
     showCard(s === 'charge' ? 'charge' : s === 'drive' ? 'trip' : 'tyres');
   }
 
@@ -593,7 +687,11 @@
     var g = gearOf(d), sp = Math.max(0, Math.round(d.speed || 0));
     setState(g !== 'P' ? 'drive' : (d.charging || d.plugged) ? 'charge' : 'park');
     [].forEach.call($('gear').children, function (b) { b.classList.toggle('on', b.getAttribute('data-g') === g); });
-    $('speed').textContent = sp;
+    roll('speed', sp);
+    if ((g === 'R') !== revWas) { revWas = g === 'R'; if (au('mvAuDuck')) call('duckMusic', revWas); }
+    if (!hotDone && d.ok && d.outTemp != null && !window._demoOn) { hotDone = true;
+      if (au('mvAuHot') && MV().acFan && d.outTemp >= 28 && d.acOn && d.fan && d.fan < 6 && !d.charging) { var upN = 6 - d.fan; steps('acFan', upN); toast('Calor lá fora: ventilação forte por 2 minutos'); setTimeout(function () { steps('acFan', -upN); }, 120000); } }
+    tyreTick(d);
     // bateria
     var soc = d.soc == null ? null : Math.round(d.soc);
     $('soc').textContent = soc == null ? '--' : soc;
@@ -625,7 +723,12 @@
     $('tagPlug').lastElementChild.textContent = d.charging ? 'Carregando' : 'Cabo conectado';
     $('app').setAttribute('data-plug', d.charging ? 'on' : 'idle');
     $('ciState').textContent = d.charging ? 'Carregando' : 'Cabo conectado'; $('ciSoc').textContent = soc == null ? '--' : soc;
-    chgTick(d, soc);
+    chgTick(d, soc); restTick(d, soc);
+    if (has3d && Car3D.setHalo) { var ab = $('alertBar'), lv = ab.classList.contains('on') ? parseInt(ab.getAttribute('data-l'), 10) || 0 : 0, dOpen = d.doorFL === 1 || d.doorFR === 1 || d.doorRL === 1 || d.doorRR === 1;
+      if (lv >= 3) Car3D.setHalo(0xff3b30, 0.6, 2); else if (lv === 2) Car3D.setHalo(0xf0a030, 0.5, 1);
+      else if (state === 'charge') Car3D.setHalo(0x34d06b, d.charging ? 0.5 : 0.22, d.charging ? 1 : 0);
+      else if (state === 'park') { if (dOpen) Car3D.setHalo(0xf0a030, 0.42, 0); else Car3D.setHalo(0x3a7bff, 0.42, 0); }
+      else Car3D.setHalo(null, 0, 0); }
     $('ciEnd').textContent = d.charging && chgEndClock(d.chargeRestMin) ? 'Termina às ' + chgEndClock(d.chargeRestMin) : '';
     $('ciRest').textContent = d.charging ? 'Faltam ' + rest(d.chargeRestMin) : (soc >= 99 ? 'Recarga concluída' : 'Recarga parada');
     $('ciLimit').textContent = chgLine(chgStats(chg));

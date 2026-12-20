@@ -25,7 +25,7 @@ window.Car3D = (function(){
   var hemi = null, keyLight = null, skyDay = null, skyNight = null, lightPool = null;
   var lightsOn = false;
   var userYaw = 0, dragging = false, dragAt = 0;
-  var blindDir = 0;
+  var blindDir = 0, haloMesh = null, haloPh = 0, haloT = { op: 0, pulse: 0 }, haloCol = new THREE.Color(0x3a7bff), haloWant = new THREE.Color(0x3a7bff);
   var sigStrong = false, pathMesh = null, sigLeft = null, sigRight = null, signalDir = 0, sigBlink = 0;
   // posições da câmera: parado (3/4 de cima) e andando (atrás, olhando a via)
   var camPos = null, camLook = null, camPosTarget = null, camLookTarget = null;
@@ -727,11 +727,21 @@ window.Car3D = (function(){
     if (sigRight){ var br = blindDir > 0; if (br !== sigRight.userData.bl){ sigRight.userData.bl = br; sigRight.material.color.setHex(br ? 0xff3226 : 0xff9f0a); }
       sigRight.material.opacity += ((br ? blOp : (signalDir > 0) ? sigOp : 0) - sigRight.material.opacity) * A(0.3); }
     tickPark(A);
+    // halo de estado no chão, sob o carro: difuso e discreto; pulsa só quando pedido (recarga, alerta)
+    if (!haloMesh && scene){ haloMesh = new THREE.Mesh(new THREE.PlaneGeometry(9, 11), new THREE.MeshBasicMaterial({ map: haloTex(), color: 0x3a7bff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      haloMesh.rotation.x = -Math.PI / 2; haloMesh.position.y = 0.015; haloMesh.renderOrder = -1; scene.add(haloMesh); }
+    if (haloMesh){ haloPh += 0.045 * f; var hw = haloT.op * (haloT.pulse ? 0.62 + 0.38 * Math.sin(haloPh * (haloT.pulse > 1 ? 2.4 : 1)) : 1);
+      haloMesh.material.opacity += (hw - haloMesh.material.opacity) * A(0.08); haloCol.lerp(haloWant, A(0.1)); haloMesh.material.color.copy(haloCol); haloMesh.visible = haloMesh.material.opacity > 0.01; }
     renderer.render(scene, camera);
   }
 
   var parts = {}, wheelSpin = 0, doorCur = { L: 0, R: 0 }, doorT = { L: 0, R: 0 };
   var glows = [], lampsOn = false, brakeOn = false, glowT = null;
+  function haloTex(){   // degradê largo e liso, para o halo não formar anéis
+    var gc = document.createElement('canvas'); gc.width = gc.height = 256; var gx = gc.getContext('2d'), gg = gx.createRadialGradient(128, 128, 20, 128, 128, 126);
+    gg.addColorStop(0, 'rgba(255,255,255,0.55)'); gg.addColorStop(0.45, 'rgba(255,255,255,0.22)'); gg.addColorStop(0.8, 'rgba(255,255,255,0.05)'); gg.addColorStop(1, 'rgba(255,255,255,0)');
+    gx.fillStyle = gg; gx.fillRect(0, 0, 256, 256); var tx = new THREE.CanvasTexture(gc); tx.minFilter = THREE.LinearFilter; return tx;
+  }
   function glowTex(){
     if (glowT) return glowT;
     var gc = document.createElement('canvas'); gc.width = gc.height = 64; var gx = gc.getContext('2d'), gg = gx.createRadialGradient(32, 32, 2, 32, 32, 30);
@@ -754,6 +764,7 @@ window.Car3D = (function(){
     setSpeed: function(kmh){ roadSpeed = Math.max(0, kmh || 0); },
     setSignal: function(dir){ signalDir = dir || 0; },
     setBlind: function(dir){ blindDir = dir || 0; },
+    setHalo: function(hex, op, pulse){ if (hex != null) haloWant.setHex(hex); haloT.op = op || 0; haloT.pulse = pulse || 0; },
     setFeatures: setFeatures,
     setPark: setPark,
     drag: function(dx){ dragging = true; dragAt = Date.now(); userYaw += dx; },

@@ -61,6 +61,8 @@ import java.util.Map;
  * gera avisos (cinto, porta, bateria, pista molhada) que são falados e mostrados. Só leitura.
  */
 public class PanelActivity extends Activity {
+    private volatile int duckedFrom = -1;
+
 
     private WebView web;
     private CarReader reader;
@@ -1763,6 +1765,26 @@ public class PanelActivity extends Activity {
 
         @android.webkit.JavascriptInterface
         public void startVoice() { ui.post(PanelActivity.this::startVoice); }
+
+        /** Na ré, baixa o volume da música do aparelho pela metade; ao sair, devolve o volume de antes. Não é comando do carro. */
+        @android.webkit.JavascriptInterface
+        public boolean duckMusic(final boolean on) {
+            try {
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+                if (am == null) return false;
+                int cur = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
+                if (on) {
+                    if (duckedFrom >= 0 || cur <= 1) return true;
+                    duckedFrom = cur;
+                    am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.max(1, cur / 2), 0);
+                } else if (duckedFrom >= 0) {
+                    // só devolve se ninguém mexeu no volume enquanto estava baixo
+                    if (cur == Math.max(1, duckedFrom / 2)) am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, duckedFrom, 0);
+                    duckedFrom = -1;
+                }
+                return true;
+            } catch (Throwable t) { return false; }
+        }
 
         // ---------- Ar-condicionado: os únicos comandos que o app envia ao carro (ligar, desligar, ventilação) ----------
         // Só por toque do motorista ou pedido falado. Testados no carro do Evan em 19/12, em P.

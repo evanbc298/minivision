@@ -401,6 +401,32 @@ button::-moz-focus-inner{border:0}
 .turn.danger{color:var(--red);opacity:1}
 #app[data-state=drive] .alertbar{top:11em}
 
+/* resumo ao estacionar */
+.tripsum{position:absolute;left:50%;top:4.2em;transform:translate(-50%,-.8em);z-index:940;min-width:24em;padding:.9em 1.4em 1em;border-radius:1em;background:rgba(24,26,30,.94);border:1px solid var(--line);opacity:0;pointer-events:none;transition:opacity .5s,transform .5s}
+.tripsum.on{opacity:1;transform:translate(-50%,0)}
+.tripsum small{display:block;font-size:.72em;letter-spacing:.14em;text-transform:uppercase;color:var(--tx2);margin-bottom:.7em}
+.tsrow{display:flex}
+.tsrow div{margin-right:2em}.tsrow div:last-child{margin-right:0}
+.tsrow b{display:block;font-size:1.35em;font-weight:400;color:var(--tx);white-space:nowrap}
+.tsrow span{display:block;font-size:.76em;color:var(--tx2);margin-top:.15em}
+/* descanso na recarga */
+.rest{position:absolute;top:0;right:0;bottom:0;left:0;z-index:980;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity 1.2s}
+.rest.on{opacity:1;pointer-events:auto}
+.restpct{display:flex;align-items:flex-start;color:#7fd99b}
+.restpct b{font-size:11em;font-weight:200;line-height:1;letter-spacing:-.03em}
+.restpct i{font-style:normal;font-size:2.4em;margin:.5em 0 0 .15em;opacity:.7}
+.rest span{font-size:1.5em;color:#9aa0a8;margin-top:.6em}
+.rest small{position:absolute;bottom:2em;font-size:.8em;color:#4b5058;letter-spacing:.1em}
+/* automações e bloqueio em movimento */
+.rule>span:first-child{display:block;padding-right:1em}
+.rule b{display:block;font-weight:400}
+.rule small{display:block;font-size:.8em;color:var(--tx2);margin-top:.2em}
+.smenu button.lock{opacity:.38}
+.lockmsg{display:flex;flex-direction:column;align-items:center;text-align:center;padding:3.5em 2em;color:var(--tx2)}
+.lockmsg i{width:2.2em;height:2.2em;margin-bottom:1em;color:var(--tx2)}
+.lockmsg b{font-weight:400;font-size:1.15em;color:var(--tx);margin-bottom:.5em}
+.lockmsg span{max-width:24em;font-size:.9em}
+
 /* ---- ajustes para navegadores internos antigos (sem "gap" em caixas flexíveis) ---- */
 #dock>.dk-temp{margin-left:1.6em}
 .infos b{margin-right:.6em}
