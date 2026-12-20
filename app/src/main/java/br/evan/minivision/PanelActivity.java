@@ -761,6 +761,90 @@ public class PanelActivity extends Activity {
         }, "chaves").start();
     }
 
+    /** No celular: manda as chaves já guardadas aqui para o carro, que está com "Receber do celular" aberto. Só pede o código. */
+    private void sendKeysToCar() {
+        final String ck = prefs.getString("claudeKey", ""), ok = prefs.getString("openaiKey", "");
+        if (ck.isEmpty() && ok.isEmpty()) {
+            new AlertDialog.Builder(this).setMessage("Este aparelho ainda não tem nenhuma chave guardada para enviar.").setPositiveButton("OK", null).show();
+            return;
+        }
+        final android.widget.EditText in = new android.widget.EditText(this);
+        in.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        in.setHint("Código de 4 dígitos da tela do carro");
+        new AlertDialog.Builder(this)
+                .setTitle("Enviar as chaves para o carro")
+                .setMessage("No carro, abra Controles → Sistema → \"Receber do celular\". O carro precisa estar na internet deste celular. Digite aqui o código que aparecer lá.")
+                .setView(in)
+                .setPositiveButton("Enviar", (d, w) -> {
+                    final String code = in.getText().toString().trim();
+                    final AlertDialog wait = new AlertDialog.Builder(this).setMessage("Procurando o carro na rede…").setCancelable(false).show();
+                    new Thread(() -> {
+                        final String res = pushKeys(code, ck, ok);
+                        ui.post(() -> { wait.dismiss(); new AlertDialog.Builder(this).setMessage(res).setPositiveButton("OK", null).show(); });
+                    }, "enviar-chaves").start();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    /** Procura na rede local quem está atendendo na porta das chaves e entrega. Devolve o texto para mostrar. */
+    private String pushKeys(String code, String claudeKey, String openaiKey) {
+        final int port = 8787;
+        final java.util.List<String> bases = new ArrayList<>();
+        try {
+            for (java.util.Enumeration<java.net.NetworkInterface> en = java.net.NetworkInterface.getNetworkInterfaces(); en.hasMoreElements(); ) {
+                java.net.NetworkInterface ni = en.nextElement();
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                for (java.util.Enumeration<java.net.InetAddress> ad = ni.getInetAddresses(); ad.hasMoreElements(); ) {
+                    java.net.InetAddress a = ad.nextElement();
+                    if (!(a instanceof java.net.Inet4Address) || !a.isSiteLocalAddress()) continue;
+                    String ip = a.getHostAddress();
+                    bases.add(ip.substring(0, ip.lastIndexOf('.') + 1) + "|" + ip);
+                }
+            }
+        } catch (Throwable ignore) { }
+        if (bases.isEmpty()) return "Este celular não está roteando internet nem em uma rede local. Ligue o roteador do celular, conecte o carro e tente de novo.";
+        final java.util.concurrent.atomic.AtomicReference<String> found = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(48);
+        for (String b : bases) {
+            final String base = b.substring(0, b.indexOf('|')), self = b.substring(b.indexOf('|') + 1);
+            for (int i = 1; i < 255; i++) {
+                final String host = base + i;
+                if (host.equals(self)) continue;
+                pool.execute(() -> {
+                    if (found.get() != null) return;
+                    try (java.net.Socket sk = new java.net.Socket()) {
+                        sk.connect(new java.net.InetSocketAddress(host, port), 450);
+                        found.compareAndSet(null, host);
+                    } catch (Throwable ignore) { }
+                });
+            }
+        }
+        pool.shutdown();
+        try { pool.awaitTermination(12, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignore) { }
+        String host = found.get();
+        if (host == null) return "Não achei o carro na rede. Confira se ele está na internet deste celular e com a janela \"Receber do celular\" aberta.";
+        HttpURLConnection c = null;
+        try {
+            String body = "codigo=" + java.net.URLEncoder.encode(code, "UTF-8") + "&claude=" + java.net.URLEncoder.encode(claudeKey, "UTF-8")
+                    + "&openai=" + java.net.URLEncoder.encode(openaiKey, "UTF-8");
+            c = (HttpURLConnection) new URL("http://" + host + ":" + port + "/").openConnection();
+            c.setRequestMethod("POST"); c.setConnectTimeout(4000); c.setReadTimeout(8000); c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+            try (OutputStream o = c.getOutputStream()) { o.write(body.getBytes("UTF-8")); }
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            try (InputStream is = c.getInputStream()) { byte[] buf = new byte[4096]; int n; while ((n = is.read(buf)) > 0) bo.write(buf, 0, n); }
+            String page = bo.toString("UTF-8");
+            if (page.contains("Pronto:")) return "Chaves entregues ao carro.";
+            if (page.contains("Código errado")) return "Código errado. Confira o número na tela do carro e tente de novo.";
+            return "O carro respondeu, mas não confirmou o recebimento.";
+        } catch (Throwable t) {
+            return "Achei o carro, mas a entrega falhou: " + (t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage());
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     // ---------- Voz natural (serviço de voz da OpenAI) ----------
     private android.media.MediaPlayer voicePlayer;
     private volatile int voiceSeq = 0;
@@ -1187,6 +1271,9 @@ public class PanelActivity extends Activity {
 
         @android.webkit.JavascriptInterface
         public void startVoice() { ui.post(PanelActivity.this::startVoice); }
+
+        @android.webkit.JavascriptInterface
+        public void sendKeys() { ui.post(PanelActivity.this::sendKeysToCar); }
 
         @android.webkit.JavascriptInterface
         public void receiveKeys() { ui.post(PanelActivity.this::receiveKeys); }

@@ -307,7 +307,7 @@
         (function () { var has = !!(MV().hasVoiceKey && MV().hasVoiceKey()), cur = has && MV().getCloudVoice ? MV().getCloudVoice() : '';
           return '<div class="rowi"><span>Voz natural (OpenAI)</span><span class="seg"><button data-vkey="1" class="' + (has ? 'on' : '') + '">' + (has ? 'Conectada · trocar chave' : 'Colar a chave') + '</button></span></div>' +
             (has ? '<div class="rowi"><span>Timbre</span><span class="seg">' + [['marin', 'Marin'], ['coral', 'Coral'], ['shimmer', 'Shimmer'], ['sage', 'Sage']].map(function (v) { return '<button data-cvoz="' + v[0] + '" class="' + (cur === v[0] ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</span></div>' : ''); })() +
-        '<div class="rowi"><span>Chaves sem digitar</span><span class="seg"><button data-rkeys="1">Receber do celular</button></span></div>' +
+        '<div class="rowi"><span>Chaves sem digitar</span><span class="seg"><button data-rkeys="1">Receber do celular</button><button data-skeys="1">Enviar para o carro</button></span></div>' +
         '<div class="rowi"><span>Nome do assistente</span><span class="seg"><input id="aiNameIn" class="mini" type="text" maxlength="16" placeholder="Ex.: Luna" value="' + esc(aiName) + '"><button data-ainame="1">Salvar</button></span></div>' +
         (function () { var vs = []; try { vs = JSON.parse((MV().listVoices && MV().listVoices()) || '[]'); } catch (e) {}
           return vs.length ? '<div class="rowi"><span>Voz</span><span class="seg">' + vs.slice(0, 8).map(function (v, i) { return '<button data-voz="' + esc(v.name) + '" class="' + (v.on ? 'on' : '') + '">Voz ' + (i + 1) + (v.online ? ' (online)' : '') + '</button>'; }).join('') + '</span></div>' : ''; })() +
@@ -350,6 +350,7 @@
     var vz = e.target.closest('[data-voz]'); if (vz) { call('setVoice', vz.getAttribute('data-voz')); setTimeout(renderSheet, 300); return; }
     var pr = e.target.closest('[data-price]'); if (pr) { chgPrice = Math.max(0, Math.min(5, Math.round((chgPrice + 0.05 * parseInt(pr.getAttribute('data-price'), 10)) * 100) / 100)); try { localStorage.setItem('mvChgPrice', String(chgPrice)); } catch (e8) {} renderSheet(); return; }
     var mo = e.target.closest('[data-model]'); if (mo) { aiModel = mo.getAttribute('data-model'); try { localStorage.setItem('mvModel', aiModel); } catch (e8) {} renderSheet(); return; }
+    if (e.target.closest('[data-skeys]')) { if (!call('sendKeys')) toast('Disponível no aplicativo instalado'); return; }
     if (e.target.closest('[data-rkeys]')) { if (!call('receiveKeys')) toast('Disponível no aplicativo instalado'); return; }
     if (e.target.closest('[data-vkey]')) { if (!call('setVoiceKey')) toast('Disponível no aplicativo instalado'); return; }
     var cv = e.target.closest('[data-cvoz]'); if (cv) { call('setCloudVoice', cv.getAttribute('data-cvoz')); setTimeout(renderSheet, 200); return; }
