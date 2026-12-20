@@ -145,7 +145,8 @@ public class PanelActivity extends Activity {
         });
 
         startGps();
-        ui.postDelayed(this::askRuntimePerms, 1800);   // pede GPS, câmera e microfone logo ao abrir
+        ui.postDelayed(this::askRuntimePerms, 1800);
+        if (prefs.getBoolean("autoStart", true)) KeepService.start(this);   // fica pronto para abrir sozinho ao ligar o carro   // pede GPS, câmera e microfone logo ao abrir
 
         reader = new CarReader(this);
         bgThread = new HandlerThread("car-reader");
@@ -416,7 +417,8 @@ public class PanelActivity extends Activity {
         } catch (Throwable t) {
             if (c != null) try { java.lang.reflect.Method x = avmCls.getDeclaredMethod("close"); x.setAccessible(true); x.invoke(c); } catch (Throwable ignore) { }
             Throwable cause = t.getCause() != null ? t.getCause() : t;
-            final String m = cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
+            final String m = cause.getClass().getSimpleName() + (cause.getMessage() == null ? "" : ": " + cause.getMessage());
+            camTestUntil = 0;
             ui.post(() -> { camShown = 0; camWant = 0; camBox.setVisibility(View.GONE);
                 web.evaluateJavascript("window.onSideCamError && window.onSideCamError('" + esc(m.length() > 120 ? m.substring(0, 120) : m) + "');", null); });
         }
@@ -1523,6 +1525,16 @@ public class PanelActivity extends Activity {
             return sb.toString();
         }
 
+        /** "Exibir sobre outros apps": é o que o Android 10 exige para um app se abrir sozinho. */
+        @android.webkit.JavascriptInterface
+        public boolean canOverlay() { try { return Settings.canDrawOverlays(PanelActivity.this); } catch (Throwable t) { return false; } }
+
+        @android.webkit.JavascriptInterface
+        public void askOverlay() {
+            try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); }
+            catch (Throwable t) { try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)); } catch (Throwable ignore) { } }
+        }
+
         @android.webkit.JavascriptInterface
         public void askPerms() { ui.post(PanelActivity.this::askRuntimePerms); }
 
@@ -1574,7 +1586,8 @@ public class PanelActivity extends Activity {
 
         @android.webkit.JavascriptInterface
         public boolean setBool(String key, boolean v) {
-            if (!"sideCam".equals(key) && !"sideCamSwap".equals(key)) return false;   // só os ajustes da câmera lateral
+            if (!"sideCam".equals(key) && !"sideCamSwap".equals(key) && !"autoStart".equals(key)) return false;   // só estes ajustes
+            if ("autoStart".equals(key)) { if (v) KeepService.start(PanelActivity.this); else stopService(new Intent(PanelActivity.this, KeepService.class)); }
             prefs.edit().putBoolean(key, v).apply();
             return true;
         }
